@@ -245,14 +245,28 @@ function flexSide(align: string): "center" | "flex-end" | "flex-start" {
   return align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
 }
 
+/**
+ * An ellipse lays its text in the inscribed rectangle — the sides come in by
+ * `1 − 1/√2` of the box in total, half of that at each edge — rather than in
+ * the box itself. Measured against Excel: seven `●` shapes came out at
+ * `box + 0.1in + 0.14645·w` horizontally and `box + 0.05in + 0.14645·h`
+ * vertically, while a callout and a text box used the full frame.
+ */
+const ELLIPSE_TEXT_INSET = (1 - 1 / Math.SQRT2) / 2;
+
 function textOf(shape: Shape, w: number, h: number): ReactNode {
   const text = shape.text;
   if (!text) return null;
+  const inset = shape.kind === "ellipse" ? ELLIPSE_TEXT_INSET : 0;
+  const tx = w * inset;
+  const ty = h * inset;
+  const tw = Math.max(0, w - tx * 2);
+  const th = Math.max(0, h - ty * 2);
   const justify =
     text.valign === "middle" ? "center" : text.valign === "bottom" ? "flex-end" : "flex-start";
   const align = flexSide(text.align);
   return (
-    <foreignObject width={w} height={h}>
+    <foreignObject x={tx} y={ty} width={tw} height={th}>
       <div
         style={{
           display: "flex",
@@ -274,7 +288,11 @@ function textOf(shape: Shape, w: number, h: number): ReactNode {
             text.pitch,
           ),
           fontWeight: text.paras.some((para) => para.some((run) => run.bold)) ? 700 : undefined,
-          lineHeight: 1.2,
+          // Excel spaces a shape's lines by the font's own line spacing, which
+          // is not 1.2 for the Japanese faces these documents use (Yu Gothic
+          // wants about 1.67 em). `normal` asks the browser for the same font
+          // metric, and keeps a top-anchored line where Excel draws it.
+          lineHeight: "normal",
           // Excel's `wrap="none"` lets the text run past the shape, the way an
           // unstyled cell spills into its neighbours.
           whiteSpace: text.wrap ? "pre-wrap" : "pre",
@@ -289,7 +307,8 @@ function textOf(shape: Shape, w: number, h: number): ReactNode {
             // An empty paragraph is a blank line in Excel, and empty blocks have
             // no height of their own — without this a callout's leading blank
             // lines collapse and its text rises into whatever they were clearing.
-            // One line is `lineHeight` (1.2) of the text's own size.
+            // `lh` is the line box the font's own spacing gives, the same unit
+            // the text beside it is laid out in.
             <div
               key={index}
               // A right-to-left paragraph's base direction decides how mixed
@@ -297,7 +316,7 @@ function textOf(shape: Shape, w: number, h: number): ReactNode {
               // physical, so only the direction changes here.
               dir={text.rtl?.[index] ? "rtl" : undefined}
               style={{
-                minHeight: "1.2em",
+                minHeight: "1lh",
                 // `algn` is per paragraph in the file; the container carries
                 // the shape's default for the ones that agree with it.
                 textAlign: paraAlign,
