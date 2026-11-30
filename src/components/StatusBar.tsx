@@ -6,7 +6,7 @@ import { Hint } from "@/components/Hint";
 import type { SelectionSize } from "@/lib/selection";
 import { cn } from "@/lib/utils";
 import type { ViewMode } from "@/lib/viewMode";
-import { DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM, ZOOM_STOPS, stepZoom, zoomIndex } from "@/lib/zoom";
+import { DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM, ZOOM_BUTTON_STEP, stepZoom } from "@/lib/zoom";
 
 interface StatusBarProps {
   fileName: string | null;
@@ -147,7 +147,7 @@ export function StatusBar({
               type="button"
               aria-label={t("status.zoomOut")}
               disabled={zoom <= MIN_ZOOM}
-              onClick={() => onZoom(stepZoom(zoom, -1))}
+              onClick={() => onZoom(stepZoom(zoom, -1, ZOOM_BUTTON_STEP))}
               className="rounded-sm p-0.5 hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
             >
               <Minus className="size-3" />
@@ -156,11 +156,11 @@ export function StatusBar({
           <input
             type="range"
             aria-label={t("status.zoom")}
-            min={0}
-            max={ZOOM_STOPS.length - 1}
+            min={MIN_ZOOM}
+            max={MAX_ZOOM}
             step={1}
-            value={zoomIndex(zoom)}
-            onChange={(event) => onZoom(ZOOM_STOPS[Number(event.target.value)])}
+            value={zoom}
+            onChange={(event) => onZoom(Number(event.target.value))}
             className="h-1 w-24 cursor-pointer accent-[#107C41]"
           />
           <Hint label={t("status.zoomIn")}>
@@ -168,7 +168,7 @@ export function StatusBar({
               type="button"
               aria-label={t("status.zoomIn")}
               disabled={zoom >= MAX_ZOOM}
-              onClick={() => onZoom(stepZoom(zoom, 1))}
+              onClick={() => onZoom(stepZoom(zoom, 1, ZOOM_BUTTON_STEP))}
               className="rounded-sm p-0.5 hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
             >
               <Plus className="size-3" />

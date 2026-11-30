@@ -1,36 +1,18 @@
 /**
- * Excel's zoom steps. Ctrl+wheel and the status bar's slider both move along
- * this ladder rather than by a fixed increment, so the stops people expect —
- * 100% above all — are always reachable exactly.
+ * Excel's zoom range and step sizes: the status bar's buttons move 10% a
+ * click, Ctrl+wheel 15% a notch, and the slider is continuous between 10% and
+ * 400%, so any percentage it lands on is a percentage Excel would accept.
  */
-export const ZOOM_STOPS = [25, 50, 75, 100, 125, 150, 200, 300, 400] as const;
-
-export const MIN_ZOOM = ZOOM_STOPS[0];
-export const MAX_ZOOM = ZOOM_STOPS[ZOOM_STOPS.length - 1];
+export const MIN_ZOOM = 10;
+export const MAX_ZOOM = 400;
 export const DEFAULT_ZOOM = 100;
 
-/** The next stop up (`direction > 0`) or down, staying at the ends. */
-export function stepZoom(percent: number, direction: number): number {
-  if (direction > 0) {
-    for (const stop of ZOOM_STOPS) {
-      if (stop > percent) return stop;
-    }
-    return MAX_ZOOM;
-  }
-  let below: number = MIN_ZOOM;
-  for (const stop of ZOOM_STOPS) {
-    if (stop < percent) below = stop;
-  }
-  return below;
-}
+/** One click of the status bar's zoom buttons. */
+export const ZOOM_BUTTON_STEP = 10;
+/** One notch of Ctrl+wheel. */
+export const ZOOM_WHEEL_STEP = 15;
 
-/** Where a percentage sits on the ladder, which is what the slider indexes. */
-export function zoomIndex(percent: number): number {
-  let best = 0;
-  ZOOM_STOPS.forEach((stop, index) => {
-    if (Math.abs(stop - percent) < Math.abs(ZOOM_STOPS[best] - percent)) {
-      best = index;
-    }
-  });
-  return best;
+/** `step` percent up (`direction > 0`) or down, staying inside the range. */
+export function stepZoom(percent: number, direction: number, step: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(percent) + direction * step));
 }

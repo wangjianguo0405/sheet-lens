@@ -95,7 +95,7 @@ import {
   toFilters,
   toOverrides,
 } from "@/lib/gridGeometry";
-import { MAX_ZOOM, MIN_ZOOM, DEFAULT_ZOOM, stepZoom } from "@/lib/zoom";
+import { MAX_ZOOM, MIN_ZOOM, DEFAULT_ZOOM, ZOOM_WHEEL_STEP, stepZoom } from "@/lib/zoom";
 import { paginate } from "@/lib/pagination";
 import {
   activeArea,
@@ -3041,7 +3041,7 @@ export function CanvasGrid({
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
         const percent = Math.round(zoomRef.current * 100);
-        onZoom(stepZoom(percent, event.deltaY < 0 ? 1 : -1));
+        onZoom(stepZoom(percent, event.deltaY < 0 ? 1 : -1, ZOOM_WHEEL_STEP));
         return;
       }
       // In a split the wheel is answered here for every pane: the scroller's
