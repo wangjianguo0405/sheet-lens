@@ -1821,14 +1821,14 @@ function inRegion(view: GridView, covered: Set<number>, sheetRow: number, col: n
 
 /**
  * The merged region a cell belongs to. The cell map holds every region in the
- * window, but an anchor that has been scrolled out of it is not a key there, so
- * the regions the view knows about are searched as a fallback.
+ * window, but a selection, a focus cross or a lit gutter can point at a region
+ * that has been scrolled out of it, so the view's full list is the fallback.
  */
 function mergeAround(view: GridView, row: number, col: number): MergeRect | null {
   const at = view.mergeView.at.get(cellKey(view.sheetCols, row, col));
   if (at) return at;
   return (
-    view.mergeView.shown.find(
+    view.merges.find(
       (rect) =>
         row >= rect.row &&
         row < rect.row + rect.rows &&
