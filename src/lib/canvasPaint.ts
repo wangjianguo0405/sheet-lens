@@ -64,6 +64,8 @@ import {
 } from "@/lib/outline";
 import {
   ACCENT_INK,
+  BLOCK_COLS,
+  BLOCK_ROWS,
   CELL_PAD_LEFT,
   CELL_PAD_RIGHT,
   COL_HEADER_H,
@@ -153,6 +155,21 @@ export interface GridView {
   sheetRowOf: (display: number) => number;
   displayOfRow: (sheetRow: number) => number;
   cellAt: (row: number, col: number) => Cell | null;
+  /**
+   * The fetched block holding a cell, or null when it was never read. `cellAt`
+   * answers null both for an empty cell and for one whose block is missing,
+   * and the text pass has to tell the two apart where it walks left of the
+   * window looking for a value that spills into it.
+   */
+  blockAt: (row: number, col: number) => Cell[][] | null;
+  /** Reads the block holding a cell the pass had to look at but was never given. */
+  needBlock: (row: number, col: number) => void;
+  /**
+   * The first column this pane may take a neighbour's overflow from. Frozen
+   * columns are a pane of their own, and a value there is clipped at the
+   * freeze line rather than drained across the scrolling area.
+   */
+  leftBound?: number;
   styleAt: (row: number, col: number) => CellStyle | null;
   /**
    * How many times `styleAt` was called this pass, and how many of those the
@@ -1945,9 +1962,20 @@ export function paintBase(ctx: CanvasRenderingContext2D, view: GridView): PaintS
   // text is centred across the whole run rather than inside one of its cells.
   const textStarted = performance.now();
   for (const span of spans) paintSpanText(ctx, view, span);
+  const mergeWalls = mergeWallsLeftOfWindow(view, rows);
   for (const { sheetRow, display } of rows) {
     const y = oy + view.rows.offsets[display];
     const h = spanAt(view.rows.offsets, display);
+    /**
+     * The value whose overflow reaches into this row's window from the left.
+     * Excel keeps drawing an unwrapped value as the window scrolls along it —
+     * the anchor leaves the left edge, but the part of the string still on
+     * screen stays drawn, and a `CopyPicture` of the scrolled window shows it.
+     */
+    const spill = spillFromLeft(view, sheetRow, mergeWalls.get(sheetRow));
+    if (spill !== null && paintCellText(ctx, view, ox, sheetRow, spill, y, h)) {
+      stats.texts += 1;
+    }
     for (let c = view.colStart; c < view.colEnd; c += 1) {
       if (merged(sheetRow, c) || inRun(sheetRow, c)) continue;
       if (paintCellText(ctx, view, ox, sheetRow, c, y, h)) stats.texts += 1;
@@ -2253,6 +2281,68 @@ function paintCellSurface(
   // of them — Excel does not show a mark there either — draws nothing; a note
   // on the region's anchor is marked by `paintSpanSurface`, across the region.
   if (key !== null && view.notes.has(key)) paintNoteMark(ctx, x, y, w);
+}
+
+/**
+ * The rightmost column each visible row's merges cover before the window
+ * starts, with no entry for a row that has none.
+ *
+ * A merged cell blocks a neighbour's overflow even when it holds nothing —
+ * `CopyPicture` of a long value reaching an empty `B1:C1` merge stops the
+ * string at B1 — so the walk in `spillFromLeft` has to stop there. The view's
+ * merge map only holds regions that reach into the window, which is why the
+ * full list is read here.
+ */
+function mergeWallsLeftOfWindow(view: GridView, rows: ShownRow[]): Map<number, number> {
+  const walls = new Map<number, number>();
+  const last = view.colStart - 1;
+  if (last < 0 || view.merges.length === 0 || rows.length === 0) return walls;
+  const rowLo = rows[0].sheetRow;
+  const rowHi = rows[rows.length - 1].sheetRow;
+  for (const merge of view.merges) {
+    if (merge.col > last) continue;
+    const end = merge.row + merge.rows - 1;
+    if (end < rowLo || merge.row > rowHi) continue;
+    const edge = Math.min(merge.col + merge.cols - 1, last);
+    for (const { sheetRow } of rows) {
+      if (sheetRow < merge.row || sheetRow > end) continue;
+      const have = walls.get(sheetRow);
+      if (have === undefined || edge > have) walls.set(sheetRow, edge);
+    }
+  }
+  return walls;
+}
+
+/**
+ * The column of the nearest value left of the window — the only cell that can
+ * be spilling into it, since any other one is held back by the cell between.
+ * `null` when nothing there has text or a merge is in the way. A block that
+ * was never read is asked for, and the next pass walks on from there.
+ */
+function spillFromLeft(view: GridView, sheetRow: number, wall: number | undefined): number | null {
+  const floor = Math.max(wall ?? -1, (view.leftBound ?? 0) - 1);
+  let col = view.colStart - 1;
+  while (col > floor) {
+    // Past the used range there is no value to spill, whatever block the
+    // window is in — the blank area is drawn without any cells fetched.
+    if (col >= view.sheetCols) {
+      col = Math.min(col, view.sheetCols - 1);
+      continue;
+    }
+    const block = view.blockAt(sheetRow, col);
+    if (block === null) {
+      view.needBlock(sheetRow, col);
+      return null;
+    }
+    const blockRow = Math.floor(sheetRow / BLOCK_ROWS) * BLOCK_ROWS;
+    const line = block[sheetRow - blockRow] ?? [];
+    const blockStart = Math.floor(col / BLOCK_COLS) * BLOCK_COLS;
+    const lowest = Math.max(blockStart, floor + 1);
+    for (; col >= lowest; col -= 1) {
+      if ((line[col - blockStart]?.text ?? "") !== "") return col;
+    }
+  }
+  return null;
 }
 
 function paintCellText(

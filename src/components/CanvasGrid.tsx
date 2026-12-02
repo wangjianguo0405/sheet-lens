@@ -2460,6 +2460,15 @@ export function CanvasGrid({
     [path, sheet.name],
   );
 
+  /** The block holding a cell, or null when it was never fetched; see `GridView.blockAt`. */
+  const blockAt = useCallback(
+    (row: number, col: number): Cell[][] | null =>
+      cache.current.get(
+        `${blockPrefix(path, sheet.name)}${Math.floor(row / BLOCK_ROWS)}${SEP}${Math.floor(col / BLOCK_COLS)}`,
+      ) ?? null,
+    [path, sheet.name],
+  );
+
   const styleAt = useCallback(
     (row: number, col: number): CellStyle | null => {
       if (!layout) return null;
@@ -3724,6 +3733,43 @@ export function CanvasGrid({
 
   // --- fetching the cells the viewport needs ---
   /**
+   * Reads one block into the cache and repaints once it lands. Shared by the
+   * window's fetcher and by `needBlock`, which the text pass calls while it
+   * walks left along a row's overflow and runs out of fetched cells.
+   */
+  const fetchBlock = useCallback(
+    (blockRow: number, blockCol: number) => {
+      const key = `${blockPrefix(path, sheet.name)}${blockRow}${SEP}${blockCol}`;
+      if (cache.current.has(key) || pending.current.has(key)) return;
+      pending.current.add(key);
+      getCells(
+        path,
+        sheet.name,
+        blockRow * BLOCK_ROWS,
+        blockCol * BLOCK_COLS,
+        BLOCK_ROWS,
+        BLOCK_COLS,
+      )
+        .then((data) => {
+          cache.current.set(key, data);
+          setVersion((n) => n + 1);
+        })
+        .catch(() => {
+          cache.current.set(key, []);
+        })
+        .finally(() => pending.current.delete(key));
+    },
+    [path, sheet.name],
+  );
+
+  /** Reads the block holding a cell the text pass had to look at but was never given. */
+  const needBlock = useCallback(
+    (row: number, col: number) =>
+      fetchBlock(Math.floor(row / BLOCK_ROWS), Math.floor(col / BLOCK_COLS)),
+    [fetchBlock],
+  );
+
+  /**
    * Fetches whatever blocks the window needs and does not already have.
    *
    * Called from the paint pass rather than from an effect, and that is the
@@ -3734,7 +3780,6 @@ export function CanvasGrid({
    */
   const ensureBlocks = useCallback(
     (view: GridView) => {
-      const prefix = blockPrefix(path, sheet.name);
       const firstCol = Math.floor(view.colStart / BLOCK_COLS);
       const lastCol = Math.floor(Math.max(view.colStart, view.colEnd - 1) / BLOCK_COLS);
       /**
@@ -3756,33 +3801,16 @@ export function CanvasGrid({
         const block = Math.floor(sheetRow / BLOCK_ROWS);
         if (block > lastUsedRow) continue;
         for (let bc = firstCol; bc <= lastCol && bc <= lastUsedCol; bc += 1) {
-          needed.add(`${prefix}${block}${SEP}${bc}`);
+          needed.add(`${block}${SEP}${bc}`);
         }
       }
 
       for (const key of needed) {
-        if (cache.current.has(key) || pending.current.has(key)) continue;
-        pending.current.add(key);
-        const [rawRow, rawCol] = key.slice(prefix.length).split(SEP);
-        getCells(
-          path,
-          sheet.name,
-          Number(rawRow) * BLOCK_ROWS,
-          Number(rawCol) * BLOCK_COLS,
-          BLOCK_ROWS,
-          BLOCK_COLS,
-        )
-          .then((data) => {
-            cache.current.set(key, data);
-            setVersion((n) => n + 1);
-          })
-          .catch(() => {
-            cache.current.set(key, []);
-          })
-          .finally(() => pending.current.delete(key));
+        const [rawRow, rawCol] = key.split(SEP);
+        fetchBlock(Number(rawRow), Number(rawCol));
       }
     },
-    [path, sheet.name, sheetColsGuess, sheetRowsGuess],
+    [fetchBlock, sheetColsGuess, sheetRowsGuess],
   );
 
   const buildView = useCallback((): GridView | null => {
@@ -4111,6 +4139,8 @@ export function CanvasGrid({
       sheetRowOf,
       displayOfRow,
       cellAt,
+      blockAt,
+      needBlock,
       styleAt: styleAtFast,
       styleCalls,
       mergeAt: mergeAtFast,
@@ -4173,6 +4203,8 @@ export function CanvasGrid({
     sheetRowOf,
     displayOfRow,
     cellAt,
+    blockAt,
+    needBlock,
     styleAt,
     marks,
     fontFamily,
@@ -4276,7 +4308,7 @@ export function CanvasGrid({
       } else {
         if (bodyW > 0 || bodyH > 0) {
           panes.push({
-            view,
+            view: { ...view, leftBound: fc },
             clips: [
               { x: gx + fw, y: gy + fh, w: bodyW, h: bodyH },
               { x: 0, y: gy + fh, w: gx, h: bodyH },
@@ -4289,7 +4321,7 @@ export function CanvasGrid({
         }
         if (fr > 0 && fh > 0) {
           panes.push({
-            view: { ...view, scrollTop: 0, rowStart: 0, rowEnd: frozenRowEnd },
+            view: { ...view, scrollTop: 0, rowStart: 0, rowEnd: frozenRowEnd, leftBound: fc },
             clips: [
               { x: gx + fw, y: gy, w: bodyW, h: fh },
               { x: gx + fw, y: 0, w: bodyW, h: gy },
