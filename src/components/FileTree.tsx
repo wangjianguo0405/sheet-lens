@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { invoke } from "@tauri-apps/api/core";
 import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
@@ -20,6 +21,7 @@ import {
   Plus,
   RotateCw,
   Search,
+  SquareArrowOutUpRight,
   UnfoldVertical,
   X,
 } from "lucide-react";
@@ -711,12 +713,13 @@ export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
   );
 
   /**
-   * The menu a workbook's row offers: its own program, reading its folder again,
-   * folding that folder, what to copy, where it lives. A long listing can leave
-   * no folder row in sight, so the file itself has to be able to put its folder
-   * away — and the same goes for reading it again, which is what a workbook
-   * added beside it needs: reaching the folder's own menu would mean folding it
-   * first, and losing the place in the listing.
+   * The menu a workbook's row offers: its own program, a window of its own,
+   * reading its folder again, folding that folder, what to copy, where it
+   * lives. A long listing can leave no folder row in sight, so the file itself
+   * has to be able to put its folder away — and the same goes for reading it
+   * again, which is what a workbook added beside it needs: reaching the
+   * folder's own menu would mean folding it first, and losing the place in the
+   * listing.
    */
   const workbookMenu = (
     path: string,
@@ -729,6 +732,16 @@ export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
         onSelect={() => void openPath(path).catch(() => toast.error(t("toast.openFailed")))}
       >
         {t("tree.openWithDefault")}
+      </ContextMenuItem>
+      <ContextMenuItem
+        icon={<SquareArrowOutUpRight className="size-3" />}
+        onSelect={() =>
+          void invoke("open_in_new_window", { path }).catch(() =>
+            toast.error(t("toast.openFailed")),
+          )
+        }
+      >
+        {t("tree.openInNewWindow")}
       </ContextMenuItem>
       <ContextMenuItem icon={<RotateCw className="size-3" />} onSelect={refresh}>
         {t("tree.refresh")}

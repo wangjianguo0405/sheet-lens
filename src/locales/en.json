@@ -47,6 +47,7 @@
     "rename": "Rename",
     "removeRootItem": "Remove from the tree",
     "openWithDefault": "Open with default app",
+    "openInNewWindow": "Open in new window",
     "openLocation": "Open file location",
     "openInExplorer": "Open in File Explorer",
     "copy": "Copy",

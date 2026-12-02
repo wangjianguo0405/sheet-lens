@@ -47,6 +47,7 @@
     "rename": "重命名",
     "removeRootItem": "从树中移除",
     "openWithDefault": "使用默认程序打开",
+    "openInNewWindow": "在新窗口打开",
     "openLocation": "打开文件位置",
     "openInExplorer": "在资源管理器中打开",
     "copy": "复制",
