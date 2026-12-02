@@ -1571,6 +1571,22 @@ export function CanvasGrid({
   }, [layout, hiddenOverride.cols]);
 
   /**
+   * The rows the view does not show: the sheet's hidden ones, plus the ones a
+   * filter took out. Excel counts a filtered-out row as hidden — its text copy
+   * leaves it out, and Alt+; does not keep it — so copy and the selection read
+   * this set rather than the sheet's own hidden rows, which deliberately do
+   * not include the filter's cached answer.
+   */
+  const unshownRows = useMemo(() => {
+    if (!rowView || !autoFilter) return hiddenRows;
+    const set = new Set(hiddenRows);
+    for (let row = autoFilter.row + 1; row < autoFilter.row + autoFilter.rows; row += 1) {
+      if (!rowView.index.has(row)) set.add(row);
+    }
+    return set;
+  }, [hiddenRows, rowView, autoFilter]);
+
+  /**
    * Alt+; — Excel's "select visible cells only": the selection narrowed to the
    * cells that are not hidden, so a copy carries only what is on screen. The
    * field over a cell keeps the key, as it keeps every other.
@@ -1582,14 +1598,14 @@ export function CanvasGrid({
       if (editingRef.current) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable]")) return;
-      const next = visibleOnly(selection, hiddenRows, hiddenCols);
+      const next = visibleOnly(selection, unshownRows, hiddenCols);
       if (!next) return;
       event.preventDefault();
       onSelect(next);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selection, hiddenRows, hiddenCols, onSelect]);
+  }, [selection, unshownRows, hiddenCols, onSelect]);
 
   /**
    * The sheet's outline groups, rebuilt from the levels the file records, and
@@ -5835,11 +5851,12 @@ export function CanvasGrid({
    *
    * Each block contributes its cells row by row, and the rows are put together
    * by their number on the sheet: cells sharing a row are joined by tabs in
-   * column order, and one row follows another. Hidden rows and columns never
-   * reach the text — Excel's own text copy leaves them out even from an
-   * ordinary copy, with no line and no gap left behind — and cells that are
-   * not selected take no place either, so what is left reads as the same
-   * compact table Excel would have put on the clipboard.
+   * column order, and one row follows another. Rows and columns that are not on
+   * screen — hidden, or taken out by a filter — never reach the text: Excel's
+   * own text copy leaves them out even from an ordinary copy, with no line and
+   * no gap left behind. Cells that are not selected take no place either, so
+   * what is left reads as the same compact table Excel would have put on the
+   * clipboard.
    */
   const copySelection = useCallback(async () => {
     const sheetRows = Math.max(sheet.rows, layout?.rows ?? 0);
@@ -5858,10 +5875,10 @@ export function CanvasGrid({
               .map((cell, offset) => ({ col: col + offset, text: cell?.text ?? "" }))
               .filter((cell) => !hiddenCols.has(cell.col)),
           }))
-          .filter((line) => !hiddenRows.has(line.row) && line.cells.length > 0);
+          .filter((line) => !unshownRows.has(line.row) && line.cells.length > 0);
 
       if (area.kind === "cell") {
-        const hidden = hiddenRows.has(area.row) || hiddenCols.has(area.col);
+        const hidden = unshownRows.has(area.row) || hiddenCols.has(area.col);
         return {
           rows: hidden
             ? []
@@ -5944,7 +5961,7 @@ export function CanvasGrid({
     sheet.rows,
     sheet.cols,
     layout,
-    hiddenRows,
+    unshownRows,
     hiddenCols,
     markCopied,
   ]);
