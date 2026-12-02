@@ -5698,12 +5698,13 @@ export function CanvasGrid({
           for (let col = 0; col < cells.length; col += 1) {
             const text = cells[col]?.text;
             if (!text) continue;
+            // Excel never fits a row to a merged cell's text — AutoFit skips
+            // merged cells, and a file that leaves the row height to Excel
+            // still shows the default with the text clipped — so a merge takes
+            // no part in the automatic height. Fitting its whole text into the
+            // anchor's row would stretch one row of a five-row merge.
+            if (mergeAt(row, col)) continue;
             const style = styleAt(row, col);
-            const merge = mergeAt(row, col);
-            // A merge is one cell whose text sits in its top-left corner: only
-            // that cell has anything to fit, and the rest of what the merge
-            // covers is read for its own cells rather than for the text above it.
-            if (merge && (merge.row !== row || merge.col !== col)) continue;
             const sizePx = style?.sizePx ?? fontSize;
             const font = fontString(
               cellFontStack(style?.family ?? null, fontFamily),
@@ -5711,12 +5712,9 @@ export function CanvasGrid({
               style?.bold ?? false,
               style?.italic ?? false,
             );
-            // And it wraps in the whole of itself, not in its first column, or
-            // its text would be counted as far more lines than it comes to.
-            const first = merge?.col ?? col;
-            const last = merge ? merge.col + merge.cols - 1 : col;
-            let width = 0;
-            for (let c = first; c <= last; c += 1) width += spanAt(cols.offsets, c);
+            // The cell's own width, not a merge's: the text wraps where Excel
+            // draws it, which is inside this one cell.
+            const width = spanAt(cols.offsets, col);
             const lines = layoutLines(
               font,
               text,
