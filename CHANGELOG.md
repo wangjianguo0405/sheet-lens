@@ -12,6 +12,13 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.39] - 2026-12-02
+
+### Added
+
+- A file tab can be moved to a window of its own from its context menu, rather than opening the file twice
+- Dragging a file tab out of the strip gives it a window of its own; dropping it on another SheetLens window moves it there. The dragged tab follows the pointer as a small tab-shaped ghost — outside the window too — a window left with no tabs closes, and the cursor is a hand while dragging
+
 ## [1.0.38] - 2026-12-02
 
 ### Improved
