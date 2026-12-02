@@ -863,24 +863,6 @@ export function filteredRows(
   });
 }
 
-/** Display text along one axis, for copying a whole row or column. */
-export function axisValues(
-  path: string,
-  sheet: string,
-  axis: { row: number } | { col: number },
-  from: number,
-  to: number,
-): Promise<string[]> {
-  return invoke<string[]>("axis_values", {
-    path,
-    sheet,
-    row: "row" in axis ? axis.row : null,
-    col: "col" in axis ? axis.col : null,
-    from,
-    to,
-  });
-}
-
 export function closeWorkbook(path: string): Promise<void> {
   return invoke<void>("close_workbook", { path });
 }

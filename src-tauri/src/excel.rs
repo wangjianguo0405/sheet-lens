@@ -622,45 +622,6 @@ impl Book {
         Ok(out)
     }
 
-    /// Display text along one axis, for copying a whole row or column. Set
-    /// exactly one of `row`/`col`; `from`/`to` are the other axis' bounds.
-    pub fn axis_values(
-        &self,
-        sheet: &str,
-        row: Option<u32>,
-        col: Option<u32>,
-        from: u32,
-        to: u32,
-        limit: usize,
-    ) -> Result<Vec<String>, String> {
-        let data = self
-            .sheets
-            .get(sheet)
-            .ok_or_else(|| format!("sheet not found: {sheet}"))?;
-        let last = to.min(from.saturating_add(limit.saturating_sub(1) as u32));
-
-        let mut out = Vec::new();
-        let mut text = String::new();
-        for index in from..=last {
-            let (r, c) = match (row, col) {
-                (Some(r), _) => (r, index),
-                (_, Some(c)) => (index, c),
-                _ => return Err("give either a row or a column".to_owned()),
-            };
-            // Absolute coordinates, as the grid names them — see `cells`.
-            // calamine answers `None` past the used range, which reads back as
-            // the blank Excel copies alongside the cells that are there.
-            write_text(data.range.get_value((r, c)), &mut text);
-            out.push(text.clone());
-        }
-
-        // Excel does not copy the trailing blanks out to the sheet edge.
-        while out.last().is_some_and(|value| value.is_empty()) {
-            out.pop();
-        }
-        Ok(out)
-    }
-
     pub fn search(&self, sheet: Option<&str>, matcher: &Matcher) -> Vec<Hit> {
         let mut hits = Vec::new();
         let mut text = String::new();
@@ -1645,21 +1606,6 @@ mod tests {
         assert!(book
             .search(Some("非表示"), &Matcher::new("さがす", false, false, false))
             .is_empty());
-    }
-
-    #[test]
-    fn reads_a_row_or_column_for_copying() {
-        let Some(book) = sample() else { return };
-
-        // The header row, with the trailing blanks past column E trimmed off.
-        let row = book.axis_values("Query", Some(0), None, 0, 31, 64).unwrap();
-        assert_eq!(row, ["No", "テーブル", "カラム", "条件", "備考"]);
-
-        // Column A of the same sheet is a run of numbers.
-        let column = book.axis_values("Query", None, Some(0), 0, 4, 64).unwrap();
-        assert_eq!(column, ["No", "1", "2", "3", "4"]);
-
-        assert!(book.axis_values("Query", None, None, 0, 4, 64).is_err());
     }
 
     #[test]

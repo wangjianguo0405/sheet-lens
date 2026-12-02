@@ -1,4 +1,4 @@
-import { cellRef, columnLabel } from "@/lib/column";
+import { cellRef, columnLabel, MAX_COL, MAX_ROW } from "@/lib/column";
 import type { Block, SavedSelection } from "@/lib/excel";
 
 /**
@@ -350,4 +350,141 @@ function areaOfBlock(block: Block, activeRow: number, activeCol: number): Area {
       col: activeCol === block.col ? block.col + block.cols - 1 : block.col,
     },
   };
+}
+
+/** The runs of visible indices inside a span, the hidden ones taken out. */
+function visibleRuns(from: number, to: number, hidden: Set<number>): [number, number][] {
+  const cuts = [...hidden].filter((i) => i >= from && i <= to).sort((a, b) => a - b);
+  const out: [number, number][] = [];
+  let start = from;
+  for (const cut of cuts) {
+    if (cut > start) out.push([start, cut - 1]);
+    start = cut + 1;
+  }
+  if (start <= to) out.push([start, to]);
+  return out;
+}
+
+/**
+ * The selection narrowed to the cells Excel's Alt+; keeps — the visible ones.
+ * A block crossing a hidden row or column comes back as several blocks, which
+ * is what Excel leaves behind and what a copy then carries; a run of whole
+ * rows or columns keeps its shape and only loses the hidden runs. `null` when
+ * nothing visible is left, so the caller can leave the selection alone.
+ */
+export function visibleOnly(
+  selection: Selection,
+  hiddenRows: Set<number>,
+  hiddenCols: Set<number>,
+): Selection | null {
+  const out: Area[] = [];
+  for (const area of areasOf(selection)) {
+    switch (area.kind) {
+      case "cell":
+        if (!hiddenRows.has(area.row) && !hiddenCols.has(area.col)) out.push(area);
+        break;
+      case "range": {
+        for (const [r0, r1] of visibleRuns(area.row, area.row + area.rows - 1, hiddenRows)) {
+          for (const [c0, c1] of visibleRuns(area.col, area.col + area.cols - 1, hiddenCols)) {
+            const inside =
+              area.anchor.row >= r0 &&
+              area.anchor.row <= r1 &&
+              area.anchor.col >= c0 &&
+              area.anchor.col <= c1;
+            const anchor = inside ? area.anchor : { row: r0, col: c0 };
+            out.push({
+              kind: "range",
+              row: r0,
+              col: c0,
+              rows: r1 - r0 + 1,
+              cols: c1 - c0 + 1,
+              anchor,
+              edge: { row: anchor.row === r0 ? r1 : r0, col: anchor.col === c0 ? c1 : c0 },
+            });
+          }
+        }
+        break;
+      }
+      case "row": {
+        const rowRuns = visibleRuns(area.row, area.row + area.rows - 1, hiddenRows);
+        // A run of whole rows keeps its shape when no column is hidden; with one
+        // hidden, Excel's visible cells are cell blocks instead — `4:7` against
+        // hidden `B` comes back as `A4,C4:XFD4,A7,C7:XFD7` — so the columns are
+        // cut too, across the whole sheet width.
+        if (hiddenCols.size === 0) {
+          for (const [r0, r1] of rowRuns) {
+            const anchor = area.anchor >= r0 && area.anchor <= r1 ? area.anchor : r0;
+            out.push({
+              kind: "row",
+              row: r0,
+              rows: r1 - r0 + 1,
+              anchor,
+              edge: anchor === r0 ? r1 : r0,
+            });
+          }
+          break;
+        }
+        const colRuns = visibleRuns(0, MAX_COL - 1, hiddenCols);
+        const activeCol = hiddenCols.has(0) ? (colRuns[0]?.[0] ?? 0) : 0;
+        for (const [r0, r1] of rowRuns) {
+          for (const [c0, c1] of colRuns) {
+            const inside =
+              area.anchor >= r0 && area.anchor <= r1 && activeCol >= c0 && activeCol <= c1;
+            const anchor = inside ? { row: area.anchor, col: activeCol } : { row: r0, col: c0 };
+            out.push({
+              kind: "range",
+              row: r0,
+              col: c0,
+              rows: r1 - r0 + 1,
+              cols: c1 - c0 + 1,
+              anchor,
+              edge: { row: anchor.row === r0 ? r1 : r0, col: anchor.col === c0 ? c1 : c0 },
+            });
+          }
+        }
+        break;
+      }
+      case "column": {
+        const colRuns = visibleRuns(area.col, area.col + area.cols - 1, hiddenCols);
+        if (hiddenRows.size === 0) {
+          for (const [c0, c1] of colRuns) {
+            const anchor = area.anchor >= c0 && area.anchor <= c1 ? area.anchor : c0;
+            out.push({
+              kind: "column",
+              col: c0,
+              cols: c1 - c0 + 1,
+              anchor,
+              edge: anchor === c0 ? c1 : c0,
+            });
+          }
+          break;
+        }
+        const rowRuns = visibleRuns(0, MAX_ROW - 1, hiddenRows);
+        const activeRow = hiddenRows.has(0) ? (rowRuns[0]?.[0] ?? 0) : 0;
+        for (const [r0, r1] of rowRuns) {
+          for (const [c0, c1] of colRuns) {
+            const inside =
+              area.anchor >= c0 && area.anchor <= c1 && activeRow >= r0 && activeRow <= r1;
+            const anchor = inside ? { row: activeRow, col: area.anchor } : { row: r0, col: c0 };
+            out.push({
+              kind: "range",
+              row: r0,
+              col: c0,
+              rows: r1 - r0 + 1,
+              cols: c1 - c0 + 1,
+              anchor,
+              edge: { row: anchor.row === r0 ? r1 : r0, col: anchor.col === c0 ? c1 : c0 },
+            });
+          }
+        }
+        break;
+      }
+    }
+  }
+  if (out.length === 0) return null;
+  if (out.length === 1) return out[0];
+  // The active area stays active when it survives the cut.
+  const anchor = selectionAnchor(selection);
+  const active = out.findIndex((area) => areaCovers(area, anchor.row, anchor.col));
+  return { kind: "areas", areas: out, active: active < 0 ? 0 : active };
 }

@@ -39,10 +39,9 @@ import {
   textWidth,
 } from "@/lib/canvasText";
 import { copyText } from "@/lib/clipboard";
-import { cellRef } from "@/lib/column";
+import { cellRef, MAX_COL, MAX_ROW } from "@/lib/column";
 import { shapeDebugEnabled, subscribeShapeDebug } from "@/lib/debugPanels";
 import {
-  axisValues,
   currentRegion,
   edgeCell,
   filteredRows,
@@ -107,6 +106,7 @@ import {
   selectionCovers,
   selectionRef as referenceOf,
   toggleArea,
+  visibleOnly,
   withArea,
   type Area,
   type Selection,
@@ -1569,6 +1569,27 @@ export function CanvasGrid({
     }
     return set;
   }, [layout, hiddenOverride.cols]);
+
+  /**
+   * Alt+; — Excel's "select visible cells only": the selection narrowed to the
+   * cells that are not hidden, so a copy carries only what is on screen. The
+   * field over a cell keeps the key, as it keeps every other.
+   */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== ";" && event.code !== "Semicolon") return;
+      if (editingRef.current) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, [contenteditable]")) return;
+      const next = visibleOnly(selection, hiddenRows, hiddenCols);
+      if (!next) return;
+      event.preventDefault();
+      onSelect(next);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selection, hiddenRows, hiddenCols, onSelect]);
 
   /**
    * The sheet's outline groups, rebuilt from the levels the file records, and
@@ -5810,54 +5831,94 @@ export function CanvasGrid({
   ]);
 
   /**
-   * Ctrl+C: the cell's text, or the whole row or column, tab or newline joined.
+   * Ctrl+C: the selection's text, laid out the way Excel's clipboard text is.
    *
-   * A Ctrl+clicked selection is copied whole, its blocks in reading order. Excel
-   * puts a blank line between one block and the next, which is what keeps the
-   * seam between them visible in a text paste instead of running the last row of
-   * one into the first row of the next.
+   * Each block contributes the rows of cells it carries, and the rows are put
+   * together by their number on the sheet: blocks sharing a row are joined by
+   * tabs in column order, and one row follows another. Rows and columns that
+   * are not selected — the hidden ones after Alt+; — take no line and leave no
+   * gap, which is what keeps the copy as compact as Excel's.
    */
   const copySelection = useCallback(async () => {
     const sheetRows = Math.max(sheet.rows, layout?.rows ?? 0);
     const sheetCols = Math.max(sheet.cols, layout?.cols ?? 0);
 
-    /** One block's text, and the box the marquee is drawn around. */
-    const take = async (area: Area): Promise<{ text: string; rect: MergeRect }> => {
+    /** One row of one block, and the box the block's marquee is drawn around. */
+    type CopyRow = { row: number; col: number; cells: string[] };
+    const take = async (area: Area): Promise<{ rows: CopyRow[]; rect: MergeRect }> => {
+      const blockRows = (block: Cell[][], row: number, col: number): CopyRow[] =>
+        block.map((line, index) => ({
+          row: row + index,
+          col,
+          cells: line.map((cell) => cell?.text ?? ""),
+        }));
+
       if (area.kind === "cell") {
         return {
-          text: cellAt(area.row, area.col)?.text ?? "",
+          rows: [{ row: area.row, col: area.col, cells: [cellAt(area.row, area.col)?.text ?? ""] }],
           rect: { row: area.row, col: area.col, rows: 1, cols: 1 },
         };
       }
+      // A whole row or column reaches the sheet's edge, but only the used part
+      // can carry text — Excel asks that much of the sheet too — so the fetch
+      // stops there while the marquee still rings the whole run.
       if (area.kind === "row") {
-        const text = (await axisValues(path, sheet.name, { row: area.row }, 0, sheetCols - 1)).join(
-          "\t",
-        );
-        return { text, rect: { row: area.row, col: 0, rows: area.rows, cols: sheetCols } };
+        const rows = Math.min(area.rows, Math.max(1, sheetRows - area.row));
+        const cols = Math.max(1, sheetCols);
+        const block = await getCells(path, sheet.name, area.row, 0, rows, cols);
+        return {
+          rows: blockRows(block, area.row, 0),
+          rect: { row: area.row, col: 0, rows: area.rows, cols },
+        };
       }
       if (area.kind === "column") {
-        const text = (await axisValues(path, sheet.name, { col: area.col }, 0, sheetRows - 1)).join(
-          "\n",
-        );
-        return { text, rect: { row: 0, col: area.col, rows: sheetRows, cols: area.cols } };
+        const rows = Math.max(1, sheetRows);
+        const cols = Math.min(area.cols, Math.max(1, sheetCols - area.col));
+        const block = await getCells(path, sheet.name, 0, area.col, rows, cols);
+        return {
+          rows: blockRows(block, 0, area.col),
+          rect: { row: 0, col: area.col, rows, cols: area.cols },
+        };
       }
-      const block = await getCells(path, sheet.name, area.row, area.col, area.rows, area.cols);
+      // Alt+; can leave a block that reaches the sheet's own edge — `C4:XFD4`,
+      // `A1:A1048576` — and the fetch stops at the used part for the same
+      // reason. The marquee still rings the whole block.
+      const rows = area.row + area.rows >= MAX_ROW ? Math.max(1, sheetRows - area.row) : area.rows;
+      const cols = area.col + area.cols >= MAX_COL ? Math.max(1, sheetCols - area.col) : area.cols;
+      const block = await getCells(path, sheet.name, area.row, area.col, rows, cols);
       return {
-        text: block.map((line) => line.map((cell) => cell?.text ?? "").join("\t")).join("\n"),
+        rows: blockRows(block, area.row, area.col),
         rect: { row: area.row, col: area.col, rows: area.rows, cols: area.cols },
       };
     };
 
-    let parts: { text: string; rect: MergeRect }[];
+    let parts: { rows: CopyRow[]; rect: MergeRect }[];
     try {
       parts = await Promise.all(areasOf(selection).map(take));
     } catch {
       // Nothing sensible to do if the backend is gone; leave the clipboard be.
       return;
     }
+    const lines = new Map<number, CopyRow[]>();
+    for (const part of parts) {
+      for (const line of part.rows) {
+        const group = lines.get(line.row);
+        if (group) group.push(line);
+        else lines.set(line.row, [line]);
+      }
+    }
+    const text = [...lines.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, line]) =>
+        line
+          .sort((a, b) => a.col - b.col)
+          .flatMap((piece) => piece.cells)
+          .join("\t"),
+      )
+      .join("\n");
     // The marquee only follows a copy that took, so it never claims a write
     // that the clipboard refused.
-    if (await copyText(parts.map((part) => part.text).join("\n\n"))) {
+    if (await copyText(text)) {
       markCopied({ path, sheet: sheet.name, rects: parts.map((part) => part.rect) });
     }
   }, [selection, cellAt, path, sheet.name, sheet.rows, sheet.cols, layout, markCopied]);

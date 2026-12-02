@@ -21,8 +21,6 @@ use tauri::{Emitter, Manager, State};
 const MAX_VALUES: usize = 1000;
 /// Upper bound on rows a filter may return, to keep the IPC payload sane.
 const MAX_FILTER_ROWS: usize = 200_000;
-/// Upper bound on cells a single copy can pull back.
-const MAX_AXIS_CELLS: usize = 4096;
 
 #[derive(Deserialize)]
 struct FilterCriterion {
@@ -242,21 +240,6 @@ fn filter_rows(
         .collect();
     held.book
         .filter_rows(&sheet, first_row, last_row, &criteria, MAX_FILTER_ROWS)
-}
-
-#[tauri::command(async)]
-fn axis_values(
-    path: String,
-    sheet: String,
-    row: Option<u32>,
-    col: Option<u32>,
-    from: u32,
-    to: u32,
-    store: State<'_, Shared>,
-) -> Result<Vec<String>, String> {
-    let books = store.0.lock().unwrap();
-    let held = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
-    held.book.axis_values(&sheet, row, col, from, to, MAX_AXIS_CELLS)
 }
 
 #[tauri::command(async)]
@@ -867,7 +850,6 @@ pub fn run() {
             set_short_date,
             column_values,
             filter_rows,
-            axis_values,
             current_region,
             edge_cell,
             read_media,

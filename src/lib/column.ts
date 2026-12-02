@@ -36,8 +36,8 @@ export function parseRef(input: string): { row: number; col: number } | null {
 }
 
 /** The last row and column of a sheet, which a typed reference cannot pass. */
-const MAX_ROW = 1_048_576;
-const MAX_COL = 16_384;
+export const MAX_ROW = 1_048_576;
+export const MAX_COL = 16_384;
 
 /**
  * A reference as it was typed: a cell or a block of them, a run of whole rows,

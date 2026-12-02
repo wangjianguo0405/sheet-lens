@@ -30,7 +30,9 @@ read, so they fall back to plain defaults.
 - Workbook search, go-to, column filters and a formula bar
 - Cell, row/column and rectangular-block selection, by dragging or with Shift
   and the arrows; Ctrl+A takes the region around the cursor, then the whole sheet
-- Ctrl+C in Excel's own format: tabs between columns, newlines between rows
+- Ctrl+C in Excel's own format: tabs between columns, newlines between rows;
+  Alt+; narrows the selection to the visible cells, so a copy leaves the hidden
+  rows and columns out
 - A ribbon for formatting — font, size, bold, italic, underline, alignment,
   fill and font colour, freeze and split — for the session only, never written
   back to the file
