@@ -326,27 +326,48 @@ export default function App() {
   /**
    * A workbook the system handed over rather than the reader: the file behind
    * Explorer's "Open with", at startup or — forwarded by the single-instance
-   * plugin — while this window is already up.
+   * plugin — while this window is already up. A window opened from a tab is
+   * handed its own file the same way, but only looks for it once.
    */
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
     let disposed = false;
+    const stops: (() => void)[] = [];
+    /**
+     * A workbook handed to this window rather than opened from it: by a
+     * launch, or by another window of the app that had a tab dragged in. The
+     * listener is bound to this window's label, so a hand-over meant for
+     * another window is not taken here as well.
+     */
+    const here = getCurrentWebview().label;
+    const take = (event: string) => {
+      listen<string>(
+        event,
+        (message) => {
+          if (looksLikeWorkbook(message.payload)) void openPaths([message.payload]);
+        },
+        { target: here },
+      )
+        .then((stop) => {
+          if (disposed) stop();
+          else stops.push(stop);
+        })
+        .catch(() => {});
+    };
     void invoke<string | null>("startup_file")
       .then((path) => {
         if (path && looksLikeWorkbook(path)) void openPaths([path]);
       })
       .catch(() => {});
-    listen<string>("open-file", (event) => {
-      if (looksLikeWorkbook(event.payload)) void openPaths([event.payload]);
-    })
-      .then((fn) => {
-        if (disposed) fn();
-        else unlisten = fn;
+    void invoke<string | null>("window_file")
+      .then((path) => {
+        if (path && looksLikeWorkbook(path)) void openPaths([path]);
       })
       .catch(() => {});
+    take("open-file");
+    take("move-file");
     return () => {
       disposed = true;
-      unlisten?.();
+      for (const stop of stops) stop();
     };
   }, [openPaths]);
 

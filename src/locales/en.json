@@ -179,7 +179,8 @@
     "openDefault": "Default app",
     "reveal": "Open file location",
     "list": "Open files",
-    "reload": "Reload (&R)"
+    "reload": "Reload (&R)",
+    "openInNewWindow": "Open in new window"
   },
   "palette": {
     "theme": "Theme colours",

@@ -179,7 +179,8 @@
     "openDefault": "既定のアプリ",
     "reveal": "ファイルの場所を開く",
     "list": "開いているファイル",
-    "reload": "再読み込み(&R)"
+    "reload": "再読み込み(&R)",
+    "openInNewWindow": "新しいウィンドウで開く"
   },
   "palette": {
     "theme": "テーマの色",

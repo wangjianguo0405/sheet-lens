@@ -41,9 +41,14 @@ chrono = "=0.4.45"
 
 # The installed fonts, for the ribbon's family list: the webview cannot see
 # them, and GDI can. This crate is already in the tree through Tauri; the entry
-# below only turns on the GDI half of it.
+# below only turns on the GDI half of it — and window-from-point, which is what
+# tells a tab dropped between two windows which one it landed on.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "=0.62.2", features = ["Win32_Graphics_Gdi", "Win32_Foundation"] }
+windows = { version = "=0.62.2", features = [
+  "Win32_Graphics_Gdi",
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

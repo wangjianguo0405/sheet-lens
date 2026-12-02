@@ -7,13 +7,14 @@ mod layout;
 mod numfmt;
 mod update;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Read};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use excel::{Book, Cell, Hit, Matcher, ValueCount, WorkbookInfo};
 use layout::SheetLayout;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 
 /// Distinct values returned for a filter dropdown.
@@ -29,10 +30,18 @@ struct FilterCriterion {
     values: Vec<String>,
 }
 
+/// One open workbook, and the windows that have a tab on it. The parsed book
+/// is shared between them — every window reads the same file — and the last
+/// window closing its tab is the one that lets it go.
+struct Held {
+    book: Book,
+    owners: HashSet<String>,
+}
+
 /// Open workbooks, keyed by absolute path. Parsed sheets stay in memory so the
 /// grid can page through them and search without re-reading the file.
 #[derive(Default)]
-struct Store(Mutex<HashMap<String, Book>>);
+struct Store(Mutex<HashMap<String, Held>>);
 
 /// Shared, so the layout warmer can keep the store alive past the command that
 /// started it. The lock is only ever held for short map operations.
@@ -42,6 +51,32 @@ type Shared = Arc<Store>;
 /// Explorer's "Open with" — taken by the front end once, when it mounts.
 #[derive(Default)]
 struct StartupFile(Mutex<Option<String>>);
+
+/// The workbook a window was opened to show, keyed by its label. Taken the
+/// same way as the launch file: once, when that window's front end mounts.
+#[derive(Default)]
+struct WindowFiles(Mutex<HashMap<String, String>>);
+
+/// What the drag ghost window is carrying, so the little page it draws can
+/// read it on the drag that made the window and on every one after.
+#[derive(Clone, Serialize)]
+struct DragGhostState {
+    name: String,
+    active: bool,
+}
+
+#[derive(Default)]
+struct DragGhost(Mutex<Option<DragGhostState>>);
+
+/// The label of the window that carries a dragged tab. It is under the pointer
+/// but not a target: it ignores the pointer and is left out of the window
+/// search, so the tab is dropped on what is visually behind it.
+const GHOST_LABEL: &str = "drag-ghost";
+/// Its size in logical pixels. Wide enough for a workbook name, with the chip
+/// itself drawn centred in it, which is what keeps the pointer on the chip's
+/// middle however long the name is.
+const GHOST_WIDTH: f64 = 260.0;
+const GHOST_HEIGHT: f64 = 40.0;
 
 /// Parses every sheet's layout ahead of time.
 ///
@@ -55,7 +90,7 @@ fn warm_layouts(store: Shared, path: String, names: Vec<String>) {
             let books = store.0.lock().unwrap();
             match books.get(&path) {
                 // Already parsed on demand, or the workbook was closed.
-                Some(book) if book.has_layout(&name) => continue,
+                Some(held) if held.book.has_layout(&name) => continue,
                 Some(_) => {}
                 None => return,
             }
@@ -63,8 +98,8 @@ fn warm_layouts(store: Shared, path: String, names: Vec<String>) {
         let Ok(parsed) = layout::read_cached(&mut cache, &path, &name) else {
             continue;
         };
-        if let Some(book) = store.0.lock().unwrap().get_mut(&path) {
-            book.put_layout(name, parsed);
+        if let Some(held) = store.0.lock().unwrap().get_mut(&path) {
+            held.book.put_layout(name, parsed);
         }
     }
 }
@@ -76,10 +111,28 @@ fn warm_layouts(store: Shared, path: String, names: Vec<String>) {
 /// as long as it runs — a sheet's layout, a workbook-wide search or a screenful
 /// of pictures is long enough to be felt.
 #[tauri::command(async)]
-fn open_workbook(path: String, store: State<'_, Shared>) -> Result<WorkbookInfo, String> {
+fn open_workbook(path: String, window: tauri::WebviewWindow, store: State<'_, Shared>) -> Result<WorkbookInfo, String> {
     let book = excel::load(&path)?;
     let info = book.info.clone();
-    store.0.lock().unwrap().insert(path.clone(), book);
+    {
+        let label = window.label().to_owned();
+        let mut books = store.0.lock().unwrap();
+        match books.get_mut(&path) {
+            Some(held) => {
+                held.book = book;
+                held.owners.insert(label);
+            }
+            None => {
+                books.insert(
+                    path.clone(),
+                    Held {
+                        book,
+                        owners: HashSet::from([label]),
+                    },
+                );
+            }
+        }
+    }
 
     let names: Vec<String> = info.sheets.iter().map(|sheet| sheet.name.clone()).collect();
     let shared = Arc::clone(&store);
@@ -100,10 +153,10 @@ fn get_cells(
     store: State<'_, Shared>,
 ) -> Result<Vec<Vec<Cell>>, String> {
     let mut books = store.0.lock().unwrap();
-    let book = books
+    let held = books
         .get_mut(&path)
         .ok_or_else(|| format!("workbook not open: {path}"))?;
-    book.cells(&sheet, row, col, rows, cols)
+    held.book.cells(&sheet, row, col, rows, cols)
 }
 
 #[tauri::command(async)]
@@ -117,18 +170,18 @@ fn search_workbook(
     store: State<'_, Shared>,
 ) -> Result<Vec<Hit>, String> {
     let books = store.0.lock().unwrap();
-    let book = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
+    let held = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
     let matcher = Matcher::new(&query, case_sensitive, whole_cell, regex);
-    Ok(book.search(sheet.as_deref(), &matcher))
+    Ok(held.book.search(sheet.as_deref(), &matcher))
 }
 
 #[tauri::command(async)]
 fn sheet_layout(path: String, sheet: String, store: State<'_, Shared>) -> Result<SheetLayout, String> {
     let mut books = store.0.lock().unwrap();
-    let book = books
+    let held = books
         .get_mut(&path)
         .ok_or_else(|| format!("workbook not open: {path}"))?;
-    book.layout(&sheet)
+    held.book.layout(&sheet)
 }
 
 /// How this reader writes a short date — `yyyy/m/d` on a Japanese Windows,
@@ -156,12 +209,12 @@ fn column_values(
     store: State<'_, Shared>,
 ) -> Result<Vec<ValueCount>, String> {
     let books = store.0.lock().unwrap();
-    let book = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
+    let held = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
     let criteria: Vec<(u32, Vec<String>)> = criteria
         .into_iter()
         .map(|criterion| (criterion.col, criterion.values))
         .collect();
-    book.column_values(
+    held.book.column_values(
         &sheet,
         col,
         first_row,
@@ -182,12 +235,13 @@ fn filter_rows(
     store: State<'_, Shared>,
 ) -> Result<Vec<u32>, String> {
     let books = store.0.lock().unwrap();
-    let book = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
+    let held = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
     let criteria: Vec<(u32, Vec<String>)> = criteria
         .into_iter()
         .map(|criterion| (criterion.col, criterion.values))
         .collect();
-    book.filter_rows(&sheet, first_row, last_row, &criteria, MAX_FILTER_ROWS)
+    held.book
+        .filter_rows(&sheet, first_row, last_row, &criteria, MAX_FILTER_ROWS)
 }
 
 #[tauri::command(async)]
@@ -201,8 +255,8 @@ fn axis_values(
     store: State<'_, Shared>,
 ) -> Result<Vec<String>, String> {
     let books = store.0.lock().unwrap();
-    let book = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
-    book.axis_values(&sheet, row, col, from, to, MAX_AXIS_CELLS)
+    let held = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
+    held.book.axis_values(&sheet, row, col, from, to, MAX_AXIS_CELLS)
 }
 
 #[tauri::command(async)]
@@ -214,8 +268,8 @@ fn current_region(
     store: State<'_, Shared>,
 ) -> Result<excel::Block, String> {
     let books = store.0.lock().unwrap();
-    let book = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
-    book.current_region(&sheet, row, col)
+    let held = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
+    held.book.current_region(&sheet, row, col)
 }
 
 /// Where Ctrl+arrow lands: the edge of the run of filled cells in that
@@ -232,13 +286,29 @@ fn edge_cell(
     store: State<'_, Shared>,
 ) -> Result<Option<excel::CellPos>, String> {
     let books = store.0.lock().unwrap();
-    let book = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
-    book.edge_cell(&sheet, row, col, &dir)
+    let held = books.get(&path).ok_or_else(|| format!("workbook not open: {path}"))?;
+    held.book.edge_cell(&sheet, row, col, &dir)
 }
 
 #[tauri::command(async)]
-fn close_workbook(path: String, store: State<'_, Shared>) {
-    store.0.lock().unwrap().remove(&path);
+fn close_workbook(path: String, window: tauri::WebviewWindow, store: State<'_, Shared>) {
+    let mut books = store.0.lock().unwrap();
+    let Some(held) = books.get_mut(&path) else {
+        return;
+    };
+    held.owners.remove(window.label());
+    if held.owners.is_empty() {
+        books.remove(&path);
+    }
+}
+
+/// Drops a window's claim on every workbook, for one that went away without
+/// closing its tabs — the window's own ×, or the app quitting.
+fn release_window(store: &Shared, label: &str) {
+    store.0.lock().unwrap().retain(|_, held| {
+        held.owners.remove(label);
+        !held.owners.is_empty()
+    });
 }
 
 /// One level of a folder, for the file tree.
@@ -474,6 +544,267 @@ fn startup_file(state: State<'_, StartupFile>) -> Option<String> {
     state.0.lock().unwrap().take()
 }
 
+/// The workbook this window was opened to show, if it was opened that way.
+/// Taken rather than read, for the same reason as the launch file above.
+#[tauri::command]
+fn window_file(window: tauri::WebviewWindow, state: State<'_, WindowFiles>) -> Option<String> {
+    state.0.lock().unwrap().remove(window.label())
+}
+
+/// The size a window opened from a tab gets: the one the app starts with.
+const WINDOW_WIDTH: f64 = 1400.0;
+const WINDOW_HEIGHT: f64 = 900.0;
+
+/// Names the windows opened from tabs. The counter is checked against the
+/// windows that are up, so two of them can never share a label — which is what
+/// the file each was opened with is keyed by.
+static NEXT_WINDOW: AtomicU64 = AtomicU64::new(1);
+
+/// Where the pointer let go of a tab, kept inside the monitor's usable area so
+/// a window torn off near an edge still lands where it can be seen.
+fn drop_point(app: &tauri::AppHandle, source: &tauri::WebviewWindow) -> Option<(f64, f64)> {
+    let at = source.cursor_position().ok()?;
+    let monitor = app.monitor_from_point(at.x, at.y).ok().flatten()?;
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let left = area.position.x as f64 / scale;
+    let top = area.position.y as f64 / scale;
+    let right = (area.position.x + area.size.width as i32) as f64 / scale;
+    let bottom = (area.position.y + area.size.height as i32) as f64 / scale;
+    // The tab was under the pointer when it was let go; the new window's own
+    // strip is put about where the pointer was.
+    let x = (at.x / scale - 48.0).clamp(left, (right - WINDOW_WIDTH).max(left));
+    let y = (at.y / scale - 14.0).clamp(top, (bottom - WINDOW_HEIGHT).max(top));
+    Some((x, y))
+}
+
+/// Opens a workbook in a window of its own. The path is handed to the new
+/// window through `WindowFiles`, taken when that window's front end mounts —
+/// the same way a launch's own file reaches the first window.
+#[tauri::command(async)]
+fn open_in_new_window(
+    path: String,
+    app: tauri::AppHandle,
+    source: tauri::WebviewWindow,
+    pending: State<'_, WindowFiles>,
+    store: State<'_, Shared>,
+) -> Result<(), String> {
+    let label = loop {
+        let label = format!("file-{}", NEXT_WINDOW.fetch_add(1, Ordering::Relaxed));
+        if app.get_webview_window(&label).is_none() {
+            break label;
+        }
+    };
+    pending.0.lock().unwrap().insert(label.clone(), path);
+
+    let mut builder = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App("index.html".into()))
+        .title("SheetLens")
+        .inner_size(WINDOW_WIDTH, WINDOW_HEIGHT)
+        .min_inner_size(800.0, 500.0)
+        .focused(true);
+    if let Some((x, y)) = drop_point(&app, &source) {
+        builder = builder.position(x, y);
+    }
+    let window = builder.build().map_err(|error| {
+        pending.0.lock().unwrap().remove(&label);
+        error.to_string()
+    })?;
+
+    // A window that is closed takes its tabs' claims with it; this is what
+    // lets the books it had open go. A file it was opened with and never got
+    // to take is dropped too, so a window that never mounted leaves nothing.
+    let shared = store.inner().clone();
+    let app = app.clone();
+    let closed = window.label().to_owned();
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            release_window(&shared, &closed);
+            app.state::<WindowFiles>().0.lock().unwrap().remove(&closed);
+            hide_drag_ghost_window(&app);
+        }
+    });
+    Ok(())
+}
+
+/// Moves a tab into another window of the app, when one is under the pointer
+/// the tab was let go over. A false answer means no window is there — the tab
+/// stays here until the front end opens a window of its own for it.
+#[tauri::command(async)]
+fn move_tab_to_window(path: String, app: tauri::AppHandle, source: tauri::WebviewWindow) -> Result<bool, String> {
+    let at = source.cursor_position().map_err(|error| error.to_string())?;
+    let Some(target) = window_under_pointer(&app, at) else {
+        return Ok(false);
+    };
+    // The pointer over this window is a tab let go outside its strip, not one
+    // handed to a window lying behind it.
+    if target.label() == source.label() {
+        return Ok(false);
+    }
+    // To the one window, not to every window: an emit on a window is the
+    // app-wide one, and the tab's old window must not open the file again.
+    app.emit_to(target.label(), "move-file", path)
+        .map_err(|error| error.to_string())?;
+    let _ = target.set_focus();
+    Ok(true)
+}
+
+/// The app window actually on top at a screen point — the one the reader is
+/// looking at. A window behind another covers the point just as well, so the
+/// frames alone cannot say which one a tab was let go over.
+#[cfg(windows)]
+fn window_under_pointer(app: &tauri::AppHandle, at: tauri::PhysicalPosition<f64>) -> Option<tauri::WebviewWindow> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, WindowFromPoint, GA_ROOT};
+
+    // The point may be over the webview's own child window; the top-level
+    // window it belongs to is the one the app knows.
+    let top = unsafe {
+        let under = WindowFromPoint(POINT {
+            x: at.x.round() as i32,
+            y: at.y.round() as i32,
+        });
+        if under.0.is_null() {
+            under
+        } else {
+            GetAncestor(under, GA_ROOT)
+        }
+    };
+    if top.0.is_null() {
+        return None;
+    }
+    app.webview_windows()
+        .into_values()
+        .filter(|window| window.label() != GHOST_LABEL)
+        .find(|window| window.hwnd().is_ok_and(|hwnd| hwnd == top))
+}
+
+/// Where there is no window-from-point to ask: the frame test, the first by
+/// label when two windows cover the point.
+#[cfg(not(windows))]
+fn window_under_pointer(app: &tauri::AppHandle, at: tauri::PhysicalPosition<f64>) -> Option<tauri::WebviewWindow> {
+    let mut found: Vec<tauri::WebviewWindow> = app
+        .webview_windows()
+        .into_values()
+        .filter(|window| window.label() != GHOST_LABEL)
+        .filter(|window| window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false))
+        .filter(|window| on_window(window, at))
+        .collect();
+    found.sort_by(|a, b| a.label().cmp(b.label()));
+    found.into_iter().next()
+}
+
+/// Whether a screen point lies on a window's frame.
+#[cfg(not(windows))]
+fn on_window(window: &tauri::WebviewWindow, at: tauri::PhysicalPosition<f64>) -> bool {
+    let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) else {
+        return false;
+    };
+    on_frame(position, size, at)
+}
+
+/// The frame test itself, in physical pixels — what the pointer and a window's
+/// own rect are both in.
+#[cfg(any(not(windows), test))]
+fn on_frame(
+    position: tauri::PhysicalPosition<i32>,
+    size: tauri::PhysicalSize<u32>,
+    at: tauri::PhysicalPosition<f64>,
+) -> bool {
+    at.x >= position.x as f64
+        && at.x < position.x as f64 + size.width as f64
+        && at.y >= position.y as f64
+        && at.y < position.y as f64 + size.height as f64
+}
+
+/// Shows the dragged tab's ghost at the pointer. The window is made the first
+/// time one is needed and kept afterwards; it ignores the pointer, so it is
+/// neither a drop target nor anything the drag's capture has to fight.
+#[tauri::command(async)]
+fn show_drag_ghost(
+    name: String,
+    active: bool,
+    app: tauri::AppHandle,
+    state: State<'_, DragGhost>,
+) -> Result<(), String> {
+    let content = DragGhostState { name, active };
+    *state.0.lock().unwrap() = Some(content.clone());
+    let window = drag_ghost_window(&app)?;
+    // The page reads the state when it first comes up; this is for every drag
+    // after that, when it is already listening.
+    let _ = app.emit("drag-ghost", content);
+    place_drag_ghost(&app, &window)?;
+    window.show().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+/// Moves the ghost with the pointer. Only the position is read from the OS
+/// cursor, so it is right outside this window, over another one, or on another
+/// monitor.
+#[tauri::command(async)]
+fn move_drag_ghost(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(GHOST_LABEL) {
+        let _ = place_drag_ghost(&app, &window);
+    }
+}
+
+#[tauri::command(async)]
+fn hide_drag_ghost(app: tauri::AppHandle) {
+    hide_drag_ghost_window(&app);
+}
+
+/// The ghost as it stands, for the page that just came up in it.
+#[tauri::command]
+fn drag_ghost_state(state: State<'_, DragGhost>) -> Option<DragGhostState> {
+    state.0.lock().unwrap().clone()
+}
+
+fn hide_drag_ghost_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(GHOST_LABEL) {
+        let _ = window.hide();
+    }
+}
+
+/// The ghost window, made the first time one is needed.
+fn drag_ghost_window(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, String> {
+    if let Some(window) = app.get_webview_window(GHOST_LABEL) {
+        return Ok(window);
+    }
+    let window = tauri::WebviewWindowBuilder::new(app, GHOST_LABEL, tauri::WebviewUrl::App("ghost.html".into()))
+        .title("SheetLens drag")
+        .inner_size(GHOST_WIDTH, GHOST_HEIGHT)
+        .decorations(false)
+        .transparent(true)
+        .background_color(tauri::window::Color(0, 0, 0, 0))
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .visible(false)
+        .build()
+        .map_err(|error| error.to_string())?;
+    // The pointer must find what is under the ghost — the tab's own capture
+    // and the window-from-point that decides where it is let go.
+    window
+        .set_ignore_cursor_events(true)
+        .map_err(|error| error.to_string())?;
+    Ok(window)
+}
+
+/// Centres the ghost on the cursor. Physical pixels throughout: the pointer
+/// and a window's position are both in them, and the monitor's scale stays out
+/// of the sum.
+fn place_drag_ghost(app: &tauri::AppHandle, window: &tauri::WebviewWindow) -> Result<(), String> {
+    let at = app.cursor_position().map_err(|error| error.to_string())?;
+    let size = window.outer_size().map_err(|error| error.to_string())?;
+    let x = (at.x - size.width as f64 / 2.0).round() as i32;
+    let y = (at.y - size.height as f64 / 2.0).round() as i32;
+    window
+        .set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)))
+        .map_err(|error| error.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // An update that was interrupted leaves files named for exactly this; a
@@ -488,8 +819,15 @@ pub fn run() {
             let Some(path) = launched_file(argv) else {
                 return;
             };
-            let _ = app.emit("open-file", path);
-            if let Some(window) = app.get_webview_window("main") {
+            // The window the reader is looking at takes it, and the main one
+            // when none is — not every window the app has up.
+            let target = app
+                .webview_windows()
+                .into_values()
+                .find(|window| window.label() != GHOST_LABEL && window.is_focused().unwrap_or(false))
+                .or_else(|| app.get_webview_window("main"));
+            if let Some(window) = target {
+                let _ = app.emit_to(window.label(), "open-file", path);
                 let _ = window.unminimize();
                 let _ = window.set_focus();
             }
@@ -499,9 +837,25 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(Store::default()))
         .manage(StartupFile::default())
+        .manage(WindowFiles::default())
+        .manage(DragGhost::default())
         .setup(|app| {
             if let Some(path) = launched_file(std::env::args_os()) {
                 *app.state::<StartupFile>().0.lock().unwrap() = Some(path);
+            }
+            // A window closed while another one is still up has to let go of
+            // the workbooks it was holding — and of a ghost it was dragging.
+            let app_handle = app.handle().clone();
+            if let Some(window) = app.get_webview_window("main") {
+                let shared = app.state::<Shared>().inner().clone();
+                let label = window.label().to_owned();
+                let handle = app_handle.clone();
+                window.on_window_event(move |event| {
+                    if matches!(event, tauri::WindowEvent::Destroyed) {
+                        release_window(&shared, &label);
+                        hide_drag_ghost_window(&handle);
+                    }
+                });
             }
             Ok(())
         })
@@ -521,6 +875,13 @@ pub fn run() {
             list_directory,
             search_tree,
             startup_file,
+            window_file,
+            open_in_new_window,
+            move_tab_to_window,
+            show_drag_ghost,
+            move_drag_ghost,
+            hide_drag_ghost,
+            drag_ghost_state,
             fonts::list_fonts,
             update::update_status,
             update::update_check,
@@ -541,6 +902,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// A point on a window's frame is on it, one just past an edge is not —
+    /// the whole of the window-under-the-pointer test. Secondary monitors can
+    /// sit at negative coordinates, so the edges are taken as they come.
+    #[test]
+    fn a_point_on_a_windows_frame_is_told_from_one_beside_it() {
+        let size = tauri::PhysicalSize::new(800, 600);
+        let at = |x: f64, y: f64| tauri::PhysicalPosition::new(x, y);
+
+        let position = tauri::PhysicalPosition::new(100, 50);
+        assert!(on_frame(position, size, at(100.0, 50.0)));
+        assert!(on_frame(position, size, at(899.0, 649.0)));
+        assert!(!on_frame(position, size, at(99.0, 300.0)));
+        assert!(!on_frame(position, size, at(900.0, 300.0)));
+        assert!(!on_frame(position, size, at(300.0, 650.0)));
+
+        let off = tauri::PhysicalPosition::new(-800, 0);
+        assert!(on_frame(off, size, at(-1.0, 10.0)));
+        assert!(!on_frame(off, size, at(0.0, 10.0)));
     }
 
     /// The path Explorer passes to "Open with" is the only argument that is a

@@ -145,3 +145,11 @@
 [data-radix-popper-content-wrapper]:has([data-slot="tooltip-content"]) {
   pointer-events: none;
 }
+
+/* A tab being dragged: the hand stays closed wherever the pointer goes, over
+   the grid, the ribbon or another tab — each of which sets a cursor of its
+   own, so nothing short of the whole document carries it. */
+html.tab-dragging,
+html.tab-dragging * {
+  cursor: grabbing !important;
+}

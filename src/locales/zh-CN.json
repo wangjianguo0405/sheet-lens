@@ -179,7 +179,8 @@
     "openDefault": "默认应用",
     "reveal": "打开文件位置",
     "list": "已打开的文件",
-    "reload": "重新加载(&R)"
+    "reload": "重新加载(&R)",
+    "openInNewWindow": "在新窗口打开"
   },
   "palette": {
     "theme": "主题颜色",

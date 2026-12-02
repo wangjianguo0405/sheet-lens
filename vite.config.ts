@@ -16,6 +16,17 @@ export default defineConfig(() => ({
     },
   },
 
+  build: {
+    // The drag ghost is its own tiny page: a window of its own, drawn over
+    // whatever the pointer crosses, with nothing of the viewer in it.
+    rollupOptions: {
+      input: {
+        main: path.resolve(import.meta.dirname, "index.html"),
+        ghost: path.resolve(import.meta.dirname, "ghost.html"),
+      },
+    },
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

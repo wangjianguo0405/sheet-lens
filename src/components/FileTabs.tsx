@@ -8,6 +8,7 @@ import {
   PanelRightClose,
   Plus,
   RotateCw,
+  SquareArrowOutUpRight,
   X,
   XCircle,
   XSquare,
@@ -44,11 +45,20 @@ import { Accelerated, acceleratorOf, pickByAccelerator } from "@/components/Acce
 import { copyText } from "@/lib/clipboard";
 import { readTreeRoots, relativeUnderRoots } from "@/lib/fileTree";
 import { toast } from "sonner";
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { cn } from "@/lib/utils";
 
 /** How far a press has to travel before it is a drag rather than a click. */
 const DRAG_SLOP = 4;
+
+/**
+ * How far past the strip a drag has to be let go before it is a tab torn out
+ * of the window rather than a place in the strip. Enough that a reorder can
+ * wander off the row a little without opening a window.
+ */
+const TEAR_OFF_GAP = 12;
 
 /**
  * Middle-click closes a tab, the gesture every browser puts on one. It listens
@@ -125,8 +135,18 @@ export function FileTabs({
    */
   const [bar, setBar] = useState({ view: 0, total: 0, more: 0 });
   /** The press that may yet become a drag, and which tab it is holding. */
-  const drag = useRef<{ path: string; index: number; x: number; moved: boolean } | null>(null);
+  const drag = useRef<{
+    path: string;
+    name: string;
+    active: boolean;
+    index: number;
+    x: number;
+    y: number;
+    moved: boolean;
+  } | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
+  /** One ghost move in flight at a time: the pointer speaks faster than the IPC. */
+  const following = useRef(false);
 
   const sync = useCallback(() => {
     const node = strip.current;
@@ -151,7 +171,90 @@ export function FileTabs({
   // not change when it does — so the observer above never hears about it.
   useEffect(sync, [tabs, homeOpen, sync]);
 
+  // While a tab is being dragged, the whole document takes the closed hand:
+  // the pointer crosses the grid and the ribbon, which set cursors of their
+  // own, and only a rule over everything keeps it.
+  useEffect(() => {
+    if (dragged === null) return;
+    const root = document.documentElement;
+    root.classList.add("tab-dragging");
+    return () => root.classList.remove("tab-dragging");
+  }, [dragged]);
+
+  /**
+   * The ghost is its own always-on-top window, so it is the backend that draws
+   * and moves it — the pointer can leave this window, and a page-bound element
+   * would be cut off at its edge. Only its position is sent, and only one at a
+   * time: moves keep arriving faster than an IPC round trip.
+   */
+  const followGhost = useCallback(() => {
+    if (following.current) return;
+    following.current = true;
+    void invoke("move_drag_ghost")
+      .catch(() => {})
+      .finally(() => {
+        following.current = false;
+      });
+  }, []);
+
+  const showGhost = useCallback((name: string, active: boolean) => {
+    void invoke("show_drag_ghost", { name, active }).catch(() => {});
+  }, []);
+
+  const hideGhost = useCallback(() => {
+    void invoke("hide_drag_ghost").catch(() => {});
+  }, []);
+
   const overflowing = bar.total > bar.view + bar.more + 1;
+
+  /**
+   * A tab that has just been handed to another window: the tab goes, and a
+   * window left with nothing at all follows it — a browser closes the window
+   * it emptied. A start page of its own is something to stay for.
+   */
+  const finishMove = useCallback(
+    (path: string) => {
+      onClose(path);
+      if (tabs.length === 1 && !homeOpen) {
+        void getCurrentWindow()
+          .close()
+          .catch(() => {});
+      }
+    },
+    [onClose, tabs.length, homeOpen],
+  );
+
+  /**
+   * The menu's "new window": the tab is moved into a window of its own, the
+   * way a browser moves one rather than opening the file twice. The tab stays
+   * here until that window is really up.
+   */
+  const moveToNewWindow = useCallback(
+    (path: string) => {
+      void invoke("open_in_new_window", { path })
+        .then(() => finishMove(path))
+        .catch(() => toast.error(t("toast.openFailed")));
+    },
+    [finishMove, t],
+  );
+
+  /**
+   * A tab let go outside the strip: the window under the pointer takes the
+   * file if there is one — the browser's drag back in, and the way home from a
+   * torn-off window — and a window of its own receives it otherwise. The tab
+   * goes once the other side is really up.
+   */
+  const dropTab = useCallback(
+    (path: string) => {
+      void invoke<boolean>("move_tab_to_window", { path })
+        .then(async (taken) => {
+          if (!taken) await invoke("open_in_new_window", { path });
+          finishMove(path);
+        })
+        .catch(() => toast.error(t("toast.openFailed")));
+    },
+    [finishMove, t],
+  );
 
   /**
    * A tab that has just been added is the one being looked for, and it arrives
@@ -221,10 +324,34 @@ export function FileTabs({
       // A press is not a drag until it has travelled. A tab that took the
       // dragged look for every click would flicker on the way to somewhere.
       if (!held.moved) {
-        if (Math.abs(event.clientX - held.x) < DRAG_SLOP) return;
+        if (
+          Math.abs(event.clientX - held.x) < DRAG_SLOP &&
+          Math.abs(event.clientY - held.y) < DRAG_SLOP
+        ) {
+          return;
+        }
         held.moved = true;
         setDragged(held.path);
+        showGhost(held.name, held.active);
+        // The listeners are on the window, but a pointer that leaves the
+        // webview is no longer reported to it. Capturing keeps the drag alive
+        // past the window's edge, which is where a tab is torn off.
+        try {
+          strip.current?.setPointerCapture(event.pointerId);
+        } catch {
+          // A pointer that has already gone cannot be captured; the drag then
+          // ends at the window's edge like any other.
+        }
       }
+      followGhost();
+      // Out of the strip, up or down, there is no place in it to land in —
+      // and letting go there is what tears the tab off.
+      const box = strip.current?.getBoundingClientRect();
+      if (
+        box &&
+        (event.clientY < box.top - TEAR_OFF_GAP || event.clientY > box.bottom + TEAR_OFF_GAP)
+      )
+        return;
       const place = placeAt(event.clientX);
       if (place === held.index) return;
       onReorder(held.index, place);
@@ -232,20 +359,53 @@ export function FileTabs({
       // dragged is at `place` now and the next move is measured from there.
       held.index = place;
     };
-    const onUp = () => {
-      if (!drag.current) return;
+    const onUp = (event: PointerEvent) => {
+      const held = drag.current;
+      if (!held) return;
+      drag.current = null;
+      setDragged(null);
+      if (!held.moved) {
+        hideGhost();
+        return;
+      }
+      const box = strip.current?.getBoundingClientRect();
+      if (!box) {
+        hideGhost();
+        return;
+      }
+      // Let go past the strip's row, or off the window altogether: a window of
+      // the tab's own. A drop back on the row is a place in the strip.
+      const away =
+        event.clientX < 0 ||
+        event.clientY < 0 ||
+        event.clientX >= window.innerWidth ||
+        event.clientY >= window.innerHeight ||
+        event.clientY < box.top - TEAR_OFF_GAP ||
+        event.clientY > box.bottom + TEAR_OFF_GAP;
+      if (!away) {
+        hideGhost();
+        return;
+      }
+      // The ghost sits under the pointer; it goes before the drop asks what
+      // window that pointer is over, or the ghost would answer for itself.
+      void invoke("hide_drag_ghost")
+        .catch(() => {})
+        .then(() => dropTab(held.path));
+    };
+    const onCancel = () => {
+      hideGhost();
       drag.current = null;
       setDragged(null);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("pointercancel", onCancel);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("pointercancel", onCancel);
     };
-  }, [onReorder]);
+  }, [onReorder, dropTab, followGhost, showGhost, hideGhost]);
 
   /**
    * A press on a tab, held until it moves. The × is the one part of a tab that
@@ -254,7 +414,16 @@ export function FileTabs({
   const holdTab = (event: React.PointerEvent, path: string, index: number) => {
     if (event.button !== 0) return;
     if ((event.target as HTMLElement).closest("[data-tab-close]")) return;
-    drag.current = { path, index, x: event.clientX, moved: false };
+    const tab = tabs.find((one) => one.path === path);
+    drag.current = {
+      path,
+      name: tab?.fileName ?? "",
+      active: path === active,
+      index,
+      x: event.clientX,
+      y: event.clientY,
+      moved: false,
+    };
   };
 
   if (tabs.length === 0 && !homeOpen) return null;
@@ -306,7 +475,7 @@ export function FileTabs({
                   // press on any of them means this tab.
                   onClick={() => onSelect(tab.path)}
                   className={cn(
-                    "group flex max-w-64 shrink-0 items-center gap-1 border-r border-b-2 border-border px-2 py-1 text-xs select-none",
+                    "group flex max-w-64 shrink-0 cursor-grab items-center gap-1 border-r border-b-2 border-border px-2 py-1 text-xs select-none",
                     isActive
                       ? "border-b-[#107C41] bg-background font-medium text-foreground"
                       : "border-b-transparent text-muted-foreground hover:bg-accent/40 hover:text-foreground",
@@ -315,7 +484,7 @@ export function FileTabs({
                   onAuxClick={middleClose(() => onClose(tab.path))}
                 >
                   <Hint label={tab.path}>
-                    <button type="button" className="truncate">
+                    <button type="button" className="cursor-grab truncate">
                       {tab.fileName}
                     </button>
                   </Hint>
@@ -342,9 +511,10 @@ export function FileTabs({
                   keeps: what the entry itself does, then what the system opens
                   it with, then its name and paths — what is worth having
                   somewhere else, a bug report or a chat message — then where it
-                  sits on disk. Reading a tab again is the one thing a tab can
-                  *do*: for the workbook that changed underneath us, which Excel
-                  being open on it is the usual cause of. */}
+                  sits on disk. Reading a tab again is for the workbook that
+                  changed underneath us, which Excel being open on it is the
+                  usual cause of; a window of its own is the other thing a tab
+                  can do, and the tab goes with it. */}
               <ContextMenuContent className="min-w-44" onKeyDown={pickByAccelerator}>
                 <ContextMenuItem
                   className="text-xs"
@@ -353,6 +523,13 @@ export function FileTabs({
                   onSelect={() => onReload(tab.path)}
                 >
                   <Accelerated label={t("tabs.reload")} />
+                </ContextMenuItem>
+                <ContextMenuItem
+                  className="text-xs"
+                  icon={<SquareArrowOutUpRight />}
+                  onSelect={() => moveToNewWindow(tab.path)}
+                >
+                  {t("tabs.openInNewWindow")}
                 </ContextMenuItem>
                 <ContextMenuSeparator />
                 <ContextMenuSub>
