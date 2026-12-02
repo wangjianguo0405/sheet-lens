@@ -12,6 +12,16 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.38] - 2026-12-02
+
+### Improved
+
+- Zoom behaves like Excel's: the status bar's − and + buttons move 10% a click, Ctrl+wheel 15% a notch, and the slider is continuous between 10% and 400% instead of snapping to a few fixed stops
+
+### Fixed
+
+- A shape's text now sits where Excel draws it: an ellipse lays its text out in the inscribed rectangle, and a shape's lines use the font's own spacing instead of a fixed 1.2, so the ● marks and callout text no longer drift out of place
+
 ## [1.0.37] - 2026-11-28
 
 ### Added
