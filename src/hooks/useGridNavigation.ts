@@ -1,8 +1,8 @@
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 
 import type { SearchHit } from "@/lib/excel";
-import type { Target } from "@/lib/column";
-import { colsBetween, rangeBetween, rowsBetween, type Selection } from "@/lib/selection";
+import type { Ref, Target } from "@/lib/column";
+import { colsBetween, rangeBetween, rowsBetween, type Area, type Selection } from "@/lib/selection";
 import type { Tab } from "@/lib/tabs";
 import type { ViewMode } from "@/lib/viewMode";
 
@@ -101,19 +101,24 @@ export function useGridNavigation({
 
   /**
    * Go To and the name box take whole rows and columns too — Excel's own
-   * reference box turns `282` into `282:282` and `D` into `D:D` — so the
-   * target's shape decides what gets selected, not only where the cursor lands.
+   * reference box turns `282` into `282:282` and `D` into `D:D` — and several
+   * comma-separated references at once, so the target's shape decides what
+   * gets selected, not only where the cursor lands.
    */
   const handleGoTarget = useCallback(
     (sheet: string, target: Target) => {
+      const areaOf = (ref: Ref): Area =>
+        ref.kind === "rows"
+          ? rowsBetween(ref.row, ref.row + ref.rows - 1)
+          : ref.kind === "columns"
+            ? colsBetween(ref.col, ref.col + ref.cols - 1)
+            : ref.kind === "range"
+              ? rangeBetween(ref.from, ref.to)
+              : { kind: "cell", row: ref.row, col: ref.col };
       const next: Selection =
-        target.kind === "rows"
-          ? rowsBetween(target.row, target.row + target.rows - 1)
-          : target.kind === "columns"
-            ? colsBetween(target.col, target.col + target.cols - 1)
-            : target.kind === "range"
-              ? rangeBetween(target.from, target.to)
-              : { kind: "cell", row: target.row, col: target.col };
+        target.kind === "areas"
+          ? { kind: "areas", areas: target.areas.map(areaOf), active: 0 }
+          : areaOf(target);
       updateActive({ sheet });
       putCursor(sheet, next);
       setReveal((n) => n + 1);
