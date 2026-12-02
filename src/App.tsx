@@ -290,16 +290,23 @@ export default function App() {
     recordEdit,
   });
 
-  const { handleSelect, handleView, handleJump, handleGo, handleNameBoxGo, handleExtent } =
-    useGridNavigation({
-      active,
-      activePath,
-      setTabs,
-      updateActive,
-      setReveal,
-      viewport,
-      setExtent,
-    });
+  const {
+    handleSelect,
+    handleView,
+    handleJump,
+    handleGo,
+    handleGoTarget,
+    handleNameBoxGo,
+    handleExtent,
+  } = useGridNavigation({
+    active,
+    activePath,
+    setTabs,
+    updateActive,
+    setReveal,
+    viewport,
+    setExtent,
+  });
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -742,7 +749,7 @@ export default function App() {
           setGotoOpen={setGotoOpen}
           sheetNames={shown.map((sheet) => sheet.name)}
           currentSheet={active?.sheet ?? ""}
-          onGo={handleGo}
+          onGo={handleGoTarget}
           unhideOpen={unhideOpen}
           setUnhideOpen={setUnhideOpen}
           hiddenSheets={hiddenNames}

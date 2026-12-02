@@ -11,14 +11,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { parseTarget } from "@/lib/column";
+import { parseTarget, type Target } from "@/lib/column";
 
 interface GoToDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   sheets: string[];
   currentSheet: string;
-  onGo: (sheet: string, row: number, col: number) => void;
+  onGo: (sheet: string, target: Target) => void;
 }
 
 export function GoToDialog({ open, onOpenChange, sheets, currentSheet, onGo }: GoToDialogProps) {
@@ -51,7 +51,7 @@ export function GoToDialog({ open, onOpenChange, sheets, currentSheet, onGo }: G
       sheet = match;
     }
 
-    onGo(sheet, target.row, target.col);
+    onGo(sheet, target);
     onOpenChange(false);
   };
 

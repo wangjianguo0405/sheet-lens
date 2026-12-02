@@ -2,7 +2,7 @@ import { useCallback, type Dispatch, type SetStateAction } from "react";
 
 import type { SearchHit } from "@/lib/excel";
 import type { Target } from "@/lib/column";
-import type { Selection } from "@/lib/selection";
+import { colsBetween, rowsBetween, type Selection } from "@/lib/selection";
 import type { Tab } from "@/lib/tabs";
 import type { ViewMode } from "@/lib/viewMode";
 
@@ -100,6 +100,26 @@ export function useGridNavigation({
   );
 
   /**
+   * Go To and the name box take whole rows and columns too — Excel's own
+   * reference box turns `282` into `282:282` and `D` into `D:D` — so the
+   * target's shape decides what gets selected, not only where the cursor lands.
+   */
+  const handleGoTarget = useCallback(
+    (sheet: string, target: Target) => {
+      const next: Selection =
+        target.kind === "rows"
+          ? rowsBetween(target.row, target.row + target.rows - 1)
+          : target.kind === "columns"
+            ? colsBetween(target.col, target.col + target.cols - 1)
+            : { kind: "cell", row: target.row, col: target.col };
+      updateActive({ sheet });
+      putCursor(sheet, next);
+      setReveal((n) => n + 1);
+    },
+    [updateActive, putCursor, setReveal],
+  );
+
+  /**
    * A reference typed into the name box goes where Go To goes. A sheet name that
    * is not in the workbook is not an error here — there is no dialog to report
    * it in — so the selection stays where it was and the box goes back to saying
@@ -112,11 +132,11 @@ export function useGridNavigation({
         ? active.info.sheets.find((sheet) => sheet.name === target.sheet)?.name
         : active.sheet;
       if (!sheet) return;
-      handleGo(sheet, target.row, target.col);
+      handleGoTarget(sheet, target);
       // Back to the grid, or the arrow keys would be typing into the name box.
       viewport?.focus({ preventScroll: true });
     },
-    [active, handleGo, viewport],
+    [active, handleGoTarget, viewport],
   );
 
   const handleExtent = useCallback(
@@ -126,5 +146,13 @@ export function useGridNavigation({
     [setExtent],
   );
 
-  return { handleSelect, handleView, handleJump, handleGo, handleNameBoxGo, handleExtent };
+  return {
+    handleSelect,
+    handleView,
+    handleJump,
+    handleGo,
+    handleGoTarget,
+    handleNameBoxGo,
+    handleExtent,
+  };
 }

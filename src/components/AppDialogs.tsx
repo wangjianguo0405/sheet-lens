@@ -1,6 +1,7 @@
 import { GoToDialog } from "@/components/GoToDialog";
 import { UnhideDialog, type UnhideAnchor } from "@/components/UnhideDialog";
 import { UpdateDialog } from "@/components/UpdateDialog";
+import type { Target } from "@/lib/column";
 import type { UpdateStatus } from "@/lib/update";
 
 export interface AppDialogsProps {
@@ -9,7 +10,7 @@ export interface AppDialogsProps {
   /** The sheets on the strip, for Go To's own list. */
   sheetNames: string[];
   currentSheet: string;
-  onGo: (sheet: string, row: number, col: number) => void;
+  onGo: (sheet: string, target: Target) => void;
 
   unhideOpen: boolean;
   setUnhideOpen: (open: boolean) => void;
