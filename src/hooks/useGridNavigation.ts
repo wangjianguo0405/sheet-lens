@@ -2,7 +2,7 @@ import { useCallback, type Dispatch, type SetStateAction } from "react";
 
 import type { SearchHit } from "@/lib/excel";
 import type { Target } from "@/lib/column";
-import { colsBetween, rowsBetween, type Selection } from "@/lib/selection";
+import { colsBetween, rangeBetween, rowsBetween, type Selection } from "@/lib/selection";
 import type { Tab } from "@/lib/tabs";
 import type { ViewMode } from "@/lib/viewMode";
 
@@ -111,7 +111,9 @@ export function useGridNavigation({
           ? rowsBetween(target.row, target.row + target.rows - 1)
           : target.kind === "columns"
             ? colsBetween(target.col, target.col + target.cols - 1)
-            : { kind: "cell", row: target.row, col: target.col };
+            : target.kind === "range"
+              ? rangeBetween(target.from, target.to)
+              : { kind: "cell", row: target.row, col: target.col };
       updateActive({ sheet });
       putCursor(sheet, next);
       setReveal((n) => n + 1);
