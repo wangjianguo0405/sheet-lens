@@ -38,8 +38,9 @@ import {
   layoutLines,
   textWidth,
 } from "@/lib/canvasText";
-import { copyText } from "@/lib/clipboard";
+import { copyRich, copyText } from "@/lib/clipboard";
 import { cellRef, MAX_COL, MAX_ROW } from "@/lib/column";
+import { copyHtml } from "@/lib/copyHtml";
 import { shapeDebugEnabled, subscribeShapeDebug } from "@/lib/debugPanels";
 import {
   currentRegion,
@@ -5939,18 +5940,20 @@ export function CanvasGrid({
         else lines.set(line.row, [...line.cells]);
       }
     }
-    const text = [...lines.entries()]
+    const rows = [...lines.entries()]
       .sort(([a], [b]) => a - b)
-      .map(([, cells]) =>
-        cells
-          .sort((a, b) => a.col - b.col)
-          .map((cell) => cell.text)
-          .join("\t"),
-      )
-      .join("\n");
+      .map(([row, cells]) => ({ row, cells: cells.sort((a, b) => a.col - b.col) }));
+    const text = rows.map((row) => row.cells.map((cell) => cell.text).join("\t")).join("\n");
+    const html = copyHtml({
+      rows,
+      styleAt,
+      mergeAt,
+      defaultFamily: fontFamily,
+      defaultSizePx: fontSize,
+    });
     // The marquee only follows a copy that took, so it never claims a write
     // that the clipboard refused.
-    if (await copyText(text)) {
+    if (await copyRich(text, html)) {
       markCopied({ path, sheet: sheet.name, rects: parts.map((part) => part.rect) });
     }
   }, [
@@ -5963,6 +5966,10 @@ export function CanvasGrid({
     layout,
     unshownRows,
     hiddenCols,
+    styleAt,
+    mergeAt,
+    fontFamily,
+    fontSize,
     markCopied,
   ]);
 

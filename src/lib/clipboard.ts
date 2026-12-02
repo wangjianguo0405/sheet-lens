@@ -34,3 +34,40 @@ export async function copyText(text: string): Promise<boolean> {
     }
   }
 }
+
+/**
+ * Writes text and HTML to the system clipboard.
+ *
+ * The HTML flavor is what lets a paste into Excel carry the cells' formatting,
+ * and the legacy `copy` event is the one place both flavors can be set exactly
+ * and without a permission — the async API is text-only. The scratch selection
+ * exists just to make `execCommand` fire; the handler replaces what it holds.
+ * When even that is refused, the copy falls back to the plain text.
+ */
+export async function copyRich(text: string, html: string): Promise<boolean> {
+  const previous = document.activeElement as HTMLElement | null;
+  const onCopy = (event: ClipboardEvent) => {
+    if (!event.clipboardData) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", text);
+    event.clipboardData.setData("text/html", html);
+  };
+  document.addEventListener("copy", onCopy);
+  const area = document.createElement("textarea");
+  try {
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-1000px";
+    document.body.appendChild(area);
+    area.select();
+    if (document.execCommand("copy")) return true;
+  } catch {
+    // Fall through to the async API, which is text-only.
+  } finally {
+    area.remove();
+    document.removeEventListener("copy", onCopy);
+    if (previous?.isConnected) previous.focus({ preventScroll: true });
+  }
+  return copyText(text);
+}

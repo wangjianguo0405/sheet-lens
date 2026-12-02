@@ -33,6 +33,8 @@ read, so they fall back to plain defaults.
 - Ctrl+C in Excel's own text format: tabs between columns, newlines between rows,
   hidden rows and columns left out; Alt+; narrows the selection itself to the
   visible cells
+- The clipboard also carries the cells as HTML, so a paste into Excel keeps
+  fonts, fills, borders and merged ranges
 - A ribbon for formatting — font, size, bold, italic, underline, alignment,
   fill and font colour, freeze and split — for the session only, never written
   back to the file
