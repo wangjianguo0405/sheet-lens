@@ -5944,10 +5944,15 @@ export function CanvasGrid({
       .sort(([a], [b]) => a - b)
       .map(([row, cells]) => ({ row, cells: cells.sort((a, b) => a.col - b.col) }));
     const text = rows.map((row) => row.cells.map((cell) => cell.text).join("\t")).join("\n");
+    const rich = new Map<string, RichRun[]>();
+    for (const cell of layout?.richCells ?? []) {
+      rich.set(`${cell.row}:${cell.col}`, cell.runs);
+    }
     const html = copyHtml({
       rows,
       styleAt,
       mergeAt,
+      runsAt: (row, col) => rich.get(`${row}:${col}`) ?? null,
       defaultFamily: fontFamily,
       defaultSizePx: fontSize,
     });

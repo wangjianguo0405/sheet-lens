@@ -1,4 +1,4 @@
-import type { BorderEdge, CellStyle, MergeRect } from "@/lib/excel";
+import type { BorderEdge, CellStyle, MergeRect, RichRun } from "@/lib/excel";
 
 /** One cell of a copied row, by its column on the sheet. */
 export interface HtmlCell {
@@ -16,6 +16,8 @@ export interface CopyHtmlOptions {
   rows: HtmlRow[];
   styleAt: (row: number, col: number) => CellStyle | null;
   mergeAt: (row: number, col: number) => MergeRect | null;
+  /** A cell's own text runs, when the file formats part of its text. */
+  runsAt: (row: number, col: number) => RichRun[] | null;
   /** The workbook's own font, for cells that state none. */
   defaultFamily: string | null;
   defaultSizePx: number;
@@ -113,6 +115,64 @@ function cellCss(
 }
 
 /**
+ * One rich run's inline CSS. A run with no `<rPr>` takes the cell's font whole
+ * and only states a colour; one that has an `<rPr>` is what it says — bold,
+ * italic, underline and strike missing from it mean off, while family and size
+ * fall back to the cell's. Its colour when the rPr omits one is Excel's
+ * automatic ink, which is black on paper even when the grid draws it in the
+ * dark theme's colour.
+ */
+function runCss(
+  run: RichRun,
+  style: CellStyle | null,
+  defaultFamily: string | null,
+  defaultSizePx: number,
+): string {
+  const font = run.font ?? null;
+  if (!font) return run.color ? `color:${run.color}` : "";
+  const parts: string[] = [];
+  const family = font.family ?? style?.family ?? defaultFamily ?? "Arial";
+  parts.push(`font-family:'${family.replace(/'/g, "")}', monospace`);
+  parts.push(`font-size:${points(font.sizePx ?? style?.sizePx ?? defaultSizePx)}pt`);
+  parts.push(`font-weight:${font.bold ? 700 : 400}`);
+  parts.push(`font-style:${font.italic ? "italic" : "normal"}`);
+  const decoration: string[] = [];
+  if (font.underline && font.underline !== "none") decoration.push("underline");
+  if (font.strike) decoration.push("line-through");
+  if (decoration.length > 0) parts.push(`text-decoration:${decoration.join(" ")}`);
+  parts.push(`color:${run.color ?? "#000000"}`);
+  return parts.join(";");
+}
+
+/** A cell's content as HTML: its own runs when it has any, else its text. */
+function runsHtml(
+  text: string,
+  runs: RichRun[] | null,
+  style: CellStyle | null,
+  defaultFamily: string | null,
+  defaultSizePx: number,
+): string {
+  const pieces = runs && runs.length > 0 ? runs : null;
+  if (!pieces) {
+    const wrap = style?.vertAlign ?? null;
+    const body = escapes(text).replace(/\n/g, "<br style='mso-data-placement:same-cell'>");
+    if (wrap === "superscript") return `<sup>${body}</sup>`;
+    if (wrap === "subscript") return `<sub>${body}</sub>`;
+    return body;
+  }
+  return pieces
+    .map((run) => {
+      let piece = escapes(run.text).replace(/\n/g, "<br style='mso-data-placement:same-cell'>");
+      const vert = run.font ? (run.font.vertAlign ?? null) : (style?.vertAlign ?? null);
+      if (vert === "superscript") piece = `<sup>${piece}</sup>`;
+      else if (vert === "subscript") piece = `<sub>${piece}</sub>`;
+      const css = runCss(run, style, defaultFamily, defaultSizePx);
+      return css ? `<span style="${css}">${piece}</span>` : piece;
+    })
+    .join("");
+}
+
+/**
  * The copied cells as the HTML flavor of the clipboard, in Excel's own table
  * shape: one row per copied row, one cell per copied column, and a merged
  * region turned back into `colspan`/`rowspan` when the copy carries the whole
@@ -120,12 +180,14 @@ function cellCss(
  * which is what Excel's visible-cells copy does with it too.
  *
  * Cell text is escaped before it goes in, so a value that reads like markup is
- * pasted as that value.
+ * pasted as that value; a cell the file split into runs keeps them as styled
+ * spans, superscript and subscript included.
  */
 export function copyHtml({
   rows,
   styleAt,
   mergeAt,
+  runsAt,
   defaultFamily,
   defaultSizePx,
 }: CopyHtmlOptions): string {
@@ -168,9 +230,15 @@ export function copyHtml({
       }
       const style = styleAt(row.row, cell.col);
       const multiline = cell.text.includes("\n");
-      const text = escapes(cell.text).replace(/\n/g, "<br style='mso-data-placement:same-cell'>");
+      const content = runsHtml(
+        cell.text,
+        runsAt(row.row, cell.col),
+        style,
+        defaultFamily,
+        defaultSizePx,
+      );
       out.push(
-        `<td${span} style="${cellCss(style, defaultFamily, defaultSizePx, multiline)}">${text}</td>`,
+        `<td${span} style="${cellCss(style, defaultFamily, defaultSizePx, multiline)}">${content}</td>`,
       );
     }
     out.push("</tr>");
