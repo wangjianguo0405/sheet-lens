@@ -18,9 +18,10 @@ read, so they fall back to plain defaults.
 ## What it does
 
 - Several workbooks open at once, each a tab that drags to reorder and closes on
-  a middle click or from its own menu; a File menu reopens one from the list of
-  those opened lately, and a start page pins the workbooks and folders you keep
-  coming back to
+  a middle click or from its own menu; a tab moves into a window of its own, the
+  file tree opens a workbook straight into one, a File menu reopens one from the
+  list of those opened lately, and a start page pins the workbooks and folders
+  you keep coming back to
 - A folder tree of your own, beside the grid or on the start page: open folders
   a level at a time, find a workbook by name across every root, open one with a
   click
