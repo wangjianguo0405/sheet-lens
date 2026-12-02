@@ -5833,29 +5833,44 @@ export function CanvasGrid({
   /**
    * Ctrl+C: the selection's text, laid out the way Excel's clipboard text is.
    *
-   * Each block contributes the rows of cells it carries, and the rows are put
-   * together by their number on the sheet: blocks sharing a row are joined by
-   * tabs in column order, and one row follows another. Rows and columns that
-   * are not selected — the hidden ones after Alt+; — take no line and leave no
-   * gap, which is what keeps the copy as compact as Excel's.
+   * Each block contributes its cells row by row, and the rows are put together
+   * by their number on the sheet: cells sharing a row are joined by tabs in
+   * column order, and one row follows another. Hidden rows and columns never
+   * reach the text — Excel's own text copy leaves them out even from an
+   * ordinary copy, with no line and no gap left behind — and cells that are
+   * not selected take no place either, so what is left reads as the same
+   * compact table Excel would have put on the clipboard.
    */
   const copySelection = useCallback(async () => {
     const sheetRows = Math.max(sheet.rows, layout?.rows ?? 0);
     const sheetCols = Math.max(sheet.cols, layout?.cols ?? 0);
 
+    /** One cell of a copied row, by its column on the sheet. */
+    type CopyCell = { col: number; text: string };
     /** One row of one block, and the box the block's marquee is drawn around. */
-    type CopyRow = { row: number; col: number; cells: string[] };
+    type CopyRow = { row: number; cells: CopyCell[] };
     const take = async (area: Area): Promise<{ rows: CopyRow[]; rect: MergeRect }> => {
       const blockRows = (block: Cell[][], row: number, col: number): CopyRow[] =>
-        block.map((line, index) => ({
-          row: row + index,
-          col,
-          cells: line.map((cell) => cell?.text ?? ""),
-        }));
+        block
+          .map((line, index) => ({
+            row: row + index,
+            cells: line
+              .map((cell, offset) => ({ col: col + offset, text: cell?.text ?? "" }))
+              .filter((cell) => !hiddenCols.has(cell.col)),
+          }))
+          .filter((line) => !hiddenRows.has(line.row) && line.cells.length > 0);
 
       if (area.kind === "cell") {
+        const hidden = hiddenRows.has(area.row) || hiddenCols.has(area.col);
         return {
-          rows: [{ row: area.row, col: area.col, cells: [cellAt(area.row, area.col)?.text ?? ""] }],
+          rows: hidden
+            ? []
+            : [
+                {
+                  row: area.row,
+                  cells: [{ col: area.col, text: cellAt(area.row, area.col)?.text ?? "" }],
+                },
+              ],
           rect: { row: area.row, col: area.col, rows: 1, cols: 1 },
         };
       }
@@ -5899,20 +5914,20 @@ export function CanvasGrid({
       // Nothing sensible to do if the backend is gone; leave the clipboard be.
       return;
     }
-    const lines = new Map<number, CopyRow[]>();
+    const lines = new Map<number, CopyCell[]>();
     for (const part of parts) {
       for (const line of part.rows) {
         const group = lines.get(line.row);
-        if (group) group.push(line);
-        else lines.set(line.row, [line]);
+        if (group) group.push(...line.cells);
+        else lines.set(line.row, [...line.cells]);
       }
     }
     const text = [...lines.entries()]
       .sort(([a], [b]) => a - b)
-      .map(([, line]) =>
-        line
+      .map(([, cells]) =>
+        cells
           .sort((a, b) => a.col - b.col)
-          .flatMap((piece) => piece.cells)
+          .map((cell) => cell.text)
           .join("\t"),
       )
       .join("\n");
@@ -5921,7 +5936,18 @@ export function CanvasGrid({
     if (await copyText(text)) {
       markCopied({ path, sheet: sheet.name, rects: parts.map((part) => part.rect) });
     }
-  }, [selection, cellAt, path, sheet.name, sheet.rows, sheet.cols, layout, markCopied]);
+  }, [
+    selection,
+    cellAt,
+    path,
+    sheet.name,
+    sheet.rows,
+    sheet.cols,
+    layout,
+    hiddenRows,
+    hiddenCols,
+    markCopied,
+  ]);
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     const sheetRows = Math.max(sheet.rows, layout?.rows ?? 0);
