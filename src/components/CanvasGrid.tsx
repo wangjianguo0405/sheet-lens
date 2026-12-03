@@ -2359,6 +2359,15 @@ export function CanvasGrid({
      * `keep` is the blank held in front of the view once the giving-back has
      * run; a step adds half of what a screen shows, so the blank in front stays
      * under a screen and the thumb never falls far when it is topped up.
+     *
+     * One call reaches the answer the steps would have reached one commit at a
+     * time: a filter can take thousands of rows out of the used range while the
+     * view stays parked where the sheet was long, and catching up a half a
+     * screen per commit took hundreds of nested updates — past React's limit of
+     * fifty, which unmounted the whole window. The steps exist to keep the thumb
+     * steady as the reader scrolls to the frontier; the ones that would land
+     * between commits are never seen, so they are taken in one jump. While
+     * scrolling there is still at most one to take, and the cadence stands.
      */
     const topUp = (
       current: number,
@@ -2368,12 +2377,20 @@ export function CanvasGrid({
       keep: number,
       step: number,
     ): number => {
-      const held = used + current * size;
-      if (edge >= held) return current + step;
-      if (held - edge > 2 * keep * size) {
-        return Math.max(keep, Math.ceil((edge + keep * size - used) / size));
+      // A size of zero would leave `edge >= held` true however far this went.
+      if (size <= 0) return current;
+      let next = current;
+      const held = used + next * size;
+      if (edge >= held) {
+        // The smallest number of steps that brings the held end over the view.
+        const steps = Math.ceil((edge - held) / (step * size));
+        next += Math.max(1, steps) * step;
       }
-      return current;
+      const reached = used + next * size;
+      if (reached - edge > 2 * keep * size) {
+        next = Math.max(keep, Math.ceil((edge + keep * size - used) / size));
+      }
+      return next;
     };
 
     const screenRows = Math.ceil(height / baseRowH);
@@ -2388,6 +2405,68 @@ export function CanvasGrid({
   }, [usedRowsTotal, usedColsTotal, baseRowH, baseColW, headerW, headerH]);
   const resizeVoidRef = useRef(resizeVoid);
   resizeVoidRef.current = resizeVoid;
+
+  /**
+   * Where the view was looking, in the sheet's own rows, when a drop-down asked
+   * for a new filter.
+   *
+   * A filter compacts the rows it hides out of the view, so the scroll offset
+   * that was the same place on the sheet is no longer: parked at the foot of a
+   * long table, applying a filter left the view far past the end of everything,
+   * and the blank area — asked to keep a position the rows no longer had — grew
+   * half a screen per commit until React stopped it. Excel keeps `ScrollRow`
+   * and lets the rows below slide up under it; this records the row at the top
+   * of the scrolling pane before the filter lands, and the effect below puts
+   * the view back on that row once the new rows are in.
+   *
+   * Only a filter the drop-down applies records one: a sheet arriving has a
+   * saved position of its own to restore, and a filter the ribbon adds hides
+   * nothing until a value is picked.
+   */
+  const pendingAnchor = useRef<{ id: string; row: number; within: number } | null>(null);
+  /** The row at the top of the scrolling pane — the one below the frozen band. */
+  const captureAnchor = useCallback(() => {
+    if (displayRowCount <= 0) return null;
+    // A row is drawn at `headerH + y - scrollTop`, so the band's lower edge is
+    // `scrollTop + freeze.height` in the sheet's own pixels.
+    const top = Math.max(0, scrollRef.current.top) + freeze.height;
+    const display = Math.min(displayRowCount - 1, Math.max(0, indexAt(rows.offsets, top)));
+    return {
+      id: sheetIdentity(path, sheet.name),
+      row: sheetRowOf(display),
+      within: Math.min(Math.max(0, top - rows.offsets[display]), spanAt(rows.offsets, display)),
+    };
+  }, [displayRowCount, sheetRowOf, rows, freeze, path, sheet.name]);
+
+  useLayoutEffect(() => {
+    const anchor = pendingAnchor.current;
+    if (!anchor) return;
+    pendingAnchor.current = null;
+    if (anchor.id !== sheetIdentity(path, sheet.name)) return;
+    let at = displayOfRow(anchor.row);
+    // The offset into the anchored row only means something while that row is
+    // the one on screen. A row the filter hid gives way to the next one shown —
+    // which is what Excel shows under a `ScrollRow` that is hidden — and that
+    // one starts at its own top.
+    let within = anchor.within;
+    if (at < 0 && displayRows) {
+      let lo = 0;
+      let hi = displayRows.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (displayRows[mid] < anchor.row) lo = mid + 1;
+        else hi = mid;
+      }
+      at = lo < displayRows.length ? lo : displayRowCount - 1;
+      within = 0;
+    }
+    if (at < 0 || at >= displayRowCount) return;
+    const offset = Math.min(within, spanAt(rows.offsets, at));
+    const next = Math.max(0, rows.offsets[at] + offset - freeze.height);
+    scrollRef.current = { ...scrollRef.current, top: next };
+    const el = viewportRef.current;
+    if (el) el.scrollTop = next * zoomRef.current;
+  }, [displayRows, displayOfRow, displayRowCount, rows, freeze, path, sheet.name]);
 
   /**
    * A sheet arriving — and a filter, and a zoom — moves the used range the
@@ -2793,6 +2872,9 @@ export function CanvasGrid({
 
   const applyFilters = useCallback(
     async (next: Map<number, string[]>, target: AutoFilter | null) => {
+      // The row the view is on now, so the filter leaves it there rather than
+      // at a pixel the rows are about to move out from under.
+      pendingAnchor.current = captureAnchor();
       setFilters(next);
       rememberFilters(next);
       try {
@@ -2801,7 +2883,7 @@ export function CanvasGrid({
         setVisibleRows(null);
       }
     },
-    [path, sheet.name, rememberFilters],
+    [path, sheet.name, rememberFilters, captureAnchor],
   );
 
   /**
