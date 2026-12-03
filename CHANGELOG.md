@@ -12,6 +12,25 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.40] - 2026-12-03
+
+### Added
+
+- The file tree's context menu can open a workbook in a window of its own
+- Go To and the name box take Excel's references: whole rows (`282`, `5:6`), whole columns (`D`, `B:D`), blocks (`A1:C5`) and comma-separated areas (`A1:B2,D1`)
+- Alt+; selects the visible cells only — the hidden rows and columns come off the selection, and the name box shows the separate blocks it leaves
+- Ctrl+C also writes HTML, so a paste into Excel keeps fonts, fills, borders and merged ranges, down to the colour and weight of part of a cell's text
+
+### Improved
+
+- Copying leaves hidden rows and columns out — filtered-out rows too — the way Excel's clipboard text does
+
+### Fixed
+
+- A long value keeps overflowing its cell after the cell scrolls off to the left, until the text's own start scrolls out
+- A merged cell's focus cross kept its full span once the cell scrolled out of view
+- Rows carrying a merged cell no longer take part in the automatic row height, as with Excel's AutoFit
+
 ## [1.0.39] - 2026-12-02
 
 ### Added
