@@ -12,6 +12,22 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.41] - 2026-12-03
+
+### Added
+
+- Cells whose date format is one of Excel's locale-dependent built-in ones now show dates the way the reader's language writes them — Chinese, Japanese and Korean in their own order and AM/PM markers, Japanese with era names
+- Date formats accept the `aaa` and `aaaa` weekday names, in the reader's language
+
+### Improved
+
+- The colour menus show the open workbook's theme grid — ten colours with five tints under each, as Excel draws it — rather than one fixed 2013 palette that was a row short and a step off in places
+
+### Fixed
+
+- Some files showed dates as their serial numbers, because their built-in date formats are numbered per locale and were not recognised
+- A hidden column's text was painted into the visible column beside it
+
 ## [1.0.40] - 2026-12-03
 
 ### Added
