@@ -1939,6 +1939,10 @@ export function paintBase(ctx: CanvasRenderingContext2D, view: GridView): PaintS
     const y = oy + view.rows.offsets[display];
     const h = spanAt(view.rows.offsets, display);
     for (let c = view.colStart; c < view.colEnd; c += 1) {
+      // Excel draws nothing of a hidden column, and it has no width to draw in:
+      // its corner would otherwise place a note's mark or a border pixel on the
+      // edge of the visible column beside it.
+      if (view.hiddenCols.has(c)) continue;
       if (merged(sheetRow, c)) continue;
       paintCellSurface(ctx, view, ox, sheetRow, c, y, h, page);
     }
@@ -1977,6 +1981,11 @@ export function paintBase(ctx: CanvasRenderingContext2D, view: GridView): PaintS
       stats.texts += 1;
     }
     for (let c = view.colStart; c < view.colEnd; c += 1) {
+      // A hidden column's value is not drawn at all — Excel hides the column,
+      // not only its width. Painting it let `valueBox` treat the collapsed
+      // column as empty room and spill its text across the visible column
+      // beside it, which is not where Excel shows anything.
+      if (view.hiddenCols.has(c)) continue;
       if (merged(sheetRow, c) || inRun(sheetRow, c)) continue;
       if (paintCellText(ctx, view, ox, sheetRow, c, y, h)) stats.texts += 1;
     }
@@ -2024,6 +2033,9 @@ function collectSpans(view: GridView): Span[] {
     if (display < 0) return;
     let w = 0;
     for (let c = rect.col; c < rect.col + rect.cols; c += 1) w += spanAt(view.cols.offsets, c);
+    // Every column of the region is hidden, so nothing of it is on screen —
+    // and a zero-width box would still put a note's mark on the boundary.
+    if (w === 0) return;
     let h = 0;
     for (let r = rect.row; r < rect.row + rect.rows; r += 1) {
       const at = view.displayOfRow(r);
@@ -2339,7 +2351,11 @@ function spillFromLeft(view: GridView, sheetRow: number, wall: number | undefine
     const blockStart = Math.floor(col / BLOCK_COLS) * BLOCK_COLS;
     const lowest = Math.max(blockStart, floor + 1);
     for (; col >= lowest; col -= 1) {
-      if ((line[col - blockStart]?.text ?? "") !== "") return col;
+      if ((line[col - blockStart]?.text ?? "") === "") continue;
+      // The nearest value still holds back anything further left, but a value
+      // in a hidden column is not drawn — hiding the column hides its text
+      // too, so nothing of it reaches into the window.
+      return view.hiddenCols.has(col) ? null : col;
     }
   }
   return null;
