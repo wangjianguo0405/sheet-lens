@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -11,6 +12,7 @@ import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 
 import type { SheetViews } from "@/components/CanvasGrid";
 import { closeWorkbook, openWorkbook } from "@/lib/excel";
+import { setWorkbookTheme } from "@/lib/palette";
 import { initialView } from "@/lib/viewMode";
 import { savedCursor } from "@/lib/selection";
 import { isHidden, type Tab } from "@/lib/tabs";
@@ -67,6 +69,15 @@ export function useWorkbooks({ setError, views, forgetHistoryRef }: UseWorkbooks
     () => tabs.find((tab) => tab.info.path === activePath) ?? null,
     [tabs, activePath],
   );
+
+  /**
+   * The colour menus follow the workbook on screen — Excel offers the open
+   * file's theme colours, so switching tabs switches the grid under them. A
+   * file with no theme leaves the palette its stock one.
+   */
+  useEffect(() => {
+    setWorkbookTheme(active?.info.themeColors ?? null);
+  }, [active]);
 
   const activeSheet = useMemo(() => {
     if (!active) return null;

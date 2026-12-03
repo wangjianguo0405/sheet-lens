@@ -18,7 +18,7 @@ import {
   RECENT_SHOWN,
   rememberColor,
   STANDARD_COLORS,
-  THEME_COLORS,
+  themeColors,
 } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +56,12 @@ export function ColorPalette({ variant, current, onPick, clearLabel }: ColorPale
    * is what a "recently used" row is, and why the app carries no state for it.
    */
   const [recent] = useState(readRecentColors);
+  /**
+   * The open workbook's own grid. Read when the menu opens, like the recent
+   * row: the theme belongs to the workbook on screen, and a menu is unmounted
+   * while it is shut.
+   */
+  const theme = themeColors();
   const Item = variant === "dropdown" ? DropdownMenuItem : ContextMenuItem;
   const Label = variant === "dropdown" ? DropdownMenuLabel : ContextMenuLabel;
   const Rule = variant === "dropdown" ? DropdownMenuSeparator : ContextMenuSeparator;
@@ -179,8 +185,8 @@ export function ColorPalette({ variant, current, onPick, clearLabel }: ColorPale
         another.
       */}
       <div className="grid w-max grid-cols-[repeat(10,22px)] gap-x-1.5 px-1.5">
-        {THEME_COLORS[0].map(themeSwatch)}
-        {THEME_COLORS.slice(1).flat().map(tintSwatch)}
+        {theme[0].map(themeSwatch)}
+        {theme.slice(1).flat().map(tintSwatch)}
       </div>
       <Label className="text-[10px]">{t("palette.standard")}</Label>
       {swatchRow(
