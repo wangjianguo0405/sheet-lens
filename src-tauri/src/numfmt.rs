@@ -7,6 +7,7 @@
 
 use calamine::{Data, ExcelDateTime};
 use chrono::{Datelike, NaiveDateTime, Timelike, Weekday};
+use std::sync::OnceLock;
 
 /// A rendered cell: its text, and where a `*x` fill goes. The fill is not part
 /// of the text — how many times it repeats depends on the cell's width, which
@@ -36,16 +37,92 @@ pub fn rendered(value: &Data, code: &str) -> Option<Rendered> {
             // A date-typed cell with a number code shows the serial number.
             render_number_value(datetime.as_f64(), code)
         }
-        Data::Float(value) => render_number_value(*value, code),
-        Data::Int(value) => render_number_value(*value as f64, code),
+        Data::Float(value) => render_plain_value(*value, code),
+        Data::Int(value) => render_plain_value(*value as f64, code),
         _ => None,
     }
+}
+
+/// A plain number under a date code is a serial: Excel shows the date it
+/// names. The workbook's locale-dependent built-in date ids reach here as
+/// numbers, because calamine only recognises the portable ones.
+fn render_plain_value(value: f64, code: &str) -> Option<Rendered> {
+    if !is_date_code(code) {
+        return render_number_value(value, code);
+    }
+    let datetime = ExcelDateTime::new(value, calamine::ExcelDateTimeType::DateTime, false);
+    date(&datetime, code).map(|text| Rendered {
+        text,
+        fills: Vec::new(),
+    })
 }
 
 /// Whether a code renders a date or a time, so a caller can tell the two
 /// kinds of formatted cell apart.
 pub fn is_date_code(code: &str) -> bool {
     has_date_field(first_section(code))
+}
+
+/// The language an untagged `e`, `g` and `aaa` are read in: a code that names
+/// `[$-411]` and its like says so itself; the rest follow the reader's
+/// language, recorded once at startup (`set_reader_locale` in `layout`).
+static READER_LOCALE: OnceLock<crate::layout::ReaderLocale> = OnceLock::new();
+
+pub fn set_reader_locale(locale: crate::layout::ReaderLocale) {
+    let _ = READER_LOCALE.set(locale);
+}
+
+fn reader_locale() -> crate::layout::ReaderLocale {
+    use crate::layout::ReaderLocale;
+    READER_LOCALE.get().copied().unwrap_or(ReaderLocale::Japanese)
+}
+
+/// The language this section's fields are read in: a locale tag wins, and a
+/// section without one follows the reader.
+fn date_locale(section: &str) -> crate::layout::ReaderLocale {
+    use crate::layout::ReaderLocale;
+    let chars: Vec<char> = section.chars().collect();
+    let mut index = 0;
+    while index < chars.len() {
+        match chars[index] {
+            '"' => {
+                index += 1;
+                while index < chars.len() && chars[index] != '"' {
+                    index += 1;
+                }
+                index += 1;
+            }
+            '\\' | '_' | '*' => index += 2,
+            '[' => {
+                let start = index + 1;
+                let mut end = start;
+                while end < chars.len() && chars[end] != ']' {
+                    end += 1;
+                }
+                let inside: String = chars[start..end].iter().collect();
+                if let Some(tag) = inside.strip_prefix("$-") {
+                    // `[$-xxx]` names a locale; its last three hex digits are
+                    // the language when the id lays them out that way.
+                    let digits: String = tag.chars().take_while(|c| c.is_ascii_hexdigit()).collect();
+                    // `[$-F800]` is "the system's long date", not a language.
+                    if digits.eq_ignore_ascii_case("F800") {
+                        return reader_locale();
+                    }
+                    let language = &digits[digits.len().saturating_sub(3)..];
+                    return match language {
+                        "411" => ReaderLocale::Japanese,
+                        "404" => ReaderLocale::TraditionalChinese,
+                        "804" => ReaderLocale::SimplifiedChinese,
+                        "412" => ReaderLocale::Korean,
+                        _ => ReaderLocale::English,
+                    };
+                }
+                index = end + 1;
+            }
+            _ => index += 1,
+        }
+    }
+    reader_locale()
 }
 
 fn date(datetime: &ExcelDateTime, code: &str) -> Option<String> {
@@ -85,6 +162,14 @@ fn has_date_field(section: &str) -> bool {
     let chars: Vec<char> = section.chars().collect();
     let mut index = 0;
     while index < chars.len() {
+        // `General` is the one word whose letters are not fields.
+        if matches!(chars[index], 'g' | 'G') {
+            let word: String = chars[index..].iter().take(7).collect();
+            if word.eq_ignore_ascii_case("general") {
+                index += 7;
+                continue;
+            }
+        }
         match chars[index] {
             '"' => {
                 index += 1;
@@ -107,10 +192,88 @@ fn has_date_field(section: &str) -> bool {
                 index = end + 1;
             }
             ch if "ymdhs".contains(ch.to_ascii_lowercase()) => return true,
+            // The era fields: `g` names the era, `e` its year. `E+`/`e-` is
+            // scientific notation, not an era year.
+            'g' => return true,
+            'e' => {
+                if matches!(chars.get(index + 1), Some('+') | Some('-')) {
+                    index += 1;
+                } else {
+                    return true;
+                }
+            }
+            // `aaa`/`aaaa` name the weekday; `a`, `aa` and `A/P` do not.
+            'a' | 'A' => {
+                let width = run_length(&chars, index, chars[index]);
+                if width >= 3 {
+                    return true;
+                }
+                index += width;
+            }
             _ => index += 1,
         }
     }
     false
+}
+
+/// The Japanese era a date falls in, for the `g` and `e` fields.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Era {
+    Meiji,
+    Taisho,
+    Showa,
+    Heisei,
+    Reiwa,
+}
+
+impl Era {
+    /// The era whose first day is the latest one not after this date. Excel's
+    /// calendar starts in 1900, so Meiji is the earliest a cell can name.
+    fn at(year: i32, month: u32, day: u32) -> Era {
+        let date = (year, month, day);
+        if date >= (2019, 5, 1) {
+            Era::Reiwa
+        } else if date >= (1989, 1, 8) {
+            Era::Heisei
+        } else if date >= (1926, 12, 25) {
+            Era::Showa
+        } else if date >= (1912, 7, 30) {
+            Era::Taisho
+        } else {
+            Era::Meiji
+        }
+    }
+
+    fn first_year(self) -> i32 {
+        match self {
+            Era::Meiji => 1868,
+            Era::Taisho => 1912,
+            Era::Showa => 1926,
+            Era::Heisei => 1989,
+            Era::Reiwa => 2019,
+        }
+    }
+
+    /// The era's initial, which `g` prints on its own: `R` for 令和.
+    fn letter(self) -> char {
+        match self {
+            Era::Meiji => 'M',
+            Era::Taisho => 'T',
+            Era::Showa => 'S',
+            Era::Heisei => 'H',
+            Era::Reiwa => 'R',
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Era::Meiji => "明治",
+            Era::Taisho => "大正",
+            Era::Showa => "昭和",
+            Era::Heisei => "平成",
+            Era::Reiwa => "令和",
+        }
+    }
 }
 
 /// The fields a date format can print.
@@ -122,6 +285,7 @@ struct Parts {
     minute: u32,
     second: u32,
     weekday: Weekday,
+    era: Era,
     /// Whole seconds since serial zero, which `[h]`, `[m]` and `[s]` count.
     elapsed: u64,
 }
@@ -135,6 +299,7 @@ fn parts_of(value: &NaiveDateTime, serial: f64) -> Parts {
         minute: value.minute(),
         second: value.second(),
         weekday: value.weekday(),
+        era: Era::at(value.year(), value.month(), value.day()),
         elapsed: elapsed_seconds(serial),
     }
 }
@@ -155,6 +320,7 @@ fn render_day_zero(serial: f64, section: &str) -> String {
             second: (seconds % 60) as u32,
             // Excel's serial zero falls on the Sunday before its day one.
             weekday: Weekday::Sun,
+            era: Era::at(1900, 1, 1),
             elapsed: seconds,
         },
         section,
@@ -167,12 +333,23 @@ fn render(value: &NaiveDateTime, section: &str, serial: f64) -> String {
 
 fn render_parts(value: &Parts, section: &str) -> String {
     let chars: Vec<char> = section.chars().collect();
-    let twelve_hour = contains_ignore_case(&chars, "AM/PM") || contains_ignore_case(&chars, "A/P");
+    // `上午/下午` is Excel's Chinese AM/PM pair, written as one unquoted token,
+    // and it puts the hour on a 12-hour clock the same way `AM/PM` does.
+    let chinese_am_pm = contains_str(&chars, "上午/下午");
+    let twelve_hour = chinese_am_pm || contains_ignore_case(&chars, "AM/PM") || contains_ignore_case(&chars, "A/P");
+    let locale = date_locale(section);
+    let japanese_era = locale == crate::layout::ReaderLocale::Japanese;
     let mut out = String::new();
     let mut index = 0;
     let mut seen_hour = false;
+    const CHINESE_PAIR: [char; 5] = ['上', '午', '/', '下', '午'];
 
     while index < chars.len() {
+        if chars[index..].starts_with(&CHINESE_PAIR) {
+            out.push_str(if value.hour < 12 { "上午" } else { "下午" });
+            index += CHINESE_PAIR.len();
+            continue;
+        }
         let ch = chars[index];
         match ch {
             '"' => {
@@ -228,10 +405,44 @@ fn render_parts(value: &Parts, section: &str) -> String {
                 }
                 index += width;
             }
+            // The era fields, measured from Excel (2026-12): `g` is `R`, `令`
+            // and `令和` at widths 1, 2 and 3; `e` is the era year, padded at
+            // width 2. Without the Japanese era both print nothing and the
+            // plain year, which is what `[$-404]e/m/d` shows.
+            'g' => {
+                let width = run_length(&chars, index, ch);
+                if japanese_era {
+                    match width {
+                        1 => out.push(value.era.letter()),
+                        2 => out.extend(value.era.name().chars().take(1)),
+                        _ => out.push_str(value.era.name()),
+                    }
+                }
+                index += width;
+            }
+            'e' => {
+                let width = run_length(&chars, index, ch);
+                if japanese_era {
+                    let year = value.year - value.era.first_year() + 1;
+                    if width >= 2 {
+                        out.push_str(&format!("{year:02}"));
+                    } else {
+                        out.push_str(&year.to_string());
+                    }
+                } else {
+                    out.push_str(&value.year.to_string());
+                }
+                index += width;
+            }
             'A' | 'a' => {
+                let width = run_length(&chars, index, ch);
                 let rest: String = chars[index..].iter().collect();
                 let upper = rest.to_uppercase();
-                if upper.starts_with("AM/PM") {
+                if width >= 3 {
+                    // `aaa` and `aaaa`: the weekday in the field's language.
+                    out.push_str(weekday_name(locale, width >= 4, value.weekday));
+                    index += width;
+                } else if upper.starts_with("AM/PM") {
                     out.push_str(if value.hour < 12 { "AM" } else { "PM" });
                     index += 5;
                 } else if upper.starts_with("A/P") {
@@ -285,6 +496,12 @@ fn seconds_follow(chars: &[char], mut index: usize) -> bool {
 fn contains_ignore_case(chars: &[char], needle: &str) -> bool {
     let text: String = chars.iter().collect::<String>().to_uppercase();
     text.contains(needle)
+}
+
+/// Whether `needle` appears as a run of characters in `chars`.
+fn contains_str(chars: &[char], needle: &str) -> bool {
+    let needle: Vec<char> = needle.chars().collect();
+    needle.len() <= chars.len() && chars.windows(needle.len()).any(|window| window == needle.as_slice())
 }
 
 fn field(value: &Parts, letter: char, width: usize, minutes: bool, twelve_hour: bool) -> String {
@@ -381,6 +598,43 @@ fn weekday(day: Weekday, short: bool) -> String {
         name.chars().take(3).collect()
     } else {
         name.to_owned()
+    }
+}
+
+/// `aaa` and `aaaa`: the weekday in the field's language, measured from Excel
+/// (2026-12) — `金`/`金曜日`, `周五`/`星期五`, `週五`/`星期五`, `금`/`금요일`,
+/// `Fri`/`Friday`. Note that `ddd`/`dddd` are English in every language.
+fn weekday_name(locale: crate::layout::ReaderLocale, full: bool, day: Weekday) -> &'static str {
+    use crate::layout::ReaderLocale;
+    const EN_SHORT: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const EN_FULL: [&str; 7] = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
+    const JA_SHORT: [&str; 7] = ["日", "月", "火", "水", "木", "金", "土"];
+    const JA_FULL: [&str; 7] = ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"];
+    const ZH_CN_SHORT: [&str; 7] = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    const ZH_FULL: [&str; 7] = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+    const ZH_TW_SHORT: [&str; 7] = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
+    const KO_SHORT: [&str; 7] = ["일", "월", "화", "수", "목", "금", "토"];
+    const KO_FULL: [&str; 7] = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+    let index = day.num_days_from_sunday() as usize;
+    match (locale, full) {
+        (ReaderLocale::SimplifiedChinese, false) => ZH_CN_SHORT[index],
+        (ReaderLocale::SimplifiedChinese, true) => ZH_FULL[index],
+        (ReaderLocale::TraditionalChinese, false) => ZH_TW_SHORT[index],
+        (ReaderLocale::TraditionalChinese, true) => ZH_FULL[index],
+        (ReaderLocale::Korean, false) => KO_SHORT[index],
+        (ReaderLocale::Korean, true) => KO_FULL[index],
+        (ReaderLocale::English, false) => EN_SHORT[index],
+        (ReaderLocale::English, true) => EN_FULL[index],
+        (ReaderLocale::Japanese, false) => JA_SHORT[index],
+        (ReaderLocale::Japanese, true) => JA_FULL[index],
     }
 }
 
@@ -1275,5 +1529,97 @@ mod tests {
             apply(&at(serial(2025, 5, 30)), "#,##0.00").as_deref(),
             Some("45,807.00")
         );
+    }
+
+    /// A plain number under a date code is a serial: the locale-dependent
+    /// built-in date ids arrive as numbers, and Excel still shows a date.
+    #[test]
+    fn reads_a_date_format_on_a_number_cell() {
+        let serial = serial(2026, 11, 20);
+        assert_eq!(
+            apply(&Data::Float(serial), r#"m"月"d"日""#).as_deref(),
+            Some("11月20日")
+        );
+        assert_eq!(
+            apply(&Data::Int(serial as i64), r#"yyyy"年"m"月"d"日""#).as_deref(),
+            Some("2026年11月20日")
+        );
+        assert_eq!(apply(&Data::Float(serial), "#,##0.00").as_deref(), Some("46,346.00"));
+    }
+
+    /// Measured from Excel: the Japanese era fields, including both sides of
+    /// the 2019-05-01 boundary.
+    #[test]
+    fn renders_the_japanese_era() {
+        let format = r#"[$-411]ggge"年"m"月"d"日""#;
+        assert_eq!(
+            apply(&at(serial(2026, 11, 20)), format).as_deref(),
+            Some("令和8年11月20日")
+        );
+        assert_eq!(apply(&at(serial(2019, 5, 1)), format).as_deref(), Some("令和1年5月1日"));
+        assert_eq!(
+            apply(&at(serial(2019, 4, 30)), format).as_deref(),
+            Some("平成31年4月30日")
+        );
+        assert_eq!(apply(&at(serial(1989, 1, 8)), format).as_deref(), Some("平成1年1月8日"));
+        assert_eq!(
+            apply(&at(serial(1989, 1, 7)), format).as_deref(),
+            Some("昭和64年1月7日")
+        );
+        assert_eq!(apply(&at(serial(2026, 11, 20)), r#"[$-411]g"#).as_deref(), Some("R"));
+        assert_eq!(apply(&at(serial(2026, 11, 20)), r#"[$-411]gg"#).as_deref(), Some("令"));
+        assert_eq!(apply(&at(serial(2026, 11, 20)), r#"[$-411]ge"#).as_deref(), Some("R8"));
+        assert_eq!(apply(&at(serial(2026, 11, 20)), r#"[$-411]e"#).as_deref(), Some("8"));
+        assert_eq!(apply(&at(serial(2026, 11, 20)), r#"[$-411]ee"#).as_deref(), Some("08"));
+    }
+
+    /// A code naming another language keeps that language's reading: under the
+    /// Taiwan tag `e` is the Gregorian year, and `g` prints nothing (measured).
+    #[test]
+    fn a_foreign_locale_tag_drops_the_era() {
+        assert_eq!(
+            apply(&at(serial(2026, 11, 20)), r#"[$-404]e/m/d"#).as_deref(),
+            Some("2026/11/20")
+        );
+        assert_eq!(
+            apply(&at(serial(2026, 11, 20)), r#"[$-404]ge.m.d"#).as_deref(),
+            Some("2026.11.20")
+        );
+    }
+
+    /// Measured from Excel: `上午/下午` is one token, and it puts the hour on a
+    /// 12-hour clock the way `AM/PM` does.
+    #[test]
+    fn renders_the_chinese_am_pm_pair() {
+        let format = r#"上午/下午h"时"mm"分""#;
+        let day = serial(2026, 11, 20);
+        assert_eq!(apply(&at(day), format).as_deref(), Some("上午12时00分"));
+        assert_eq!(apply(&at(day + 0.5), format).as_deref(), Some("下午12时00分"));
+        assert_eq!(apply(&at(day + 0.875), format).as_deref(), Some("下午9时00分"));
+    }
+
+    /// Measured from Excel: `aaa`/`aaaa` are the weekday in the field's
+    /// language, and `ddd`/`dddd` stay English in every language.
+    #[test]
+    fn renders_weekday_names_in_the_fields_language() {
+        let day = at(serial(2026, 11, 20));
+        assert_eq!(apply(&day, r#"[$-411]aaa"#).as_deref(), Some("金"));
+        assert_eq!(apply(&day, r#"[$-411]aaaa"#).as_deref(), Some("金曜日"));
+        assert_eq!(apply(&day, r#"[$-804]aaa"#).as_deref(), Some("周五"));
+        assert_eq!(apply(&day, r#"[$-804]aaaa"#).as_deref(), Some("星期五"));
+        assert_eq!(apply(&day, r#"[$-404]aaa"#).as_deref(), Some("週五"));
+        assert_eq!(apply(&day, r#"[$-404]aaaa"#).as_deref(), Some("星期五"));
+        assert_eq!(apply(&day, r#"[$-412]aaa"#).as_deref(), Some("금"));
+        assert_eq!(apply(&day, r#"[$-412]aaaa"#).as_deref(), Some("금요일"));
+        assert_eq!(apply(&day, r#"[$-409]aaa"#).as_deref(), Some("Fri"));
+        assert_eq!(apply(&day, r#"[$-409]aaaa"#).as_deref(), Some("Friday"));
+        // No tag: the reader's language (Japanese here).
+        assert_eq!(apply(&day, "aaa").as_deref(), Some("金"));
+        // `a` and `aa` are literal, and the English day names never move.
+        assert_eq!(apply(&day, r#"[$-411]a"#).as_deref(), Some("a"));
+        assert_eq!(apply(&day, r#"[$-411]aa"#).as_deref(), Some("aa"));
+        assert_eq!(apply(&day, "dddd").as_deref(), Some("Friday"));
+        // A weekday-only code is still a date format.
+        assert_eq!(apply(&Data::Float(serial(2026, 11, 20)), "aaa").as_deref(), Some("金"));
     }
 }

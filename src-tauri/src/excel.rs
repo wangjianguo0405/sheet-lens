@@ -50,6 +50,9 @@ pub struct WorkbookInfo {
     pub path: String,
     pub file_name: String,
     pub sheets: Vec<SheetInfo>,
+    /// The theme's ten base colours, in the order the palette grid shows them.
+    /// Empty when the file carries no theme.
+    pub theme_colors: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -149,6 +152,7 @@ pub fn load(path: &str) -> Result<Book, String> {
             path: path.to_owned(),
             file_name,
             sheets: infos,
+            theme_colors: layout::theme_colors(path),
         },
         sheets,
         layouts: HashMap::new(),
@@ -330,9 +334,7 @@ impl Book {
                     .and_then(|(value, code)| numfmt::rendered(value, code));
                 line.push(match formatted {
                     Some(rendered) => Cell {
-                        kind: if format.is_some_and(numfmt::is_date_code)
-                            && value.is_some_and(|value| matches!(value, Data::DateTime(_)))
-                        {
+                        kind: if format.is_some_and(numfmt::is_date_code) {
                             "date"
                         } else {
                             "number"
@@ -1200,6 +1202,12 @@ mod tests {
         if let Ok(pattern) = std::env::var("SHEETLENS_SHORT_DATE") {
             crate::layout::set_short_date(pattern);
         }
+        // The reader's language decides what the locale-dependent built-in ids
+        // 27–36 and 50–58 mean; a fixture dumped without it gets the Japanese
+        // readings.
+        if let Ok(tag) = std::env::var("SHEETLENS_LOCALE") {
+            crate::apply_reader_locale(&tag);
+        }
 
         let mut book = load(&path).expect("workbook should load");
         let mut sheets = serde_json::Map::new();
@@ -1350,6 +1358,7 @@ mod tests {
             info: WorkbookInfo {
                 path: "fixture".to_owned(),
                 file_name: "fixture".to_owned(),
+                theme_colors: Vec::new(),
                 sheets: vec![SheetInfo {
                     name: "Sheet1".to_owned(),
                     rows: rows as u32,
@@ -1405,6 +1414,7 @@ mod tests {
             info: WorkbookInfo {
                 path: "fixture".to_owned(),
                 file_name: "fixture".to_owned(),
+                theme_colors: Vec::new(),
                 sheets: vec![SheetInfo {
                     name: "Sheet1".to_owned(),
                     rows: rows as u32,
@@ -1575,6 +1585,7 @@ mod tests {
             info: WorkbookInfo {
                 path: "fixture".to_owned(),
                 file_name: "fixture".to_owned(),
+                theme_colors: Vec::new(),
                 sheets: vec![info("表示", false), info("非表示", true)],
             },
             sheets: HashMap::from([
@@ -1706,6 +1717,7 @@ mod tests {
             info: WorkbookInfo {
                 path: "fixture".to_owned(),
                 file_name: "fixture".to_owned(),
+                theme_colors: Vec::new(),
                 sheets: vec![SheetInfo {
                     name: "Sheet1".to_owned(),
                     rows: 6,
@@ -1780,6 +1792,7 @@ mod tests {
             info: WorkbookInfo {
                 path: "fixture".to_owned(),
                 file_name: "fixture".to_owned(),
+                theme_colors: Vec::new(),
                 sheets: vec![SheetInfo {
                     name: "Sheet1".to_owned(),
                     rows: 1,

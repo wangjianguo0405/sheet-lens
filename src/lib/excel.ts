@@ -51,6 +51,8 @@ export interface WorkbookInfo {
   path: string;
   fileName: string;
   sheets: SheetInfo[];
+  /** The theme's ten base colours, in the order the palette grid shows them. */
+  themeColors: string[];
 }
 
 export interface SearchHit {
@@ -753,6 +755,23 @@ export function shortDatePattern(): string {
 /** Tells the parser how this reader writes a short date; once, before any sheet. */
 export function tellShortDate(pattern: string): Promise<void> {
   return invoke("set_short_date", { pattern });
+}
+
+/**
+ * The reader's own locale tag, for the built-in date ids 27–36 and 50–58.
+ *
+ * Those ids carry no code in the file, and each language's Excel reads them
+ * its own way — id 56 is `m"月"d"日"` to a Japanese Excel but a time format to
+ * a Chinese one. The workbook cannot say which meaning it meant, so the parser
+ * follows the reader's language, the same way Excel does.
+ */
+export function readerLocale(): string {
+  return new Intl.DateTimeFormat().resolvedOptions().locale;
+}
+
+/** Tells the parser which language's table to read those ids with; once. */
+export function tellReaderLocale(tag: string): Promise<void> {
+  return invoke("set_reader_locale", { tag });
 }
 
 export function getCells(

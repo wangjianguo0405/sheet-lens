@@ -1366,6 +1366,24 @@ fn hidden_in_workbook(xml: &str) -> HashSet<String> {
 /// Read once at open, before any layout: the tab strip draws all of them at
 /// once, and the colour lives in each sheet's own part rather than in
 /// `workbook.xml`. A workbook whose colour cannot be read simply has none.
+/// The ten colours a workbook's palette grid is built from, in the order Excel
+/// lays the grid out: the two backgrounds and two texts, then the six accents.
+/// A file with no theme part (an older format, or an `.ods`) answers none, and
+/// the reader falls back to the stock theme.
+pub fn theme_colors(path: &str) -> Vec<String> {
+    let Ok(file) = File::open(path) else {
+        return Vec::new();
+    };
+    let Ok(mut zip) = ZipArchive::new(BufReader::new(file)) else {
+        return Vec::new();
+    };
+    theme_slots(&read_theme(&mut zip))
+        .into_iter()
+        .take(10)
+        .map(|color| color.unwrap_or_default())
+        .collect()
+}
+
 pub fn tab_colors(path: &str) -> HashMap<String, String> {
     let mut colors = HashMap::new();
     let Ok(file) = File::open(path) else {
@@ -2714,20 +2732,125 @@ fn new_xf(element: &BytesStart) -> Xf {
 /// The built-in formats that carry a date or time. The rest are numeric or
 /// plain, and are left to the default rendering.
 fn builtin_date_format(id: u32) -> Option<String> {
-    Some(match id {
-        14 => short_date().to_owned(),
-        15 => "d-mmm-yy".to_owned(),
-        16 => "d-mmm".to_owned(),
-        17 => "mmm-yy".to_owned(),
-        18 => "h:mm AM/PM".to_owned(),
-        19 => "h:mm:ss AM/PM".to_owned(),
-        20 => "h:mm".to_owned(),
-        21 => "h:mm:ss".to_owned(),
-        22 => format!("{} h:mm", short_date()),
-        45 => "mm:ss".to_owned(),
-        46 => "[h]:mm:ss".to_owned(),
-        _ => return None,
-    })
+    builtin_date_format_for(reader_locale(), id)
+}
+
+/// The ids 27–36 and 50–58 carry no code in the file: every language's Excel
+/// fills them in its own way, and the standard lists one column per language.
+/// The table here is ECMA-376 Part 4's. The Japanese column was also measured
+/// against a workbook Excel itself saved (2026-12), where `m"月"d"日"` came
+/// back as id 56, `yyyy"年"m"月"d"日"` as 31 and `yyyy"年"m"月"` as 55.
+fn builtin_date_format_for(locale: ReaderLocale, id: u32) -> Option<String> {
+    let code = match id {
+        // The same in every language's table.
+        14 => return Some(short_date().to_owned()),
+        15 => "d-mmm-yy",
+        16 => "d-mmm",
+        17 => "mmm-yy",
+        18 => "h:mm AM/PM",
+        19 => "h:mm:ss AM/PM",
+        20 => "h:mm",
+        21 => "h:mm:ss",
+        22 => return Some(format!("{} h:mm", short_date())),
+        45 => "mm:ss",
+        46 => "[h]:mm:ss",
+        _ => locale_date_format(locale, id)?,
+    };
+    Some(code.to_owned())
+}
+
+fn locale_date_format(locale: ReaderLocale, id: u32) -> Option<&'static str> {
+    let code = match locale {
+        // English has no column of its own; it keeps the Japanese readings.
+        ReaderLocale::Japanese | ReaderLocale::English => match id {
+            27 | 36 | 50 | 57 => "[$-411]ge.m.d",
+            28 | 29 | 51 | 54 | 58 => "[$-411]ggge\"年\"m\"月\"d\"日\"",
+            30 => "m/d/yy",
+            31 => "yyyy\"年\"m\"月\"d\"日\"",
+            32 => "h\"時\"mm\"分\"",
+            33 => "h\"時\"mm\"分\"ss\"秒\"",
+            34 | 52 | 55 => "yyyy\"年\"m\"月\"",
+            35 | 53 | 56 => "m\"月\"d\"日\"",
+            _ => return None,
+        },
+        ReaderLocale::SimplifiedChinese => match id {
+            27 | 36 | 50 | 52 | 57 => "yyyy\"年\"m\"月\"",
+            28 | 29 | 51 | 53 | 54 | 58 => "m\"月\"d\"日\"",
+            30 => "m-d-yy",
+            31 => "yyyy\"年\"m\"月\"d\"日\"",
+            32 => "h\"时\"mm\"分\"",
+            33 => "h\"时\"mm\"分\"ss\"秒\"",
+            34 | 55 => "上午/下午h\"时\"mm\"分\"",
+            35 | 56 => "上午/下午h\"时\"mm\"分\"ss\"秒\"",
+            _ => return None,
+        },
+        ReaderLocale::TraditionalChinese => match id {
+            27 | 36 | 50 | 57 => "[$-404]e/m/d",
+            28 | 29 | 51 | 54 | 58 => "[$-404]e\"年\"m\"月\"d\"日\"",
+            30 => "m/d/yy",
+            31 => "yyyy\"年\"m\"月\"d\"日\"",
+            32 => "hh\"時\"mm\"分\"",
+            33 => "hh\"時\"mm\"分\"ss\"秒\"",
+            34 | 52 | 55 => "上午/下午hh\"時\"mm\"分\"",
+            35 | 53 | 56 => "上午/下午hh\"時\"mm\"分\"ss\"秒\"",
+            _ => return None,
+        },
+        ReaderLocale::Korean => match id {
+            27 | 36 | 50 | 57 => "yyyy\"年\" mm\"月\" dd\"日\"",
+            28 | 29 | 51 | 54 | 58 => "mm-dd",
+            30 => "mm-dd-yy",
+            31 => "yyyy\"년\" mm\"월\" dd\"일\"",
+            32 => "h\"시\" mm\"분\"",
+            33 => "h\"시\" mm\"분\" ss\"초\"",
+            34 | 35 | 52 | 53 | 55 | 56 => "yyyy-mm-dd",
+            _ => return None,
+        },
+    };
+    Some(code)
+}
+
+/// The language whose column of the locale-dependent built-in ids is read,
+/// and whose weekday names `aaa` prints.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ReaderLocale {
+    Japanese,
+    SimplifiedChinese,
+    TraditionalChinese,
+    Korean,
+    English,
+}
+
+static READER_LOCALE: OnceLock<ReaderLocale> = OnceLock::new();
+
+/// The reader's language, as a BCP-47 tag. Any `zh` with a traditional-script
+/// subtag is read as Taiwan's table, any other `zh` as the mainland one. A
+/// language the standard's table does not cover is English: its date ids keep
+/// the Japanese readings (these ids only appear in East Asian workbooks, and a
+/// date beats a serial), but its weekday names are its own.
+pub fn reader_locale_from_tag(tag: &str) -> ReaderLocale {
+    let tag = tag.to_ascii_lowercase();
+    if tag.starts_with("zh") {
+        if tag.contains("-tw") || tag.contains("-hk") || tag.contains("-mo") || tag.contains("hant") {
+            ReaderLocale::TraditionalChinese
+        } else {
+            ReaderLocale::SimplifiedChinese
+        }
+    } else if tag.starts_with("ko") {
+        ReaderLocale::Korean
+    } else if tag.starts_with("ja") {
+        ReaderLocale::Japanese
+    } else {
+        ReaderLocale::English
+    }
+}
+
+/// Records the reader's language. First caller wins, like the short date.
+pub fn set_reader_locale(locale: ReaderLocale) {
+    let _ = READER_LOCALE.set(locale);
+}
+
+fn reader_locale() -> ReaderLocale {
+    READER_LOCALE.get().copied().unwrap_or(ReaderLocale::Japanese)
 }
 
 /// The built-in formats that carry a number. The currency, scientific and
@@ -4289,6 +4412,60 @@ mod tests {
         assert_eq!(builtin_date_format(22).as_deref(), Some("yyyy/m/d h:mm"));
         // A format the workbook wrote itself is drawn as written.
         assert_eq!(builtin_date_format(15).as_deref(), Some("d-mmm-yy"));
+    }
+
+    /// The locale-dependent Japanese ids carry no code in the file; these
+    /// readings are what Excel's own NumberFormat gave for the same cells.
+    #[test]
+    fn the_builtin_japanese_dates_keep_their_excel_codes() {
+        assert_eq!(builtin_date_format(31).as_deref(), Some("yyyy\"年\"m\"月\"d\"日\""));
+        assert_eq!(builtin_date_format(32).as_deref(), Some("h\"時\"mm\"分\""));
+        assert_eq!(builtin_date_format(33).as_deref(), Some("h\"時\"mm\"分\"ss\"秒\""));
+        assert_eq!(builtin_date_format(55).as_deref(), Some("yyyy\"年\"m\"月\""));
+        assert_eq!(builtin_date_format(56).as_deref(), Some("m\"月\"d\"日\""));
+        assert_eq!(builtin_date_format(57).as_deref(), Some("[$-411]ge.m.d"));
+        assert_eq!(
+            builtin_date_format(58).as_deref(),
+            Some("[$-411]ggge\"年\"m\"月\"d\"日\"")
+        );
+    }
+
+    /// Each language's column of the standard's table, chosen by the reader.
+    #[test]
+    fn the_locale_tables_read_their_own_language() {
+        assert_eq!(reader_locale_from_tag("ja-JP"), ReaderLocale::Japanese);
+        assert_eq!(reader_locale_from_tag("zh-CN"), ReaderLocale::SimplifiedChinese);
+        assert_eq!(reader_locale_from_tag("zh-Hant-TW"), ReaderLocale::TraditionalChinese);
+        assert_eq!(reader_locale_from_tag("zh-HK"), ReaderLocale::TraditionalChinese);
+        assert_eq!(reader_locale_from_tag("ko-KR"), ReaderLocale::Korean);
+        // No column for English in the standard; the Japanese readings stay.
+        assert_eq!(reader_locale_from_tag("en-US"), ReaderLocale::English);
+        assert_eq!(
+            builtin_date_format_for(ReaderLocale::English, 56).as_deref(),
+            Some("m\"月\"d\"日\"")
+        );
+
+        // Id 56 is a date in the Japanese table and a time in the mainland one.
+        assert_eq!(
+            builtin_date_format_for(ReaderLocale::Japanese, 56).as_deref(),
+            Some("m\"月\"d\"日\"")
+        );
+        assert_eq!(
+            builtin_date_format_for(ReaderLocale::SimplifiedChinese, 56).as_deref(),
+            Some("上午/下午h\"时\"mm\"分\"ss\"秒\"")
+        );
+        assert_eq!(
+            builtin_date_format_for(ReaderLocale::SimplifiedChinese, 31).as_deref(),
+            Some("yyyy\"年\"m\"月\"d\"日\"")
+        );
+        assert_eq!(
+            builtin_date_format_for(ReaderLocale::TraditionalChinese, 27).as_deref(),
+            Some("[$-404]e/m/d")
+        );
+        assert_eq!(
+            builtin_date_format_for(ReaderLocale::Korean, 31).as_deref(),
+            Some("yyyy\"년\" mm\"월\" dd\"일\"")
+        );
     }
 
     #[test]

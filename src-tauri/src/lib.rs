@@ -195,6 +195,20 @@ fn set_short_date(pattern: String) {
     layout::set_short_date(pattern);
 }
 
+/// The reader's language, for the built-in date ids 27–36 and 50–58 that carry
+/// no code in the file — each language's Excel reads them its own way. Sent
+/// once at startup, before any workbook is opened, like the short date.
+#[tauri::command]
+fn set_reader_locale(tag: String) {
+    apply_reader_locale(&tag);
+}
+
+pub(crate) fn apply_reader_locale(tag: &str) {
+    let locale = layout::reader_locale_from_tag(tag);
+    layout::set_reader_locale(locale);
+    numfmt::set_reader_locale(locale);
+}
+
 #[tauri::command(async)]
 fn column_values(
     path: String,
@@ -848,6 +862,7 @@ pub fn run() {
             search_workbook,
             sheet_layout,
             set_short_date,
+            set_reader_locale,
             column_values,
             filter_rows,
             current_region,

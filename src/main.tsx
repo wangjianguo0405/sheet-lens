@@ -1,15 +1,20 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { shortDatePattern, tellShortDate } from "./lib/excel";
+import { readerLocale, shortDatePattern, tellReaderLocale, tellShortDate } from "./lib/excel";
 import "./lib/i18n";
 import "./index.css";
 
 // Before any workbook: the built-in short-date formats are drawn in the
-// reader's own pattern, and the parser is told it once — see `shortDatePattern`.
+// reader's own pattern, and the locale-dependent built-in ids are read through
+// the reader's language — the parser is told both once. See `shortDatePattern`
+// and `readerLocale`.
 void tellShortDate(shortDatePattern()).catch(() => {
   // A parser that could not be told keeps its own default, which is the
   // American pattern every version before this call drew.
+});
+void tellReaderLocale(readerLocale()).catch(() => {
+  // A parser that could not be told keeps the Japanese readings.
 });
 
 // The webview's own right-click menu — Back, Reload, Print — belongs to a
