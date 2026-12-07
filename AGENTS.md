@@ -45,9 +45,21 @@ cd src-tauri && cargo test
 - pnpm 11.7.0，Node >= 22
 - TypeScript 严格模式
 
+## 目录结构
+
+- `src/App.tsx` — 窗口外壳，编排标签、工具栏、功能区与各面板；前端入口是 `src/main.tsx`
+- `src/components/` — 界面部件，按装配方分五组：`grid/`（网格本体与浮层，CanvasGrid 装配）、`app/`（窗口外壳）、`sidebar/`（左侧栏）、`dialogs/`（对话框）、`shared/`（横切小件）；`ui/` 是 shadcn 基础件
+- `src/hooks/` — 状态与交互，按装配方分两组：`grid/`（CanvasGrid 拆出的交互钩子与 `gridShared`）和 `app/`（窗口级：工作簿、面板、撤销、快捷键），两组之间没有依赖
+- `src/lib/` — 不依赖 React 的逻辑，按依赖方向分五层：`data/`（后端桥与文件访问）→ `core/`（几何与坐标）→ `model/`（工作表与会话模型）→ `render/`（绘制）→ `ui/`（界面小工具）；只允许上层导入下层
+- `src/locales/` — 三份界面文案（en / zh-CN / ja）
+- `src-tauri/src/` — Rust 后端：`excel/` 读值，`layout/`、`cond/`、`drawing/` 直接读 XML，`numfmt/`、`formula/` 渲染与公式，`lib.rs` + `commands.rs`/`state.rs`/`windows.rs` 注册命令与窗口
+
+逐目录、逐文件的说明见 [`docs/architecture.md`](docs/architecture.md)；构建、测试与 Excel 还原度验证见 [`DEVELOPMENT.md`](DEVELOPMENT.md)。
+
 ## 约定
 
 - 保持现有项目约定。
+- 文件名按目录定：`components/` 下一律 PascalCase（`components/ui/` 的 shadcn 文件保持 kebab-case）；`hooks/` 一律 `useXxx.ts`（共享类型 `gridShared.ts`）；`lib/` 一律 camelCase。
 - 文件变更较少、集中处理。
 - 非必要不引入新依赖。
 - 界面文案三份同时加、键名相同（`src/locales/en.json`、`zh-CN.json`、`ja.json`）；界面上有语言切换，默认跟随系统，选择会记住。

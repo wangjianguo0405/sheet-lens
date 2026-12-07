@@ -1,6 +1,6 @@
 # 更新日志
 
-[English](CHANGELOG.md) | **简体中文** | [日本語](CHANGELOG.ja.md)
+[English](../CHANGELOG.md) | **简体中文** | [日本語](CHANGELOG.ja.md)
 
 每个版本一节。发布时该版本的那一节会同时成为 GitHub 上的发布说明，以及应用在提示更新时展示的说明——所以写给"被请求安装它的人"看，而不是写给写代码的人看。
 

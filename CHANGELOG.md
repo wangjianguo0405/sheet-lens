@@ -1,6 +1,6 @@
 # Changelog
 
-**English** | [简体中文](CHANGELOG.zh-CN.md) | [日本語](CHANGELOG.ja.md)
+**English** | [简体中文](docs/CHANGELOG.zh-CN.md) | [日本語](docs/CHANGELOG.ja.md)
 
 One section per release. The section for the version being published becomes
 both the release notes on GitHub and the notes the app shows when it offers the

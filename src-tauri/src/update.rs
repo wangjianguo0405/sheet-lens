@@ -154,9 +154,21 @@ fn extract_executable(archive: &[u8], announced_version: &str) -> Result<Vec<u8>
 }
 
 /// Whether an archive entry is one of the folder's documents rather than its
-/// payload: the three READMEs, the three changelogs, and the licence.
+/// payload: the licence and the English notes beside the executable, and the
+/// translated notes under `docs/`.
+///
+/// The name also decides where the file lands, so anything pointing elsewhere —
+/// another folder, `..` — is not a document: an archive must not write outside
+/// the install folder.
 fn is_document(name: &str) -> bool {
-    name == "LICENSE" || (name.ends_with(".md") && (name.starts_with("README") || name.starts_with("CHANGELOG")))
+    fn notes(file: &str) -> bool {
+        file.ends_with(".md") && (file.starts_with("README") || file.starts_with("CHANGELOG"))
+    }
+    match name.rsplit_once('/') {
+        None => name == "LICENSE" || notes(name),
+        Some(("docs", file)) => notes(file),
+        Some(_) => false,
+    }
 }
 
 /// The documents an archive carries, as they would land in the install folder.
@@ -174,7 +186,8 @@ fn documents_in(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
         let Ok(mut entry) = zip.by_index(index) else {
             continue;
         };
-        let name = entry.name().to_string();
+        // Entry names may arrive with either separator; everything below expects `/`.
+        let name = entry.name().replace('\\', "/");
         if !is_document(&name) {
             continue;
         }
@@ -186,15 +199,19 @@ fn documents_in(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
     documents
 }
 
-/// Rewrites the documents beside the executable from an archive whose signature
-/// has already been checked.
+/// Rewrites the install folder's documents from an archive whose signature has
+/// already been checked.
 ///
 /// Best effort, and deliberately so: the update is the executable, and a folder
 /// someone made read-only — or a document they edited by hand — is not a reason
 /// to refuse a build that verified.
 fn refresh_documents(archive: &[u8], dir: &Path) {
     for (name, bytes) in documents_in(archive) {
-        let _ = std::fs::write(dir.join(name), bytes);
+        let path = dir.join(name);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(path, bytes);
     }
 }
 
@@ -487,8 +504,8 @@ pub fn update_restart(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::{
-        documents_in, extract_executable, is_document, localised_notes, manifest_in, PAYLOAD_EXECUTABLE,
-        PAYLOAD_MANIFEST,
+        documents_in, extract_executable, is_document, localised_notes, manifest_in, refresh_documents,
+        PAYLOAD_EXECUTABLE, PAYLOAD_MANIFEST,
     };
     use std::io::{Cursor, Write};
 
@@ -518,11 +535,11 @@ mod tests {
         zip.write_all(b"MZpayload").unwrap();
         for name in [
             "README.md",
-            "README.ja.md",
-            "README.zh-CN.md",
+            "docs/README.ja.md",
+            "docs/README.zh-CN.md",
             "CHANGELOG.md",
-            "CHANGELOG.ja.md",
-            "CHANGELOG.zh-CN.md",
+            "docs/CHANGELOG.ja.md",
+            "docs/CHANGELOG.zh-CN.md",
             "LICENSE",
         ] {
             zip.start_file(name, options).unwrap();
@@ -539,11 +556,11 @@ mod tests {
             names,
             [
                 "README.md",
-                "README.ja.md",
-                "README.zh-CN.md",
+                "docs/README.ja.md",
+                "docs/README.zh-CN.md",
                 "CHANGELOG.md",
-                "CHANGELOG.ja.md",
-                "CHANGELOG.zh-CN.md",
+                "docs/CHANGELOG.ja.md",
+                "docs/CHANGELOG.zh-CN.md",
                 "LICENSE",
             ]
         );
@@ -551,6 +568,21 @@ mod tests {
         for (name, bytes) in &documents {
             assert_eq!(bytes, b"0.3.0", "{name}");
         }
+    }
+
+    #[test]
+    fn refreshes_translated_documents_into_their_folder() {
+        let dir = std::env::temp_dir().join(format!("sheetlens-update-docs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        refresh_documents(&release_archive("0.3.0"), &dir);
+
+        assert_eq!(std::fs::read(dir.join("README.md")).unwrap(), b"0.3.0");
+        assert_eq!(std::fs::read(dir.join("docs/README.ja.md")).unwrap(), b"0.3.0");
+        assert_eq!(std::fs::read(dir.join("docs/CHANGELOG.zh-CN.md")).unwrap(), b"0.3.0");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -565,9 +597,17 @@ mod tests {
         // A markdown file that is neither a readme nor a changelog is not ours
         // to overwrite either.
         assert!(!is_document("notes.md"));
+        assert!(!is_document("docs/notes.md"));
+        // And what lands under docs/ stays there; any other path could point
+        // outside the install folder.
+        assert!(!is_document("other/README.md"));
+        assert!(!is_document("docs/../README.md"));
+        assert!(!is_document("docs/nested/README.md"));
 
         assert!(is_document("README.md"));
         assert!(is_document("CHANGELOG.zh-CN.md"));
+        assert!(is_document("docs/README.ja.md"));
+        assert!(is_document("docs/CHANGELOG.zh-CN.md"));
         assert!(is_document("LICENSE"));
     }
 

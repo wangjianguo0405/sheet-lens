@@ -1,16 +1,9 @@
 # SheetLens
 
-**English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
+**English** | [简体中文](docs/README.zh-CN.md) | [日本語](docs/README.ja.md)
 
 A fast, local-first Excel viewer. Open a workbook and see what Excel shows —
 without waiting for Excel.
-
-Built with Tauri 2, Rust ([calamine](https://github.com/tafia/calamine) for cell
-values) and React 19 + Tailwind. The grid is its own renderer rather than a
-spreadsheet library: it reads the workbook's XML directly for layout — column
-widths, row heights, merges, borders, fills, fonts, the print area, and the
-shapes and pictures floating above the cells — and paints Excel's rendering onto
-a canvas.
 
 `xlsx`, `xlsm`, `xls`, `xlsb` and `ods` all open; the older formats have no zip to
 read, so they fall back to plain defaults.
@@ -52,55 +45,13 @@ read, so they fall back to plain defaults.
   the app
 - A portable Windows build that updates itself from signed releases
 
-## Running it
+## Downloading and running
 
-```bash
-pnpm install
-pnpm tauri dev                   # development, with hot reload
-pnpm tauri build --no-bundle     # portable exe in src-tauri/target/release
-```
-
-## Tests
-
-```bash
-cd src-tauri && cargo test
-```
-
-The suite runs against `samples/sample-design.xlsx`, a synthetic workbook built
-to exercise the parser: four sheets, a merged title, explicit column widths, an
-autofilter, borders, fills, alignment and indent, and a 12,000-row sheet for
-paging.
-
-Seven ignored tests read a workbook from your own machine instead
-(`SHEETLENS_XLSX`), which is the only way to check parsing against documents
-that are real — the profile switch, a long sheet's row styles, rich text,
-drawings, conditional formatting, and two dumps: a browser fixture and the
-resolved cell borders.
-
-```bash
-SHEETLENS_XLSX="/path/to/book.xlsx" SHEETLENS_SHEET="Sheet1" \
-  cargo test --release profile_switch -- --ignored --nocapture
-```
-
-## How Excel fidelity is checked
-
-Against Excel itself, on real documents:
-
-- `Shape.CopyPicture` puts Excel's own rendering on the clipboard — a bitmap, or
-  SVG with real path commands when shapes are selected. The fastest way to see
-  what a callout or a brace *should* look like.
-- `ExportAsFixedFormat` writes the print area to a vector PDF.
-- The ignored dump tests print every sheet's shapes, anchors and colours, or the
-  resolved width and position of a shape, so a difference can be read as numbers
-  instead of guessed at.
-- `Ctrl+Shift+D` in a development build shows the same resolved numbers on
-  screen: the sheet's font and its measured digit width, the default column and
-  row, the selected cell's resolved style and borders, and every shape's box.
-
-Most of what makes this hard is that Excel's layout units are its own. A column
-width is a multiple of the workbook font's maximum digit width — 8px for
-游ゴシック, 7px for Calibri — and nothing in the file records which; row heights
-are points; and the cell's padding is derived from that same digit.
+The [latest release](https://github.com/wangjianguo0405/sheet-lens/releases/latest)
+ships a portable Windows build: unzip `SheetLens_<version>_x64-portable.zip`
+anywhere and run `SheetLens.exe`. Nothing is installed. The build updates itself
+from signed releases — it checks at startup, and again when you open the update
+dialog. Windows 10 or later with WebView2.
 
 ## Not implemented
 

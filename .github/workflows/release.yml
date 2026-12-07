@@ -143,8 +143,8 @@ jobs:
           # reads from `notesLocales`. `notes` stays English on its own, for any
           # other updater client — that is the only field they know about.
           $notes = Get-VersionNotes "CHANGELOG.md" $version
-          $notesZhCN = Get-VersionNotes "CHANGELOG.zh-CN.md" $version
-          $notesJa = Get-VersionNotes "CHANGELOG.ja.md" $version
+          $notesZhCN = Get-VersionNotes "docs/CHANGELOG.zh-CN.md" $version
+          $notesJa = Get-VersionNotes "docs/CHANGELOG.ja.md" $version
           $releaseBody = @(
             "## English", $notes,
             "", "## 简体中文", $notesZhCN,
@@ -165,8 +165,14 @@ jobs:
           $stage = "portable/SheetLens_${version}_${arch}"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item $built (Join-Path $stage "SheetLens.exe") -Force
-          Copy-Item "README*.md" $stage -Force
-          Copy-Item "CHANGELOG*.md" $stage -Force
+          # The English notes sit beside the executable; the translations keep
+          # the docs/ folder they have in the repository, so a portable folder
+          # with many languages stays as tidy as the checkout.
+          Copy-Item "README.md" $stage -Force
+          Copy-Item "CHANGELOG.md" $stage -Force
+          New-Item -ItemType Directory -Force (Join-Path $stage "docs") | Out-Null
+          Copy-Item "docs/README.*.md" (Join-Path $stage "docs") -Force
+          Copy-Item "docs/CHANGELOG.*.md" (Join-Path $stage "docs") -Force
           if (Test-Path "LICENSE") { Copy-Item "LICENSE" (Join-Path $stage "LICENSE") -Force }
 
           # Its presence beside the executable is what lets the app replace

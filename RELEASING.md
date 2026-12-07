@@ -23,10 +23,10 @@ moment `Cargo.toml` changes. Any cargo command rewrites it — run one before
 committing instead of editing it by hand.
 
 **2. A section in each of the three changelogs** — `CHANGELOG.md`,
-`CHANGELOG.zh-CN.md`, `CHANGELOG.ja.md`. The build refuses to run if any of them
-is missing it, which is deliberate: a release with nothing to say about itself
-is worse than no release, and a translation that quietly lags is worse than none
-at all.
+`docs/CHANGELOG.zh-CN.md`, `docs/CHANGELOG.ja.md`. The build refuses to run if
+any of them is missing it, which is deliberate: a release with nothing to say
+about itself is worse than no release, and a translation that quietly lags is
+worse than none at all.
 
 Those sections become the release page (all three, under a heading each) and the
 notes the app shows when it offers the update. The app reads the notes for its
@@ -39,7 +39,7 @@ Write for whoever is being asked to install it, not for whoever wrote the code.
 **3. Commit, tag, push.**
 
 ```bash
-git add package.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/tauri.conf.json CHANGELOG*.md
+git add package.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/tauri.conf.json CHANGELOG.md docs/CHANGELOG*.md
 git commit -m "chore: release 0.1.2"
 git tag v0.1.2
 git push origin main && git push origin v0.1.2
@@ -58,7 +58,8 @@ when a release is missing something the workflow should have added.
 ## What the archive carries
 
 `SheetLens.exe`, the `portable.sheetlens` marker, `update-manifest.json` — and
-**all three READMEs and all three changelogs**, so the folder explains itself
+**all three READMEs and all three changelogs** (the English ones beside the
+executable, the translations under `docs/`), so the folder explains itself
 without a network. If a release is missing them, the workflow it was built from
 predates them.
 
