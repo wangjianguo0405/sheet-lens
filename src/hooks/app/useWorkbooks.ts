@@ -8,6 +8,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 
 import type { SheetViews } from "@/lib/model/sheetView";
@@ -17,6 +18,7 @@ import { initialView } from "@/lib/core/viewMode";
 import { savedCursor } from "@/lib/model/selection";
 import { isHidden, type Tab } from "@/lib/model/tabs";
 import {
+  fileName,
   folderKey,
   folderName,
   forgetAllFiles,
@@ -78,6 +80,18 @@ export function useWorkbooks({ setError, views, forgetHistoryRef }: UseWorkbooks
   useEffect(() => {
     setWorkbookTheme(active?.info.themeColors ?? null);
   }, [active]);
+
+  /**
+   * The window is titled after the workbook showing — Excel's own title is the
+   * same shape — so several windows are told apart on the taskbar. The start
+   * page, having no file, is the app's name alone.
+   */
+  const activeName = active ? fileName(active.info.path) : null;
+  useEffect(() => {
+    void getCurrentWindow()
+      .setTitle(activeName ? `${activeName} - SheetLens` : "SheetLens")
+      .catch(() => {});
+  }, [activeName]);
 
   const activeSheet = useMemo(() => {
     if (!active) return null;
