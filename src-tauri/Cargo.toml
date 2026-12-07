@@ -1,6 +1,6 @@
 [package]
 name = "sheet-lens"
-version = "1.0.42"
+version = "1.0.43"
 description = "Fast, local-first Excel viewer for developers and QA"
 authors = ["SheetLens"]
 edition = "2021"

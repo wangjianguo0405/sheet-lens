@@ -12,6 +12,16 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.43] - 2026-12-07
+
+### Added
+
+- Each window's title — the name Windows shows on its taskbar button and preview — now names the workbook it is showing, like `Book1.xlsx - SheetLens`; the start page keeps just the app's name
+
+### Improved
+
+- The portable folder keeps the translated readmes and changelogs in a `docs/` folder next to the executable, leaving only the English copies beside `SheetLens.exe`; updates refresh them where they are
+
 ## [1.0.42] - 2026-12-03
 
 ### Fixed
