@@ -22,6 +22,10 @@ that group out.
 
 - The portable folder keeps the translated readmes and changelogs in a `docs/` folder next to the executable, leaving only the English copies beside `SheetLens.exe`; updates refresh them where they are
 
+### Fixed
+
+- Holding Shift while scrolling over a picture or shape scrolled the sheet vertically instead of horizontally; the wheel now turns the same way whether the pointer is over a cell or over a drawing
+
 ## [1.0.42] - 2026-12-03
 
 ### Fixed
