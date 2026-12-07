@@ -5,35 +5,38 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { EllipsisVertical } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { CanvasGrid, type SheetViews } from "@/components/CanvasGrid";
-import { AppDialogs } from "@/components/AppDialogs";
-import { FileTabs } from "@/components/FileTabs";
-import { FileTree } from "@/components/FileTree";
-import { Hint } from "@/components/Hint";
-import { FormulaBar } from "@/components/FormulaBar";
-import { Ribbon } from "@/components/Ribbon";
-import { SearchPanel } from "@/components/SearchPanel";
-import { SheetSidebar } from "@/components/SheetSidebar";
-import { SheetScrollBar } from "@/components/SheetScrollBar";
-import { SheetTabs } from "@/components/SheetTabs";
-import { StatusBar } from "@/components/StatusBar";
+import { CanvasGrid } from "@/components/grid/CanvasGrid";
+import type { SheetViews } from "@/lib/model/sheetView";
+import type { CellPos } from "@/lib/data/excel";
+import type { Point } from "@/lib/core/geometry";
+import { AppDialogs } from "@/components/dialogs/AppDialogs";
+import { FileTabs } from "@/components/app/FileTabs";
+import { FileTree } from "@/components/sidebar/FileTree";
+import { Hint } from "@/components/shared/Hint";
+import { FormulaBar } from "@/components/app/FormulaBar";
+import { Ribbon } from "@/components/app/Ribbon";
+import { SearchPanel } from "@/components/app/SearchPanel";
+import { SheetSidebar } from "@/components/sidebar/SheetSidebar";
+import { SheetScrollBar } from "@/components/app/SheetScrollBar";
+import { SheetTabs } from "@/components/app/SheetTabs";
+import { StatusBar } from "@/components/app/StatusBar";
 import { Toaster } from "@/components/ui/sonner";
-import { Toolbar } from "@/components/Toolbar";
-import { Welcome } from "@/components/Welcome";
+import { Toolbar } from "@/components/app/Toolbar";
+import { Welcome } from "@/components/app/Welcome";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ORIGIN, selectionRef, selectionSize } from "@/lib/selection";
-import { usePanels } from "@/hooks/usePanels";
-import { useSearchPanel } from "@/hooks/useSearchPanel";
-import { useGridNavigation } from "@/hooks/useGridNavigation";
-import { useUpdateCheck } from "@/hooks/useUpdateCheck";
-import { useGridReports } from "@/hooks/useGridReports";
-import { useSessionEdits } from "@/hooks/useSessionEdits";
-import { DEFAULT_ZOOM } from "@/lib/zoom";
-import type { ViewMode } from "@/lib/viewMode";
-import { useUndo, type SessionSnapshot, type UndoTabState } from "@/hooks/useUndo";
-import { useShortcuts } from "@/hooks/useShortcuts";
-import { useSheets } from "@/hooks/useSheets";
-import { looksLikeWorkbook, useWorkbooks } from "@/hooks/useWorkbooks";
+import { ORIGIN, selectionRef, selectionSize } from "@/lib/model/selection";
+import { usePanels } from "@/hooks/app/usePanels";
+import { useSearchPanel } from "@/hooks/app/useSearchPanel";
+import { useGridNavigation } from "@/hooks/app/useGridNavigation";
+import { useUpdateCheck } from "@/hooks/app/useUpdateCheck";
+import { useGridReports } from "@/hooks/app/useGridReports";
+import { useSessionEdits } from "@/hooks/app/useSessionEdits";
+import { DEFAULT_ZOOM } from "@/lib/ui/zoom";
+import type { ViewMode } from "@/lib/core/viewMode";
+import { useUndo, type SessionSnapshot, type UndoTabState } from "@/hooks/app/useUndo";
+import { useShortcuts } from "@/hooks/app/useShortcuts";
+import { useSheets } from "@/hooks/app/useSheets";
+import { looksLikeWorkbook, useWorkbooks } from "@/hooks/app/useWorkbooks";
 
 export default function App() {
   const { t, i18n } = useTranslation();
@@ -131,14 +134,11 @@ export default function App() {
   /** View scale as a percentage, the way Excel names it. */
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   /** Where a cell's right-click put the mini toolbar, or null when it is away. */
-  const [miniToolbar, setMiniToolbar] = useState<{ x: number; y: number } | null>(null);
+  const [miniToolbar, setMiniToolbar] = useState<Point | null>(null);
   const closeMiniToolbar = useCallback(() => setMiniToolbar(null), []);
   /** The note the sidebar is pointing at, to be shown in the sheet. */
-  const [notePreview, setNotePreview] = useState<{ row: number; col: number } | null>(null);
-  const handleNotePreview = useCallback(
-    (note: { row: number; col: number } | null) => setNotePreview(note),
-    [],
-  );
+  const [notePreview, setNotePreview] = useState<CellPos | null>(null);
+  const handleNotePreview = useCallback((note: CellPos | null) => setNotePreview(note), []);
   /**
    * The same box, for a split's own horizontal bar to be drawn in: a split
    * across rows only has one column band, so its bar lives where the sheet's

@@ -1,8 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { readerLocale, shortDatePattern, tellReaderLocale, tellShortDate } from "./lib/excel";
-import "./lib/i18n";
+import { readerLocale, shortDatePattern, tellReaderLocale, tellShortDate } from "@/lib/data/excel";
+import "@/lib/ui/i18n";
 import "./index.css";
 
 // Before any workbook: the built-in short-date formats are drawn in the

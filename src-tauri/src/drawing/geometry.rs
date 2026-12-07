@@ -1,0 +1,98 @@
+use super::*;
+
+/// The layout arithmetic a drawing needs to turn EMU offsets into cell offsets.
+pub struct Grid {
+    /// Cumulative left edge of columns `0..=cols`, in pixels.
+    pub col_starts: Vec<f64>,
+    pub default_col_width: f64,
+    pub row_heights: HashMap<u32, f64>,
+    pub default_row_height: f64,
+    pub rows: u32,
+}
+
+impl Grid {
+    pub fn new(
+        cols: u32,
+        col_widths: &HashMap<u32, f64>,
+        default_col_width: f64,
+        rows: u32,
+        row_heights: &HashMap<u32, f64>,
+        default_row_height: f64,
+    ) -> Self {
+        let mut col_starts = Vec::with_capacity(cols as usize + 2);
+        let mut x = 0.0;
+        for col in 0..=cols {
+            col_starts.push(x);
+            x += col_widths.get(&col).copied().unwrap_or(default_col_width);
+        }
+        col_starts.push(x);
+        Self {
+            col_starts,
+            default_col_width: default_col_width.max(1.0),
+            row_heights: row_heights.clone(),
+            default_row_height: default_row_height.max(1.0),
+            rows,
+        }
+    }
+
+    /// A shape can sit past the sheet's own extent — Excel keeps one anchored to
+    /// a cell the used range never grew to — so both lookups extrapolate with the
+    /// default size rather than clamping to the edge.
+    pub fn col_start(&self, col: u32) -> f64 {
+        match self.col_starts.get(col as usize) {
+            Some(start) => *start,
+            None => {
+                let end = self.col_starts.last().copied().unwrap_or(0.0);
+                let past = f64::from(col - (self.col_starts.len() as u32 - 1));
+                end + self.default_col_width * past
+            }
+        }
+    }
+
+    pub fn row_height(&self, row: u32) -> f64 {
+        self.row_heights.get(&row).copied().unwrap_or(self.default_row_height)
+    }
+
+    pub fn row_start(&self, row: u32) -> f64 {
+        // Only ever asked about a row a shape is anchored near, and rows past the
+        // declared heights are uniform, so the walk is short in practice.
+        (0..row).map(|index| self.row_height(index)).sum()
+    }
+
+    /// The column a pixel offset falls in, plus the pixels into it.
+    pub fn col_at(&self, x: f64) -> (u32, f64) {
+        let last = self.col_starts.len().saturating_sub(2);
+        let index = match self.col_starts[..=last]
+            .binary_search_by(|start| start.partial_cmp(&x).unwrap_or(std::cmp::Ordering::Less))
+        {
+            Ok(index) => index.min(last),
+            Err(0) => 0,
+            Err(index) => (index - 1).min(last),
+        };
+        let mut col = index as u32;
+        let mut start = self.col_starts[index];
+        // Past the table every column takes the default width.
+        while x >= start + self.default_col_width {
+            start += self.default_col_width;
+            col += 1;
+        }
+        (col, x - start)
+    }
+
+    /// The row a pixel offset falls in, plus the pixels into it. Rows are walked
+    /// rather than precomputed: a sheet can claim a million of them, and only a
+    /// handful of shapes are placed this way.
+    pub fn row_at(&self, y: f64) -> (u32, f64) {
+        let mut start = 0.0;
+        let mut row = 0;
+        while row < self.rows && y >= start + self.row_height(row) {
+            start += self.row_height(row);
+            row += 1;
+        }
+        while y >= start + self.default_row_height {
+            start += self.default_row_height;
+            row += 1;
+        }
+        (row, (y - start).max(0.0))
+    }
+}

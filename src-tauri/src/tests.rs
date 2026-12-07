@@ -1,0 +1,113 @@
+use super::*;
+
+/// A scratch folder for one test, named so parallel runs cannot collide.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("sheetlens-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// A point on a window's frame is on it, one just past an edge is not —
+/// the whole of the window-under-the-pointer test. Secondary monitors can
+/// sit at negative coordinates, so the edges are taken as they come.
+#[test]
+fn a_point_on_a_windows_frame_is_told_from_one_beside_it() {
+    let size = tauri::PhysicalSize::new(800, 600);
+    let at = |x: f64, y: f64| tauri::PhysicalPosition::new(x, y);
+
+    let position = tauri::PhysicalPosition::new(100, 50);
+    assert!(on_frame(position, size, at(100.0, 50.0)));
+    assert!(on_frame(position, size, at(899.0, 649.0)));
+    assert!(!on_frame(position, size, at(99.0, 300.0)));
+    assert!(!on_frame(position, size, at(900.0, 300.0)));
+    assert!(!on_frame(position, size, at(300.0, 650.0)));
+
+    let off = tauri::PhysicalPosition::new(-800, 0);
+    assert!(on_frame(off, size, at(-1.0, 10.0)));
+    assert!(!on_frame(off, size, at(0.0, 10.0)));
+}
+
+/// The path Explorer passes to "Open with" is the only argument that is a
+/// file; a flag, or a path that no longer exists, is not a document.
+#[test]
+fn a_launch_names_a_workbook_as_its_first_file_argument() {
+    let dir = scratch("launched-file");
+    let book = dir.join("a.xlsx");
+    std::fs::write(&book, b"").unwrap();
+    let exe = std::ffi::OsString::from("SheetLens.exe");
+    let gone = dir.join("gone.xlsx").into_os_string();
+
+    let args = vec![exe.clone(), "--no-window".into(), gone, book.clone().into_os_string()];
+    assert_eq!(launched_file(args), Some(book.to_string_lossy().into_owned()));
+    assert_eq!(launched_file(vec![exe]), None);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Folders first, then only the workbooks, each run by name — the order
+/// Explorer itself lists a folder in.
+#[test]
+fn lists_folders_before_workbooks_and_only_workbooks() {
+    let dir = scratch("list-directory");
+    std::fs::create_dir(dir.join("zeta")).unwrap();
+    std::fs::create_dir(dir.join("Alpha")).unwrap();
+    std::fs::write(dir.join("b.XLSX"), b"").unwrap();
+    std::fs::write(dir.join("a.ods"), b"").unwrap();
+    std::fs::write(dir.join("notes.txt"), b"").unwrap();
+    std::fs::write(dir.join("no-extension"), b"").unwrap();
+
+    let entries = list_directory(dir.to_string_lossy().into_owned()).unwrap();
+    let listed: Vec<(String, bool)> = entries.iter().map(|e| (e.name.clone(), e.dir)).collect();
+    assert_eq!(
+        listed,
+        vec![
+            ("Alpha".to_owned(), true),
+            ("zeta".to_owned(), true),
+            ("a.ods".to_owned(), false),
+            ("b.XLSX".to_owned(), false),
+        ]
+    );
+    // The full path comes back, so the tree can ask for the next level.
+    assert!(entries[0].path.ends_with("Alpha"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_folder_that_is_not_there_is_an_error() {
+    let dir = std::env::temp_dir().join("sheetlens-no-such-folder-for-sure");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(list_directory(dir.to_string_lossy().into_owned()).is_err());
+}
+
+/// A search reaches past the levels the tree has not opened, matches names
+/// without case, and leaves the bookkeeping dot-folders alone.
+#[test]
+fn search_tree_walks_the_roots_for_workbooks() {
+    let dir = scratch("search-tree");
+    std::fs::create_dir_all(dir.join("project").join("design")).unwrap();
+    std::fs::create_dir(dir.join(".svn")).unwrap();
+    std::fs::write(dir.join("project").join("design").join("Cost Report.xlsx"), b"").unwrap();
+    std::fs::write(dir.join("project").join("cost summary.ods"), b"").unwrap();
+    std::fs::write(dir.join("project").join("notes.txt"), b"").unwrap();
+    std::fs::write(dir.join(".svn").join("cost base.xlsx"), b"").unwrap();
+
+    let roots = vec![dir.to_string_lossy().into_owned()];
+    let found = search_tree(roots.clone(), "COST".to_owned());
+    let listed: Vec<(&str, &str)> = found.iter().map(|f| (f.name.as_str(), f.folder.as_str())).collect();
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0], ("cost summary.ods", "project"));
+    assert_eq!(listed[1].0, "Cost Report.xlsx");
+    assert!(listed[1].1.ends_with("design"), "found in {:?}", listed[1].1);
+    // Each result names its root, so the tree can hang it where it lives.
+    assert!(found.iter().all(|f| f.root == roots[0]));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Nothing typed is no walk at all.
+#[test]
+fn search_tree_with_no_query_finds_nothing() {
+    let dir = scratch("search-empty");
+    std::fs::write(dir.join("a.xlsx"), b"").unwrap();
+    assert!(search_tree(vec![dir.to_string_lossy().into_owned()], "  ".to_owned()).is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
