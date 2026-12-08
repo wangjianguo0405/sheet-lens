@@ -12,6 +12,12 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.44] - 2026-12-08
+
+### Fixed
+
+- Reloading a workbook with Ctrl+R shrank the rows whose height SheetLens had fitted to their wrapped text; a file that stores no row heights is now fitted again on every reload
+
 ## [1.0.43] - 2026-12-07
 
 ### Added
