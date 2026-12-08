@@ -12,6 +12,16 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.45] - 2026-12-08
+
+### Added
+
+- "Open with" now lists the spreadsheet applications installed on this machine — Microsoft Excel, WPS Office, LibreOffice and their like — and opens the workbook with the one chosen; the system default stays as the last item
+
+### Fixed
+
+- Pictures anchored to a single cell were drawn stretched, and several columns and rows away from where the file puts them, on sheets whose columns or rows are larger than the default
+
 ## [1.0.44] - 2026-12-08
 
 ### Fixed
