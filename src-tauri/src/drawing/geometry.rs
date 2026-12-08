@@ -71,8 +71,11 @@ impl Grid {
         };
         let mut col = index as u32;
         let mut start = self.col_starts[index];
-        // Past the table every column takes the default width.
-        while x >= start + self.default_col_width {
+        // Only past the table does every column take the default width. Inside
+        // it the search already landed on the column, which may be wider than
+        // the default — stepping over it put a picture anchored in a wide
+        // column many columns to its right.
+        while index == last && x >= start + self.default_col_width {
             start += self.default_col_width;
             col += 1;
         }
@@ -89,7 +92,11 @@ impl Grid {
             start += self.row_height(row);
             row += 1;
         }
-        while y >= start + self.default_row_height {
+        // Past the sheet's own rows the walk continues with the default
+        // height. A walk that stopped inside one must not: a declared row can
+        // be far taller than the default, and stepping over it put a picture
+        // anchored in a tall row many rows too low.
+        while row >= self.rows && y >= start + self.default_row_height {
             start += self.default_row_height;
             row += 1;
         }

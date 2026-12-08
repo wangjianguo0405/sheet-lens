@@ -93,6 +93,37 @@ fn reads_the_part_of_a_picture_that_is_cut_away() {
     assert_eq!((crop[0], crop[2]), (0.0, 0.0));
 }
 
+/// A `oneCellAnchor` names no second corner; its `ext` has to be walked back
+/// into one. A column or row wider than the default is still a single column or
+/// row, and the walk-back used to step over it with the default size — a
+/// picture anchored in a 112-character column landed eleven columns to its
+/// right, and one in a 195 pt row twelve rows too low (2026-12-08).
+#[test]
+fn a_one_cell_anchor_walks_back_into_a_wide_column_and_a_tall_row() {
+    let widths: HashMap<u32, f64> = [(0, 790.0)].into_iter().collect();
+    let heights: HashMap<u32, f64> = [(4, 260.0)].into_iter().collect();
+    let grid = Grid::new(2, &widths, 61.0, 26, &heights, 20.0);
+    let xml = r#"<xdr:wsDr xmlns:xdr="x" xmlns:a="a" xmlns:r="r"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="6667500" cy="2371725"/><xdr:pic><xdr:blipFill><a:blip r:embed="rId1"/><xdr:stretch/></xdr:blipFill></xdr:pic></xdr:oneCellAnchor></xdr:wsDr>"#;
+    let shapes = parse(xml, &grid, &[], &[], &HashMap::new());
+    let shape = &shapes[0];
+    assert_eq!((shape.to_col, shape.to_x), (0, 700.0));
+    assert_eq!((shape.to_row, shape.to_y), (4, 249.0));
+}
+
+/// Past the sheet's own extent the walk-back still extrapolates with the
+/// default size, so a picture anchored beyond the used range keeps a corner.
+#[test]
+fn a_one_cell_anchor_past_the_sheet_extrapolates_with_the_default() {
+    let grid = Grid::new(2, &HashMap::new(), 50.0, 10, &HashMap::new(), 20.0);
+    let xml = r#"<xdr:wsDr xmlns:xdr="x" xmlns:a="a" xmlns:r="r"><xdr:oneCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>12</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="190500" cy="95250"/><xdr:pic><xdr:blipFill><a:blip r:embed="rId1"/><xdr:stretch/></xdr:blipFill></xdr:pic></xdr:oneCellAnchor></xdr:wsDr>"#;
+    let shapes = parse(xml, &grid, &[], &[], &HashMap::new());
+    let shape = &shapes[0];
+    // 20px wide and 10px tall from column 5, row 12: both rows and columns
+    // past the sheet's own 2 and 10 run on the 50px and 20px defaults.
+    assert_eq!((shape.to_col, shape.to_x), (5, 20.0));
+    assert_eq!((shape.to_row, shape.to_y), (12, 10.0));
+}
+
 /// A shape inside a group is placed by the group's child coordinate space,
 /// as a fraction of the group's anchor box — nested groups compose, and the
 /// fractions are what the renderer resolves against the real column widths.
