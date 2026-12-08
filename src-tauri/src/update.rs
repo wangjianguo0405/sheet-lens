@@ -67,6 +67,53 @@ fn localised_notes(raw: &serde_json::Value, english: Option<&str>, locale: &str)
         .map(str::to_owned)
 }
 
+/// What the update dialog shows: every release newer than the installed build,
+/// newest first, each under its own `## <version>` heading. A copy left at
+/// 1.0.40 should be told what 1.0.41–1.0.45 changed, not only what the newest
+/// release did.
+///
+/// Falls back to the single latest section when the manifest predates the
+/// history, or carries nothing newer than this build.
+fn release_notes(raw: &serde_json::Value, english: Option<&str>, locale: &str, current: &str) -> Option<String> {
+    notes_history(raw, locale, current).or_else(|| localised_notes(raw, english, locale))
+}
+
+fn notes_history(raw: &serde_json::Value, locale: &str, current: &str) -> Option<String> {
+    let entries = raw.get("notesHistory")?.as_array()?;
+    let current = semver::Version::parse(current).ok()?;
+    let mut sections = Vec::new();
+    for entry in entries {
+        let Some(version) = entry.get("version").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let Ok(version) = semver::Version::parse(version) else {
+            continue;
+        };
+        if version <= current {
+            continue;
+        }
+        let Some(notes) = entry.get("notes") else { continue };
+        let text = notes
+            .get(locale)
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| notes.get("en").and_then(serde_json::Value::as_str));
+        if let Some(text) = text {
+            sections.push((version, text.to_string()));
+        }
+    }
+    if sections.is_empty() {
+        return None;
+    }
+    sections.sort_by(|a, b| b.0.cmp(&a.0));
+    Some(
+        sections
+            .into_iter()
+            .map(|(version, notes)| format!("## {version}\n{notes}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+}
+
 /// Broadcast while the archive downloads, so the window can draw a bar. Only
 /// sent when the server announced a length — without one there is no
 /// percentage to draw, and the window falls back to its own wording.
@@ -470,13 +517,14 @@ pub fn update_status(app: AppHandle) -> Status {
 #[tauri::command]
 pub async fn update_check(app: AppHandle, locale: String) -> Result<Option<Release>, String> {
     let updater = build_updater(&app)?;
+    let current = app.package_info().version.to_string();
     let found = updater
         .check()
         .await
         .map_err(|error| format!("Could not check for updates: {error}"))?;
     Ok(found.map(|update| Release {
         version: update.version.clone(),
-        notes: localised_notes(&update.raw_json, update.body.as_deref(), &locale),
+        notes: release_notes(&update.raw_json, update.body.as_deref(), &locale, &current),
     }))
 }
 
@@ -587,7 +635,7 @@ pub fn update_restart(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::{
-        documents_in, extract_executable, is_document, localised_notes, manifest_in, refresh_documents,
+        documents_in, extract_executable, is_document, localised_notes, manifest_in, refresh_documents, release_notes,
         PAYLOAD_EXECUTABLE, PAYLOAD_MANIFEST,
     };
     use std::io::{Cursor, Write};
@@ -804,5 +852,66 @@ mod tests {
     fn a_release_with_no_notes_at_all_stays_that_way() {
         let raw = serde_json::json!({ "version": "0.1.1" });
         assert_eq!(localised_notes(&raw, None, "ja"), None);
+    }
+
+    #[test]
+    fn lists_every_release_between_the_installed_build_and_the_latest() {
+        let raw = serde_json::json!({
+            "version": "1.0.45",
+            "notes": "45 in English",
+            "notesHistory": [
+                { "version": "1.0.45", "notes": { "en": "45", "ja": "45 の修正" } },
+                { "version": "1.0.44", "notes": { "en": "44", "ja": "44 の修正" } },
+                { "version": "1.0.40", "notes": { "en": "40", "ja": "40 の修正" } },
+            ]
+        });
+        let notes = release_notes(&raw, Some("45 in English"), "ja", "1.0.40");
+        assert_eq!(notes.as_deref(), Some("## 1.0.45\n45 の修正\n## 1.0.44\n44 の修正"));
+    }
+
+    #[test]
+    fn sorts_the_history_newest_first_whatever_order_the_manifest_holds() {
+        let raw = serde_json::json!({
+            "notesHistory": [
+                { "version": "1.0.41", "notes": { "en": "41" } },
+                { "version": "1.0.45", "notes": { "en": "45" } },
+                { "version": "1.0.43", "notes": { "en": "43" } },
+            ]
+        });
+        let notes = release_notes(&raw, None, "en", "1.0.40");
+        assert_eq!(notes.as_deref(), Some("## 1.0.45\n45\n## 1.0.43\n43\n## 1.0.41\n41"));
+    }
+
+    #[test]
+    fn a_release_without_a_translation_uses_its_english_notes() {
+        let raw = serde_json::json!({
+            "notesHistory": [
+                { "version": "1.0.45", "notes": { "en": "45 English", "ja": "45 日本語" } },
+                { "version": "1.0.44", "notes": { "en": "44 English" } },
+            ]
+        });
+        let notes = release_notes(&raw, None, "ja", "1.0.40");
+        assert_eq!(notes.as_deref(), Some("## 1.0.45\n45 日本語\n## 1.0.44\n44 English"));
+    }
+
+    #[test]
+    fn a_manifest_without_history_keeps_the_single_latest_section() {
+        let raw = serde_json::json!({ "version": "1.0.45", "notes": "Latest" });
+        assert_eq!(
+            release_notes(&raw, Some("Latest"), "ja", "1.0.40").as_deref(),
+            Some("Latest")
+        );
+    }
+
+    #[test]
+    fn a_history_with_nothing_newer_falls_back_to_the_latest_section() {
+        let raw = serde_json::json!({
+            "notes": "Latest",
+            "notesHistory": [{ "version": "1.0.40", "notes": { "en": "Old" } }],
+        });
+        assert_eq!(
+            release_notes(&raw, Some("Latest"), "en", "1.0.40").as_deref(),
+            Some("Latest")
+        );
     }
 }

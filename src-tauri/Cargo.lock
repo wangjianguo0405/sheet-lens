@@ -3673,6 +3673,7 @@ dependencies = [
  "chrono",
  "quick-xml 0.41.0",
  "regex",
+ "semver",
  "serde",
  "serde_json",
  "tauri",

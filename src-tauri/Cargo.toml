@@ -32,6 +32,9 @@ calamine = { version = "=0.36.1", features = ["dates"] }
 # Same versions calamine already pulls in, so nothing new is compiled. Used to
 # read column widths and row heights, which calamine does not expose.
 quick-xml = "=0.41.0"
+# Already in the tree through tauri, so nothing new is compiled. Orders the
+# release notes the update dialog shows by version.
+semver = "=1.0.28"
 # The search panel's regular-expression mode. Unicode-aware by default, which
 # is what a document with Japanese text asks of it.
 regex = "=1.13.2"

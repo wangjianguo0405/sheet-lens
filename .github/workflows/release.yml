@@ -145,6 +145,35 @@ jobs:
           $notes = Get-VersionNotes "CHANGELOG.md" $version
           $notesZhCN = Get-VersionNotes "docs/CHANGELOG.zh-CN.md" $version
           $notesJa = Get-VersionNotes "docs/CHANGELOG.ja.md" $version
+
+          # Every release's notes, so a copy several versions behind is told
+          # everything it missed. English is required for a version to appear;
+          # a missing translation is left out and the app falls back to English
+          # for that release.
+          function Get-NotesHistory([string]$ChangelogPath) {
+            $sections = @{}
+            foreach ($match in [regex]::Matches(
+              # Explicitly UTF-8, for the same reason Get-VersionNotes is.
+              (Get-Content $ChangelogPath -Raw -Encoding utf8),
+              "(?sm)^##\s+\[?(\d+\.\d+\.\d+)\]?[^\n]*\r?\n(.*?)(?=^##\s|\z)"
+            )) {
+              $sections[$match.Groups[1].Value] = $match.Groups[2].Value.Trim()
+            }
+            return $sections
+          }
+
+          $enHistory = Get-NotesHistory "CHANGELOG.md"
+          $zhHistory = Get-NotesHistory "docs/CHANGELOG.zh-CN.md"
+          $jaHistory = Get-NotesHistory "docs/CHANGELOG.ja.md"
+          $notesHistory = @(
+            foreach ($v in (@($enHistory.Keys) | Sort-Object { [version]$_ } -Descending)) {
+              if ([string]::IsNullOrWhiteSpace($enHistory[$v])) { continue }
+              $translated = [ordered]@{ en = $enHistory[$v] }
+              if (-not [string]::IsNullOrWhiteSpace($zhHistory[$v])) { $translated["zh-CN"] = $zhHistory[$v] }
+              if (-not [string]::IsNullOrWhiteSpace($jaHistory[$v])) { $translated["ja"] = $jaHistory[$v] }
+              [ordered]@{ version = $v; notes = $translated }
+            }
+          )
           $releaseBody = @(
             "## English", $notes,
             "", "## 简体中文", $notesZhCN,
@@ -202,6 +231,9 @@ jobs:
               "zh-CN" = $notesZhCN
               ja      = $notesJa
             }
+            # Every release newer than the copy checking; the app cuts this at
+            # its own version and shows the rest as one changelog.
+            notesHistory = $notesHistory
             pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = [ordered]@{
               "windows-x86_64" = [ordered]@{
@@ -209,7 +241,7 @@ jobs:
                 url       = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$zipName"
               }
             }
-          } | ConvertTo-Json -Depth 4
+          } | ConvertTo-Json -Depth 6
           Set-Content -Path "latest.json" -Value $latest -Encoding utf8NoBOM
 
           gh release view $tag *> $null
