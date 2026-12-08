@@ -46,6 +46,7 @@
     "renameRoot": "Rename {{name}}",
     "rename": "Rename",
     "removeRootItem": "Remove from the tree",
+    "openWith": "Open with",
     "openWithDefault": "Open with default app",
     "openInNewWindow": "Open in new window",
     "openLocation": "Open file location",

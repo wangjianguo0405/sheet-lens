@@ -1,5 +1,4 @@
 import {
-  AppWindow,
   Copy,
   FolderOpen,
   PanelLeftClose,
@@ -11,7 +10,7 @@ import {
   XSquare,
 } from "lucide-react";
 import type { TFunction } from "i18next";
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 
 import {
@@ -25,6 +24,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Hint } from "@/components/shared/Hint";
+import { OpenWithMenu } from "@/components/shared/OpenWithMenu";
 import { Accelerated, acceleratorOf, pickByAccelerator } from "@/components/shared/Accelerated";
 import { copyText } from "@/lib/ui/clipboard";
 import { relativeUnderRoots } from "@/lib/data/fileTree";
@@ -140,23 +140,13 @@ export function FileTabItem({
           {t("tabs.openInNewWindow")}
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuSub>
-          <ContextMenuSubTrigger className="text-xs" icon={<AppWindow />}>
-            {t("tabs.openWith")}
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent>
-            <ContextMenuItem
-              className="text-xs"
-              onSelect={() => {
-                // The harness has no desktop behind it; a view must not fail
-                // because of where it was opened.
-                void openPath(tab.path).catch(() => toast.error(t("toast.openFailed")));
-              }}
-            >
-              {t("tabs.openDefault")}
-            </ContextMenuItem>
-          </ContextMenuSubContent>
-        </ContextMenuSub>
+        <OpenWithMenu
+          t={t}
+          path={tab.path}
+          trigger={t("tabs.openWith")}
+          defaultLabel={t("tabs.openDefault")}
+          className="text-xs"
+        />
         <ContextMenuSub>
           <ContextMenuSubTrigger className="text-xs" icon={<Copy />}>
             {t("tabs.copy")}

@@ -519,6 +519,8 @@ pub fn run() {
             startup_file,
             window_file,
             open_in_new_window,
+            list_openers,
+            open_with,
             move_tab_to_window,
             show_drag_ghost,
             move_drag_ghost,

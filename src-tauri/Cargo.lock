@@ -3682,6 +3682,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "windows",
+ "winreg",
  "zip 8.6.0",
 ]
 

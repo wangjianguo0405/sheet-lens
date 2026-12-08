@@ -111,3 +111,21 @@ fn search_tree_with_no_query_finds_nothing() {
     assert!(search_tree(vec![dir.to_string_lossy().into_owned()], "  ".to_owned()).is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A shell open command names its program quoted, or bare before its
+/// arguments; a command that starts something other than an absolute program
+/// is not one this menu can hand a workbook to.
+#[cfg(windows)]
+#[test]
+fn a_shell_open_command_names_its_program() {
+    assert_eq!(
+        program_of(r#""C:\Program Files\Microsoft Office\Root\Office16\EXCEL.EXE" "%1""#).as_deref(),
+        Some(r"C:\Program Files\Microsoft Office\Root\Office16\EXCEL.EXE")
+    );
+    assert_eq!(
+        program_of(r#"C:\Tools\et.exe "%1""#).as_deref(),
+        Some(r"C:\Tools\et.exe")
+    );
+    assert_eq!(program_of("rundll32.exe shell32.dll,OpenAs_RunDLL %1"), None);
+    assert_eq!(program_of(""), None);
+}

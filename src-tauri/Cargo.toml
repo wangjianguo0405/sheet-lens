@@ -44,6 +44,9 @@ chrono = "=0.4.45"
 # below only turns on the GDI half of it — and window-from-point, which is what
 # tells a tab dropped between two windows which one it landed on.
 [target.'cfg(windows)'.dependencies]
+# Already in the tree through Tauri; used to name the programs this machine can
+# open a workbook with, from the shell's own registrations.
+winreg = "=0.56.0"
 windows = { version = "=0.62.2", features = [
   "Win32_Graphics_Gdi",
   "Win32_Foundation",

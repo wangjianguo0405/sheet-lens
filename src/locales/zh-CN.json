@@ -46,6 +46,7 @@
     "renameRoot": "重命名 {{name}}",
     "rename": "重命名",
     "removeRootItem": "从树中移除",
+    "openWith": "打开方式",
     "openWithDefault": "使用默认程序打开",
     "openInNewWindow": "在新窗口打开",
     "openLocation": "打开文件位置",

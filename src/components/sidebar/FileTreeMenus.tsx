@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/context-menu";
 import { fileName } from "@/lib/data/recent";
 import { parentOf, type FoldActions } from "@/components/sidebar/FileTreeModel";
+import { OpenWithMenu } from "@/components/shared/OpenWithMenu";
 
 /** What the row menus may do on the tree's behalf. */
 export interface TreeMenuActions {
@@ -82,12 +83,13 @@ export function workbookMenu(
 ) {
   return (
     <ContextMenuContent className="min-w-40">
-      <ContextMenuItem
+      <OpenWithMenu
+        t={t}
+        path={path}
+        trigger={t("tree.openWith")}
+        defaultLabel={t("tree.openWithDefault")}
         icon={<AppWindow className="size-3" />}
-        onSelect={() => void openPath(path).catch(() => toast.error(t("toast.openFailed")))}
-      >
-        {t("tree.openWithDefault")}
-      </ContextMenuItem>
+      />
       <ContextMenuItem
         icon={<SquareArrowOutUpRight className="size-3" />}
         onSelect={() =>

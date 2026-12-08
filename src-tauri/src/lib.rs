@@ -23,6 +23,7 @@ const MAX_VALUES: usize = 1000;
 const MAX_FILTER_ROWS: usize = 200_000;
 
 mod commands;
+mod openers;
 mod state;
 mod windows;
 
@@ -30,5 +31,6 @@ mod windows;
 mod tests;
 
 pub use commands::*;
+pub use openers::*;
 pub use state::*;
 pub use windows::*;
