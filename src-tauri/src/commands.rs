@@ -530,6 +530,7 @@ pub fn run() {
             update::update_status,
             update::update_check,
             update::update_install,
+            update::update_cancel,
             update::update_restart
         ])
         .run(tauri::generate_context!())

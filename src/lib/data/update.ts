@@ -43,6 +43,14 @@ export function restartToApply(): Promise<void> {
   return invoke<void>("update_restart");
 }
 
+/**
+ * Stops an install that is waiting on the network. Nothing is staged until the
+ * download has finished, so a cancelled update leaves the folder untouched.
+ */
+export function cancelUpdate(): Promise<void> {
+  return invoke<void>("update_cancel");
+}
+
 export interface UpdateProgress {
   downloaded: number;
   total: number;

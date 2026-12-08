@@ -296,6 +296,7 @@
     "progress": "Update download progress",
     "restarting": "Restarting to finish the update…",
     "install": "Update and restart",
+    "cancel": "Cancel",
     "checkAgain": "Check again"
   },
   "notes": {

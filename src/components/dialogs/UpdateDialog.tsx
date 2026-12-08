@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
 
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  cancelUpdate,
   checkForUpdate,
   installUpdate,
   onUpdateProgress,
@@ -72,6 +73,10 @@ export function UpdateDialog({ open, onOpenChange, status, onAvailableChange }: 
   const [phase, setPhase] = useState<Phase>("checking");
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
+  /** Set while this window backs out, so the failure the cancel causes is not shown. */
+  const cancelled = useRef(false);
+  /** An install is running; reopening the dialog must not check over it. */
+  const installing = useRef(false);
 
   /** Percent downloaded, or null when the server never announced a length. */
   const percent =
@@ -93,8 +98,10 @@ export function UpdateDialog({ open, onOpenChange, status, onAvailableChange }: 
 
   // Re-checked on every open rather than reusing the startup result: the
   // releases page is the thing being asked about, and it may have moved on.
+  // An install already running keeps its own phase, so reopening the dialog
+  // goes back to its progress and its cancel button rather than a new check.
   useEffect(() => {
-    if (open) void check();
+    if (open && !installing.current) void check();
   }, [open, check]);
 
   const install = () => {
@@ -102,6 +109,8 @@ export function UpdateDialog({ open, onOpenChange, status, onAvailableChange }: 
   };
 
   const runInstall = async () => {
+    installing.current = true;
+    cancelled.current = false;
     setPhase("installing");
     setError(null);
     setProgress(null);
@@ -110,16 +119,26 @@ export function UpdateDialog({ open, onOpenChange, status, onAvailableChange }: 
     const stopListening = await onUpdateProgress(setProgress).catch(() => () => {});
     try {
       await installUpdate();
+      if (cancelled.current) {
+        setPhase("ready");
+        return;
+      }
       setPhase("restarting");
       // The app is about to exit, so this never resolves; a failure here is not
       // worth reporting, since there is no longer a window to report it in.
       void restartToApply().catch(() => {});
     } catch (reason: unknown) {
       setPhase("ready");
-      setError(String(reason));
+      if (!cancelled.current) setError(String(reason));
     } finally {
+      installing.current = false;
       stopListening();
     }
+  };
+
+  const cancelInstall = () => {
+    cancelled.current = true;
+    void cancelUpdate().catch(() => {});
   };
 
   return (
@@ -188,6 +207,11 @@ export function UpdateDialog({ open, onOpenChange, status, onAvailableChange }: 
         )}
 
         <DialogFooter>
+          {phase === "installing" && (
+            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={cancelInstall}>
+              {t("update.cancel")}
+            </Button>
+          )}
           {phase === "ready" && release && (
             <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={install}>
               <Download className="size-3.5" />

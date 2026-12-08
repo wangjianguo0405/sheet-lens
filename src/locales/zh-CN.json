@@ -294,6 +294,7 @@
     "progress": "更新下载进度",
     "restarting": "正在重启以完成更新…",
     "install": "更新并重启",
+    "cancel": "取消",
     "checkAgain": "重新检查"
   },
   "notes": {

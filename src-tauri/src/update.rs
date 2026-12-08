@@ -9,8 +9,12 @@
 
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tauri::async_runtime::{channel, spawn, JoinHandle};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::UpdaterExt;
 
@@ -74,6 +78,22 @@ struct Progress {
 
 /// The event name the window listens on.
 const PROGRESS_EVENT: &str = "update-progress";
+
+/// Set by the window while it backs out of an install, and read once more just
+/// before the swap is staged, so a cancel that lands after the last chunk is
+/// still honoured.
+static CANCELLED: AtomicBool = AtomicBool::new(false);
+
+/// The install task that is running. The plugin's download has no cancellation
+/// of its own, so a cancel has to drop the whole future — that is what closes
+/// the connection it is waiting on.
+static INSTALL: OnceLock<Mutex<Option<JoinHandle<()>>>> = OnceLock::new();
+
+fn install_task() -> &'static Mutex<Option<JoinHandle<()>>> {
+    INSTALL.get_or_init(|| Mutex::new(None))
+}
+
+const CANCELLED_UPDATE: &str = "The update was cancelled.";
 
 /// The folder holding the running executable, if this is a portable install.
 fn portable_dir() -> Result<PathBuf, String> {
@@ -295,6 +315,15 @@ fn stage_and_launch(dir: &Path, executable: &[u8], exe_name: &str) -> Result<(),
     std::fs::write(&script, HELPER_SCRIPT_BODY)
         .map_err(|error| format!("Could not write the update helper: {error}"))?;
 
+    // A cancel that landed while the files were being written still wins: the
+    // helper has not been started yet, so removing them leaves the folder as
+    // it was.
+    if CANCELLED.load(Ordering::SeqCst) {
+        let _ = std::fs::remove_file(&staged);
+        let _ = std::fs::remove_file(&script);
+        return Err(CANCELLED_UPDATE.to_string());
+    }
+
     let spawned = Command::new(powershell())
         .args([
             "-NoLogo",
@@ -414,6 +443,22 @@ pub fn sweep_leftovers() {
     }
 }
 
+/// The updater with a stalled connection turned into an error. The plugin
+/// leaves reqwest's timeouts unset, so a server that stops sending — or never
+/// finishes connecting — would otherwise leave a check or a download waiting
+/// forever. `read_timeout` resets on every read, so a slow download that keeps
+/// moving is never cut off.
+fn build_updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
+    app.updater_builder()
+        .configure_client(|builder| {
+            builder
+                .connect_timeout(Duration::from_secs(30))
+                .read_timeout(Duration::from_secs(60))
+        })
+        .build()
+        .map_err(|error| format!("Could not start the updater: {error}"))
+}
+
 #[tauri::command]
 pub fn update_status(app: AppHandle) -> Status {
     Status {
@@ -424,9 +469,7 @@ pub fn update_status(app: AppHandle) -> Status {
 
 #[tauri::command]
 pub async fn update_check(app: AppHandle, locale: String) -> Result<Option<Release>, String> {
-    let updater = app
-        .updater()
-        .map_err(|error| format!("Could not start the updater: {error}"))?;
+    let updater = build_updater(&app)?;
     let found = updater
         .check()
         .await
@@ -437,11 +480,46 @@ pub async fn update_check(app: AppHandle, locale: String) -> Result<Option<Relea
     }))
 }
 
+/// Runs the install as a task of its own, so `update_cancel` has something it
+/// can drop; the reply carries the result back to the window.
+#[tauri::command]
+pub async fn update_install(app: AppHandle) -> Result<(), String> {
+    CANCELLED.store(false, Ordering::SeqCst);
+    let (sender, mut receiver) = channel(1);
+    let task = spawn(async move {
+        let result = install(app).await;
+        let _ = sender.send(result).await;
+    });
+    if let Ok(mut slot) = install_task().lock() {
+        *slot = Some(task);
+    }
+    let result = receiver
+        .recv()
+        .await
+        .unwrap_or_else(|| Err(CANCELLED_UPDATE.to_string()));
+    if let Ok(mut slot) = install_task().lock() {
+        *slot = None;
+    }
+    result
+}
+
+/// Stops an install that is waiting on the network. The swap is written only
+/// after the whole archive has arrived, so a cancel during the download leaves
+/// the folder untouched.
+#[tauri::command]
+pub fn update_cancel() {
+    CANCELLED.store(true, Ordering::SeqCst);
+    if let Ok(slot) = install_task().lock() {
+        if let Some(task) = slot.as_ref() {
+            task.abort();
+        }
+    }
+}
+
 /// Downloads the release, checks it, and stages the swap. It deliberately does
 /// not exit: the window says what is about to happen first, and then asks for
 /// the restart that lets the staged executable take over.
-#[tauri::command]
-pub async fn update_install(app: AppHandle) -> Result<(), String> {
+async fn install(app: AppHandle) -> Result<(), String> {
     let dir = portable_dir()?;
     let exe_name = std::env::current_exe()
         .ok()
@@ -450,9 +528,7 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
 
     // Re-checked here rather than trusting a version handed over by the window:
     // the download is only meaningful against what the manifest just announced.
-    let updater = app
-        .updater()
-        .map_err(|error| format!("Could not start the updater: {error}"))?;
+    let updater = build_updater(&app)?;
     let update = updater
         .check()
         .await
@@ -484,6 +560,13 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
         )
         .await
         .map_err(|error| format!("Could not download the update: {error}"))?;
+
+    // A cancel only aborts the task at an await point, so the download can
+    // still report success just after one arrived. Nothing has been written at
+    // this point, so honouring it here costs nothing.
+    if CANCELLED.load(Ordering::SeqCst) {
+        return Err(CANCELLED_UPDATE.to_string());
+    }
 
     let executable = extract_executable(&archive, &update.version)?;
     // The folder's own copies of the notes go stale the moment the executable is
