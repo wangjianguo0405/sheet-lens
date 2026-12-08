@@ -84,6 +84,8 @@ export function useGridSizing({
 }: UseGridSizingOptions) {
   /** The blocks `autoRowH` has already been worked out from. */
   const fittedBlocks = useRef(new Set<string>());
+  /** The layout the marks above belong to, so a re-read's layout is measured again. */
+  const fittedLayout = useRef<SheetLayout | null>(null);
 
   // A sheet switch fits its own rows from scratch.
   useEffect(() => {
@@ -195,6 +197,14 @@ export function useGridSizing({
   useEffect(() => {
     if (!layout || layoutSheet !== sheetIdentity(path, sheet)) return;
     if (seeded.current !== sheetIdentity(path, sheet)) return;
+    // A layout that arrives as another object is the workbook read again: the
+    // text may wrap differently now, so every loaded block is measured afresh.
+    // Without this the fit marks outlive the heights they describe, and a
+    // reload leaves the rows the file gave no height to back at the default.
+    if (fittedLayout.current !== layout) {
+      fittedLayout.current = layout;
+      fittedBlocks.current.clear();
+    }
     const prefix = blockPrefix(path, sheet);
     // A column the reader widens or narrows changes where the text wraps, so
     // the blocks are measured again under a width they have not been seen at.
