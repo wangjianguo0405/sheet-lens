@@ -1,5 +1,7 @@
 # Releasing
 
+**English** | [简体中文](docs/RELEASING.zh-CN.md)
+
 A portable build publishes itself: push a tag and CI builds it, signs it, and
 publishes the archive plus the `latest.json` that an installed copy checks.
 

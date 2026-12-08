@@ -1,45 +1,47 @@
-# 开发
+# Development
 
-SheetLens 基于 Tauri 2、Rust（单元格取值用 [calamine](https://github.com/tafia/calamine)）和 React 19 + Tailwind。网格是自己写的渲染器，而不是套用某个电子表格库：它直接读工作簿的 XML 还原布局——列宽、行高、合并、边框、填充、字体、打印区域，以及浮在单元格上方的形状和图片——再把 Excel 的渲染结果绘制到画布上。
+**English** | [简体中文](docs/DEVELOPMENT.zh-CN.md)
 
-## 从源码构建
+SheetLens is built on Tauri 2, Rust (with [calamine](https://github.com/tafia/calamine) for cell values) and React 19 + Tailwind. The grid is a renderer of its own rather than an off-the-shelf spreadsheet library: it reads the workbook XML directly to reproduce the layout — column widths, row heights, merges, borders, fills, fonts, print areas, and the shapes and pictures floating above the cells — and paints what Excel renders onto a canvas.
+
+## Building from source
 
 ```bash
 pnpm install
-pnpm tauri dev                   # 开发，带热重载
-pnpm tauri build --no-bundle     # 绿色版 exe 输出到 src-tauri/target/release
+pnpm tauri dev                   # development, with hot reload
+pnpm tauri build --no-bundle     # portable exe written to src-tauri/target/release
 ```
 
-## 测试
+## Tests
 
 ```bash
 cd src-tauri && cargo test
 ```
 
-测试套件跑的是 `samples/sample-design.xlsx`，它就是功能覆盖清单：应用已经实现的每种能力在这里都有一块样例——字体（含会计下划线）、内置数字与日期格式表、主题色与索引色板、对齐与旋转、全部边框样式、实心与图案填充、富文本、冻结与拆分视图、隐藏的行/列/工作表、大纲分组、全部条件格式类型与图标集、数据验证、合并表头筛选、自定义筛选、隐藏行列交界边框、合并区的填充与边框、溢出与重复富文本、形状（含全部 54 种形状图案、裁剪与 adjustment）、图片、批注、打印区域与页面设置、x14 data bar 及其轴线、自定义 indexed 调色板、覆盖公式引擎函数与跨表引用的公式表，外加一张 12,000 行的工作表用来测分页。
+The suite runs `samples/sample-design.xlsx`, which is the feature checklist: every capability the app implements has a sample here — fonts (including accounting underlines), the built-in number and date format tables, theme and indexed palettes, alignment and rotation, all border styles, solid and pattern fills, rich text, frozen and split views, hidden rows/columns/sheets, outline groups, every conditional-format type and icon set, data validation, merged-header filters, custom filters, borders at hidden row/column boundaries, fills and borders across merges, overflow and repeated rich text, shapes (including all 54 shape presets, cropping and adjustments), pictures, comments, print areas and page setup, x14 data bars and their axes, a custom indexed palette, a formula sheet covering the formula engine's functions and cross-sheet references, plus a 12,000-row sheet for paging.
 
-另有七个 ignored 测试改为读你自己机器上的工作簿（`SHEETLENS_XLSX`）——这是拿真实文档验证解析的唯一办法：profile 切换、长工作表的行样式、富文本、图形、条件格式，以及两个 dump（浏览器夹具和单元格边框）。
+Seven further ignored tests read a workbook from your own machine (`SHEETLENS_XLSX`) — the only way to verify parsing against real documents: profile switching, row styles in a long sheet, rich text, drawings, conditional formatting, and the two dumps (the browser fixture and cell borders).
 
 ```bash
 SHEETLENS_XLSX="/path/to/book.xlsx" SHEETLENS_SHEET="Sheet1" \
   cargo test --release profile_switch -- --ignored --nocapture
 ```
 
-## Excel 还原度是怎么验的
+## How Excel fidelity is checked
 
-对着 Excel 本身、在真实文档上验：
+Against Excel itself, on real documents:
 
-- `Shape.CopyPicture` 会把 Excel 自己的渲染结果放进剪贴板——位图，或者是选中形状时带真实路径命令的 SVG。这是看一个标注或花括号*应该*长什么样最快的办法。
-- `ExportAsFixedFormat` 把打印区域输出成矢量 PDF。
-- ignored 的 dump 测试会打印每张表的形状、锚点与颜色，或者某个形状解算出的宽度和位置，于是差异可以当数字读，而不是靠猜。
-- 开发构建里 `Ctrl+Shift+D` 会在屏幕上给出同一批解算结果：工作表的字体与实测数字宽度、默认列宽行高、选中单元格解算出的样式与边框，以及每个形状的框。
+- `Shape.CopyPicture` puts Excel's own rendering on the clipboard — a bitmap, or an SVG with real path commands when a shape is selected. It is the fastest way to see what a callout or brace *should* look like.
+- `ExportAsFixedFormat` writes the print area to a vector PDF.
+- The ignored dump tests print each sheet's shapes, anchors and colours, or a shape's resolved width and position, so differences can be read as numbers rather than guessed at.
+- In a development build, `Ctrl+Shift+D` puts the same resolved numbers on screen: the sheet's font and measured digit width, the default column width and row height, the resolved style and borders of the selected cell, and every shape's box.
 
-这件事难，大半是因为 Excel 的布局单位是它自己的。列宽是工作簿字体最大数字宽度的倍数——游ゴシック 是 8px，Calibri 是 7px——而文件里没有任何地方记录是哪一个；行高是磅；单元格的内边距也由同一个数字宽度推出来。
+This is hard largely because Excel's layout units are its own. Column width is a multiple of the widest digit in the workbook font — 8px for Yu Gothic, 7px for Calibri — and nothing in the file says which; row height is in points; the cell padding is derived from the same digit width.
 
-测量用的夹具在 `dev-harness/`，只存在于本机且在 gitignore 里；它们的用法见 `AGENTS.md`。
+The measurement fixtures live in `dev-harness/`, exist only on this machine and are gitignored; see `AGENTS.md` for how to use them.
 
-## 接下来看哪里
+## Where to look next
 
-- [`docs/architecture.md`](docs/architecture.md) — 逐目录、逐文件的代码地图
-- [`AGENTS.md`](AGENTS.md) — 项目约定
-- [`RELEASING.md`](RELEASING.md) — 发版步骤
+- [`docs/architecture.md`](docs/architecture.md) — a directory-by-directory, file-by-file map of the code
+- [`AGENTS.md`](AGENTS.md) — project conventions
+- [`RELEASING.md`](RELEASING.md) — release steps

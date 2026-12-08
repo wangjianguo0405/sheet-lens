@@ -1,80 +1,82 @@
 # AGENTS.md
 
-## 项目
+**English** | [简体中文](docs/AGENTS.zh-CN.md)
 
-**SheetLens** — 本地优先的 Excel 查看器（Tauri 2 + React 19 + Tailwind）。
+## Project
 
-- 打开工作簿后，展示 Excel 实际的渲染结果（单元格、合并、边框、填充、字体、打印区域、浮在单元格之上的形状和图片）。
-- 渲染由自研网格渲染器负责，而不是现成的电子表格库；布局直接读工作簿 XML。
-- 支持 `xlsx`、`xlsm`、`xls`、`xlsb`、`ods`；老格式没有 zip 结构，所以回退到普通默认样式。
+**SheetLens** — a local-first Excel viewer (Tauri 2 + React 19 + Tailwind).
 
-## 命令
+- Opening a workbook shows what Excel actually renders (cells, merges, borders, fills, fonts, print areas, and shapes and pictures floating above the cells).
+- Rendering is done by a purpose-built grid renderer rather than an off-the-shelf spreadsheet library; the layout is read straight from the workbook XML.
+- Supports `xlsx`, `xlsm`, `xls`, `xlsb`, `ods`; the older formats have no zip structure, so they fall back to plain default styles.
+
+## Commands
 
 ```bash
 pnpm install
-pnpm dev                 # Vite 开发，热重载
+pnpm dev                 # Vite dev server, hot reload
 pnpm build               # tsc + vite build
-pnpm tauri dev           # Tauri 开发（热重载）
-pnpm tauri build --no-bundle  # 便携 exe，输出到 src-tauri/target/release
+pnpm tauri dev           # Tauri dev (hot reload)
+pnpm tauri build --no-bundle  # portable exe, written to src-tauri/target/release
 ```
 
-## 格式与检查
+## Formatting and checks
 
 ```bash
-pnpm fmt         # prettier + cargo fmt，两边都写回
+pnpm fmt         # prettier + cargo fmt, both written back
 pnpm lint        # eslint
 pnpm lint:fix    # eslint --fix
-pnpm fmt:check   # 三项全查：prettier、cargo fmt、eslint（CI 用的是这一条）
+pnpm fmt:check   # all three: prettier, cargo fmt, eslint (what CI runs)
 ```
 
-- 前端格式：prettier，规则在 `.prettierrc.json`（100 列、双引号、分号、尾逗号）。
-- Rust 格式：rustfmt，规则在 `src-tauri/rustfmt.toml`（`max_width = 120`）。
-- 检查：eslint，规则在 `eslint.config.js`。开的是 `rules-of-hooks`、`exhaustive-deps`、`no-misused-promises`、`no-floating-promises`、`no-unsafe-*`；关掉的是 React Compiler 那一组（`refs`、`set-state-in-effect`、`immutability` 等）——这个画布网格本来就靠 ref 和命令式绘制，那组规则描述的编码风格本 app 不走。
-- `release.yml` 在编译前跑这几项，不过就不打包。
+- Frontend formatting: prettier, rules in `.prettierrc.json` (100 columns, double quotes, semicolons, trailing commas).
+- Rust formatting: rustfmt, rules in `src-tauri/rustfmt.toml` (`max_width = 120`).
+- Checks: eslint, rules in `eslint.config.js`. Enabled: `rules-of-hooks`, `exhaustive-deps`, `no-misused-promises`, `no-floating-promises`, `no-unsafe-*`; disabled: the React Compiler group (`refs`, `set-state-in-effect`, `immutability`, etc.) — this canvas grid is built on refs and imperative drawing, and that group describes a coding style this app does not follow.
+- `release.yml` runs these before compiling, and does not package if they fail.
 
-## 测试
+## Tests
 
 ```bash
 cd src-tauri && cargo test
 ```
 
-## 技术栈
+## Stack
 
-- Tauri 2（Rust，后端）
-- React 19 + Tailwind（前端）
-- pnpm 11.7.0，Node >= 22
-- TypeScript 严格模式
+- Tauri 2 (Rust, backend)
+- React 19 + Tailwind (frontend)
+- pnpm 11.7.0, Node >= 22
+- TypeScript strict mode
 
-## 目录结构
+## Layout
 
-- `src/App.tsx` — 窗口外壳，编排标签、工具栏、功能区与各面板；前端入口是 `src/main.tsx`
-- `src/components/` — 界面部件，按装配方分五组：`grid/`（网格本体与浮层，CanvasGrid 装配）、`app/`（窗口外壳）、`sidebar/`（左侧栏）、`dialogs/`（对话框）、`shared/`（横切小件）；`ui/` 是 shadcn 基础件
-- `src/hooks/` — 状态与交互，按装配方分两组：`grid/`（CanvasGrid 拆出的交互钩子与 `gridShared`）和 `app/`（窗口级：工作簿、面板、撤销、快捷键），两组之间没有依赖
-- `src/lib/` — 不依赖 React 的逻辑，按依赖方向分五层：`data/`（后端桥与文件访问）→ `core/`（几何与坐标）→ `model/`（工作表与会话模型）→ `render/`（绘制）→ `ui/`（界面小工具）；只允许上层导入下层
-- `src/locales/` — 三份界面文案（en / zh-CN / ja）
-- `src-tauri/src/` — Rust 后端：`excel/` 读值，`layout/`、`cond/`、`drawing/` 直接读 XML，`numfmt/`、`formula/` 渲染与公式，`lib.rs` + `commands.rs`/`state.rs`/`windows.rs` 注册命令与窗口
+- `src/App.tsx` — the window shell, arranging tabs, toolbar, ribbon and panels; the frontend entry point is `src/main.tsx`
+- `src/components/` — UI parts, in five groups by assembler: `grid/` (the grid itself and its overlays, assembled by CanvasGrid), `app/` (window shell), `sidebar/` (left sidebar), `dialogs/` (dialogs), `shared/` (cross-cutting small parts); `ui/` holds the shadcn primitives
+- `src/hooks/` — state and interaction, in two groups by assembler: `grid/` (the interaction hooks CanvasGrid was split into, plus `gridShared`) and `app/` (window level: workbooks, panels, undo, shortcuts); neither group depends on the other
+- `src/lib/` — React-free logic, in five layers by dependency direction: `data/` (backend bridge and file access) → `core/` (geometry and coordinates) → `model/` (worksheet and session model) → `render/` (drawing) → `ui/` (small UI utilities); only upper layers may import lower ones
+- `src/locales/` — the three interface locales (en / zh-CN / ja)
+- `src-tauri/src/` — the Rust backend: `excel/` reads values, `layout/`, `cond/` and `drawing/` read the XML directly, `numfmt/` and `formula/` handle rendering and formulas, and `lib.rs` + `commands.rs`/`state.rs`/`windows.rs` register commands and windows
 
-逐目录、逐文件的说明见 [`docs/architecture.md`](docs/architecture.md)；构建、测试与 Excel 还原度验证见 [`DEVELOPMENT.md`](DEVELOPMENT.md)。
+For a directory-by-directory, file-by-file map see [`docs/architecture.md`](docs/architecture.md); building, testing and Excel-fidelity checks are in [`DEVELOPMENT.md`](DEVELOPMENT.md); releasing is in [`RELEASING.md`](RELEASING.md).
 
-## 约定
+## Conventions
 
-- 保持现有项目约定。
-- 文件名按目录定：`components/` 下一律 PascalCase（`components/ui/` 的 shadcn 文件保持 kebab-case）；`hooks/` 一律 `useXxx.ts`（共享类型 `gridShared.ts`）；`lib/` 一律 camelCase。
-- 文件变更较少、集中处理。
-- 非必要不引入新依赖。
-- 界面文案三份同时加、键名相同（`src/locales/en.json`、`zh-CN.json`、`ja.json`）；界面上有语言切换，默认跟随系统，选择会记住。
-- 右键菜单顺序固定，所有菜单共用一份（参照 Windows 资源管理器）；新加项按类别插入，菜单里没有的类别跳过：
-  1. 打开 / 在新窗口打开 / 重新加载 / 打开方式——条目自己的动作
-  2. 展开 / 折叠——树形列表收起或铺开，目录行有整块；文件行有「折叠该目录」，收起它所在的文件夹
-  3. 复制——子菜单固定「文件名 → 绝对路径 → 相对路径」，目录没有文件名
-  4. 打开文件位置 / 在资源管理器中打开——告诉你它在哪
-  5. 固定 / 重命名——整理类
-  6. 删除 / 关闭——破坏性动作，永远最后，前面加分隔线
+- Keep to the existing project conventions.
+- File names follow their directory: PascalCase everywhere under `components/` (shadcn files under `components/ui/` stay kebab-case); `useXxx.ts` under `hooks/` (shared types in `gridShared.ts`); camelCase under `lib/`.
+- Keep changes few and focused.
+- Add no new dependency unless necessary.
+- Interface strings are added to all three locales at once, with the same keys (`src/locales/en.json`, `zh-CN.json`, `ja.json`); the interface has a language switch that follows the system by default and remembers the choice.
+- The context menu order is fixed and all menus share it (modeled on Windows Explorer); a new item slots in by category, and categories the menu does not have are skipped:
+  1. Open / Open in new window / Reload / Open with — the item's own actions
+  2. Expand / Collapse — fold or unfold a tree list; folders get the whole block, files get "Collapse this folder", which folds the folder they sit in
+  3. Copy — the submenu is fixed to "file name → absolute path → relative path"; folders have no file name
+  4. Open file location / Open in Explorer — tells you where it is
+  5. Pin / Rename — organizational
+  6. Delete / Close — destructive actions, always last, preceded by a separator
 
-## 标准对照
+## Standards comparison
 
-清单在 `dev-harness/ooxml-inventory.md`，分两轴：字段（标准定义、文件在用、代码没读）和画法（Excel 怎么画）。它记录的是本机语料与标准文档的对照，含真实文档信息，按约定不入库（`dev-harness/` 在 gitignore 里），新克隆的仓库里没有这份文件。
+The checklist lives in `dev-harness/ooxml-inventory.md`, along two axes: fields (the standard's definition, what the files use, what the code does not read) and drawing (how Excel draws it). It records the local corpus against the standard documents and contains real document information, so by convention it is not checked in (`dev-harness/` is gitignored) and a fresh clone does not have it.
 
-- 新字段落地前，先写清它和哪些既有功能共用同一块 XML 或同一块画面区域，并为组合造一张夹具（例：`<row hidden>` × `autoFilter`）。
-- 准绳是 Excel 自己：COM 读数、`CopyPicture`、`ExportAsFixedFormat` 导出的 PDF。`dump_web_fixture` 只覆盖解析层，前端绘制的改动要回到真实文档的页面上量。
-- 修完用户报的 bug 必须回填清单：哪一条本该覆盖、为什么没覆盖、清单改了什么。只改代码不改清单不算完。
+- Before a new field lands, write down which existing features share the same piece of XML or the same area of the picture, and build a fixture for the combination (e.g. `<row hidden>` × `autoFilter`).
+- Excel itself is the reference: COM readings, `CopyPicture`, and PDFs exported with `ExportAsFixedFormat`. `dump_web_fixture` only covers the parsing layer; a frontend drawing change has to be measured on a real document's page.
+- Every bug a user reports must be written back into the checklist: which entry should have covered it, why it did not, and what the checklist now says. Changing the code without the checklist is not done.
