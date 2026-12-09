@@ -12,6 +12,12 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.46] - 2026-12-09
+
+### Fixed
+
+- Pictures were missing from sheets whose workbook stores the image under a file name without a picture extension, such as `.tmp`; the image's type is now read from its own bytes, so these are drawn too
+
 ## [1.0.45] - 2026-12-08
 
 ### Added
