@@ -1,4 +1,4 @@
-import { Download, FolderOpen, Languages, Redo2, Undo2, X } from "lucide-react";
+import { Download, FolderOpen, Keyboard, Languages, Redo2, Undo2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -74,6 +74,8 @@ interface ToolbarProps {
   canUpdate: boolean;
   updateAvailable: boolean;
   onShowUpdate: () => void;
+  /** Opens the keyboard-shortcut reference. */
+  onShowShortcuts: () => void;
 }
 
 export function Toolbar({
@@ -104,6 +106,7 @@ export function Toolbar({
   canUpdate,
   updateAvailable,
   onShowUpdate,
+  onShowShortcuts,
 }: ToolbarProps) {
   const { t, i18n } = useTranslation();
 
@@ -332,6 +335,18 @@ export function Toolbar({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        <Hint label={t("shortcuts.title")}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2"
+            aria-label={t("shortcuts.title")}
+            onClick={onShowShortcuts}
+          >
+            <Keyboard className="size-3.5" />
+          </Button>
+        </Hint>
       </div>
     </div>
   );

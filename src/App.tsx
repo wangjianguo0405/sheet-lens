@@ -71,6 +71,7 @@ export default function App() {
     searchPanelRef,
   } = useSearchPanel();
   const [gotoOpen, setGotoOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /**
    * Where each sheet of each open workbook was left scrolled. It is the tabs
@@ -442,6 +443,7 @@ export default function App() {
           canUpdate={Boolean(update?.channel)}
           updateAvailable={updateAvailable}
           onShowUpdate={() => setUpdateOpen(true)}
+          onShowShortcuts={() => setShortcutsOpen(true)}
         />
 
         <div className="flex min-h-0 flex-1">
@@ -763,6 +765,8 @@ export default function App() {
           setUpdateOpen={setUpdateOpen}
           update={update}
           setUpdateAvailable={setUpdateAvailable}
+          shortcutsOpen={shortcutsOpen}
+          setShortcutsOpen={setShortcutsOpen}
         />
 
         <Toaster />

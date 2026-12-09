@@ -1,4 +1,5 @@
 import { GoToDialog } from "@/components/dialogs/GoToDialog";
+import { ShortcutsDialog } from "@/components/dialogs/ShortcutsDialog";
 import { UnhideDialog, type UnhideAnchor } from "@/components/dialogs/UnhideDialog";
 import { UpdateDialog } from "@/components/dialogs/UpdateDialog";
 import type { Target } from "@/lib/core/column";
@@ -22,11 +23,15 @@ export interface AppDialogsProps {
   setUpdateOpen: (open: boolean) => void;
   update: UpdateStatus | null;
   setUpdateAvailable: (available: boolean) => void;
+
+  shortcutsOpen: boolean;
+  setShortcutsOpen: (open: boolean) => void;
 }
 
 /**
  * The window's own dialogs, mounted once and opened from wherever asks for
- * them: Go To, the sheet Unhide list, and the update check.
+ * them: Go To, the sheet Unhide list, the update check, and the keyboard
+ * shortcuts.
  */
 export function AppDialogs({
   gotoOpen,
@@ -43,6 +48,8 @@ export function AppDialogs({
   setUpdateOpen,
   update,
   setUpdateAvailable,
+  shortcutsOpen,
+  setShortcutsOpen,
 }: AppDialogsProps) {
   return (
     <>
@@ -68,6 +75,8 @@ export function AppDialogs({
         status={update}
         onAvailableChange={setUpdateAvailable}
       />
+
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </>
   );
 }

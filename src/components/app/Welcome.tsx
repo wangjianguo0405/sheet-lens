@@ -73,23 +73,6 @@ interface WelcomeProps {
 }
 
 /**
- * One key, as a browser's own help would draw it: the parts of a chord each in
- * their own box, so that Ctrl+Home reads as two keys pressed together rather
- * than as one long word.
- */
-function Keys({ combo }: { combo: string }) {
-  return (
-    <span className="flex items-center gap-0.5">
-      {combo.split("+").map((part) => (
-        <kbd key={part} className="rounded-sm bg-muted px-1 text-[10px]">
-          {part}
-        </kbd>
-      ))}
-    </span>
-  );
-}
-
-/**
  * One workbook, in either list: where it is, what it is called, and the pin
  * that moves it between the two. The name and the pin are two buttons side by
  * side rather than one button with a button in it, which HTML has no such
@@ -352,43 +335,6 @@ export function Welcome({
     onForgetFile(path);
   };
 
-  /**
-   * Every key the app answers to, in the order a reader meets them: the file,
-   * then the sheet, then moving around inside it. The sheet's are not usable
-   * until something is open, which is what the page is for.
-   */
-  const shortcuts: { keys: string[]; label: string }[] = [
-    { keys: ["Ctrl+O"], label: t("welcome.sc.open") },
-    { keys: ["Ctrl+W"], label: t("welcome.sc.close") },
-    { keys: ["Ctrl+R"], label: t("welcome.sc.reload") },
-    { keys: ["Ctrl+Z", "Ctrl+Y"], label: t("welcome.sc.undoRedo") },
-    { keys: ["Ctrl+Tab", "Ctrl+Shift+Tab"], label: t("welcome.sc.workbook") },
-    { keys: ["Ctrl+F"], label: t("welcome.sc.search") },
-    { keys: ["Ctrl+G", "F5"], label: t("welcome.sc.goTo") },
-    { keys: ["Ctrl+A"], label: t("welcome.sc.selectAll") },
-    { keys: ["Shift+Space", "Ctrl+Space"], label: t("welcome.sc.rowColumn") },
-    { keys: ["Ctrl+C"], label: t("welcome.sc.copy") },
-    { keys: ["←↑↓→"], label: t("welcome.sc.move") },
-    { keys: ["Shift+←↑↓→"], label: t("welcome.sc.extend") },
-    { keys: ["Ctrl+←↑↓→"], label: t("welcome.sc.edge") },
-    { keys: ["Ctrl+Shift+Home", "Ctrl+Shift+End"], label: t("welcome.sc.extendEnds") },
-    { keys: ["PageUp", "PageDown"], label: t("welcome.sc.page") },
-    { keys: ["Alt+PageUp", "Alt+PageDown"], label: t("welcome.sc.pageAcross") },
-    { keys: ["Enter", "Tab"], label: t("welcome.sc.enterTab") },
-    { keys: ["Home", "End"], label: t("welcome.sc.rowEnds") },
-    { keys: ["Ctrl+Home", "Ctrl+End"], label: t("welcome.sc.sheetEnds") },
-    { keys: ["Ctrl+PageUp", "Ctrl+PageDown"], label: t("welcome.sc.sheetStep") },
-    { keys: ["Ctrl+B", "Ctrl+I", "Ctrl+U"], label: t("welcome.sc.format") },
-    { keys: ["Ctrl+Shift+L"], label: t("welcome.sc.filter") },
-    { keys: ["Esc"], label: t("welcome.sc.escape") },
-  ];
-  // Read down each column and on into the next, as a printed list would be.
-  const columns = 3;
-  const perColumn = Math.ceil(shortcuts.length / columns);
-  const groups = Array.from({ length: columns }, (_, index) =>
-    shortcuts.slice(index * perColumn, (index + 1) * perColumn),
-  );
-
   return (
     <div className="flex h-full w-full overflow-auto p-6">
       {/* `m-auto` centres the page in a window tall enough for it and lets it
@@ -527,34 +473,6 @@ export function Welcome({
             </div>
           )}
         </div>
-
-        {/* What the keyboard does, across the foot of the page: a rule above it
-            holds it apart from the two lists, and its own three columns keep a
-            list this long from running down the window. */}
-        <section className="min-w-0 shrink-0 border-t border-border pt-4">
-          <h2 className={HEAD}>{t("welcome.shortcuts")}</h2>
-          <div className="mt-1.5 grid gap-x-8 md:grid-cols-3">
-            {groups.map((group, index) => (
-              <ul key={index} className="space-y-1">
-                {group.map(({ keys, label }) => (
-                  <li key={label} className="flex items-baseline gap-3 text-[11px]">
-                    <span className="flex w-36 shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5">
-                      {keys.map((combo, position) => (
-                        <span key={combo} className="flex items-center gap-1">
-                          {/* Two keys that do the same thing read as one entry:
-                              PageUp or PageDown, Ctrl+Home or Ctrl+End. */}
-                          {position > 0 && <span className="text-muted-foreground/60">/</span>}
-                          <Keys combo={combo} />
-                        </span>
-                      ))}
-                    </span>
-                    <span className="text-muted-foreground">{label}</span>
-                  </li>
-                ))}
-              </ul>
-            ))}
-          </div>
-        </section>
       </div>
     </div>
   );
