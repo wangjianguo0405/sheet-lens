@@ -54,7 +54,7 @@ export function usePanels() {
   const [focusCell, setFocusCell] = useState(initialFocusCell);
   /** Whether the reader's folder tree sits beside the sheet list, kept between sessions. */
   const [treeShown, setTreeShown] = useState(readTreeShown);
-  /** The start page's two lists; the tree beside them is `treeShown`. */
+  /** The start page's three columns; its tree is independent of the workbook's. */
   const [welcomeColumns, setWelcomeColumns] = useState(readWelcomeColumns);
   const [sheetListWidth, setSheetListWidth] = useState(DEFAULT_SHEET_LIST_W);
   const [treeWidth, setTreeWidth] = useState(DEFAULT_TREE_W);

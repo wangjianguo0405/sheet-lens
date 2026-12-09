@@ -423,6 +423,10 @@ export default function App() {
           onRedo={redo}
           fileTreeOpen={treeShown}
           onToggleFileTree={() => setTreeShown((shown) => !shown)}
+          welcomeTreeOpen={welcomeColumns.tree}
+          onToggleWelcomeTree={() =>
+            setWelcomeColumns((columns) => ({ ...columns, tree: !columns.tree }))
+          }
           welcomeDirsOpen={welcomeColumns.folders}
           onToggleWelcomeDirs={() =>
             setWelcomeColumns((columns) => ({ ...columns, folders: !columns.folders }))
@@ -722,7 +726,7 @@ export default function App() {
                   missingFiles={missingFiles}
                   onOpenRecent={handleOpenRecent}
                   error={error}
-                  treeShown={treeShown}
+                  treeShown={welcomeColumns.tree}
                   dirsShown={welcomeColumns.folders}
                   filesShown={welcomeColumns.files}
                 />

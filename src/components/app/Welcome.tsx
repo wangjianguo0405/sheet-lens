@@ -66,7 +66,7 @@ interface WelcomeProps {
   missingFiles: string[];
   onOpenRecent: (path: string) => void;
   error: string | null;
-  /** Which of the page's columns to draw; the tree is the app's own panel. */
+  /** Which of the page's columns to draw; each has its own switch. */
   treeShown: boolean;
   dirsShown: boolean;
   filesShown: boolean;

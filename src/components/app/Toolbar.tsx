@@ -56,14 +56,16 @@ interface ToolbarProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
-  /** Which of the three panels the window shows; all read by the View menu. */
+  /** Which of the three workbook panels the window shows; all read by the View menu. */
   fileTreeOpen: boolean;
   onToggleFileTree: () => void;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   sheetTabsOpen: boolean;
   onToggleSheetTabs: () => void;
-  /** The start page's two lists; its tree column is `fileTreeOpen`. */
+  /** The start page's columns; its tree is its own, not the workbook's. */
+  welcomeTreeOpen: boolean;
+  onToggleWelcomeTree: () => void;
   welcomeDirsOpen: boolean;
   onToggleWelcomeDirs: () => void;
   welcomeFilesOpen: boolean;
@@ -89,6 +91,8 @@ export function Toolbar({
   onRedo,
   fileTreeOpen,
   onToggleFileTree,
+  welcomeTreeOpen,
+  onToggleWelcomeTree,
   sidebarOpen,
   onToggleSidebar,
   sheetTabsOpen,
@@ -223,11 +227,11 @@ export function Toolbar({
       </Hint>
 
       {/* The View menu, beside the File menu as Excel's own 表示 sits beside
-          ファイル: each entry is a panel, ticked while it shows. The tree is
-          the one panel both screens have — a sidebar beside a workbook, a
-          column on the start page — so it sits above the two groups that say
-          where the rest belongs. The start page's lists stay live with no
-          workbook open; the panels it does not draw are greyed instead. */}
+          ファイル: each entry is a panel, ticked while it shows. The workbook's
+          tree sits on its own above the groups; the start page has its own
+          tree column, switch and all, under Home. The start page's lists stay
+          live with no workbook open; the panels it does not draw are greyed
+          instead. */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs">
@@ -239,6 +243,7 @@ export function Toolbar({
           <DropdownMenuCheckboxItem
             className="text-xs"
             checked={fileTreeOpen}
+            disabled={!hasWorkbook}
             onCheckedChange={onToggleFileTree}
           >
             {t("toolbar.fileTree")}
@@ -263,6 +268,13 @@ export function Toolbar({
           </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="text-[10px]">{t("toolbar.home")}</DropdownMenuLabel>
+          <DropdownMenuCheckboxItem
+            className="text-xs"
+            checked={welcomeTreeOpen}
+            onCheckedChange={onToggleWelcomeTree}
+          >
+            {t("toolbar.fileTree")}
+          </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem
             className="text-xs"
             checked={welcomeDirsOpen}
