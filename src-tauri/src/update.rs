@@ -14,14 +14,17 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::async_runtime::{channel, spawn, JoinHandle};
+use tauri::async_runtime::{channel as mpsc_channel, spawn, JoinHandle};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::UpdaterExt;
 
-/// An install is portable — and so can update itself — when this file sits
-/// beside the executable. A build installed by an installer has no marker and
-/// never reaches the code below.
+/// The marker a portable build carries beside its executable. Its presence is
+/// what makes that copy portable; a copy without it is the installed build.
 const MARKER: &str = "portable.sheetlens";
+/// The installed channel's manifest. The configured endpoint stays the
+/// portable one, so copies that already exist keep finding their own updates.
+const INSTALLED_ENDPOINT: &str =
+    "https://github.com/wangjianguo0405/sheet-lens/releases/latest/download/latest-installed.json";
 /// The entry every release archive carries, whatever the local copy is named.
 const PAYLOAD_EXECUTABLE: &str = "SheetLens.exe";
 /// Describes the archive. It lives *inside* the signed zip, so it is covered by
@@ -44,7 +47,17 @@ struct Payload {
 #[derive(Serialize)]
 pub struct Status {
     pub version: String,
-    pub portable: bool,
+    /// Which channel this copy follows into an update; null when it cannot.
+    pub channel: Option<Channel>,
+}
+
+/// How a copy replaces itself. The portable build swaps its executable in
+/// place; the installed build hands the update to the NSIS package.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Channel {
+    Portable,
+    Installed,
 }
 
 #[derive(Serialize)]
@@ -142,20 +155,42 @@ fn install_task() -> &'static Mutex<Option<JoinHandle<()>>> {
 
 const CANCELLED_UPDATE: &str = "The update was cancelled.";
 
-/// The folder holding the running executable, if this is a portable install.
-fn portable_dir() -> Result<PathBuf, String> {
+/// The folder holding the running executable.
+fn exe_dir() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|error| format!("Could not locate the running executable: {error}"))?;
-    let dir = exe
-        .parent()
-        .ok_or_else(|| "The running executable has no parent directory.".to_string())?;
-    if !dir.join(MARKER).is_file() {
-        return Err(
+    exe.parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "The running executable has no parent directory.".to_string())
+}
+
+/// How this copy updates itself, or `None` for a build that must not try. The
+/// portable zip carries `MARKER`; an executable without it is what the NSIS
+/// package installed, so it follows the installed channel.
+fn channel() -> Option<Channel> {
+    // A debug build must never run the installed channel's package over itself.
+    if cfg!(debug_assertions) {
+        return None;
+    }
+    let dir = exe_dir().ok()?;
+    if dir.join(MARKER).is_file() {
+        Some(Channel::Portable)
+    } else {
+        Some(Channel::Installed)
+    }
+}
+
+/// The folder of a portable install, for the code that swaps its executable.
+fn portable_dir() -> Result<PathBuf, String> {
+    let dir = exe_dir()?;
+    if channel() == Some(Channel::Portable) {
+        Ok(dir)
+    } else {
+        Err(
             "This copy of SheetLens is not a portable install and cannot update itself. \
                     Download a new build instead."
                 .to_string(),
-        );
+        )
     }
-    Ok(dir.to_path_buf())
 }
 
 fn arch_label() -> &'static str {
@@ -495,13 +530,28 @@ pub fn sweep_leftovers() {
 /// finishes connecting — would otherwise leave a check or a download waiting
 /// forever. `read_timeout` resets on every read, so a slow download that keeps
 /// moving is never cut off.
-fn build_updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
-    app.updater_builder()
-        .configure_client(|builder| {
+///
+/// The installed channel reads its own manifest; the portable one uses the
+/// configured endpoint. `latest.json`, which copies that already exist read,
+/// is published as a copy of the portable manifest.
+fn build_updater(app: &AppHandle, channel: Channel) -> Result<tauri_plugin_updater::Updater, String> {
+    let builder = app.updater_builder().configure_client(|builder| {
+        builder
+            .connect_timeout(Duration::from_secs(30))
+            .read_timeout(Duration::from_secs(60))
+    });
+    let builder = match channel {
+        Channel::Portable => builder,
+        Channel::Installed => {
+            let endpoint = INSTALLED_ENDPOINT
+                .parse()
+                .map_err(|error| format!("Could not read the installed update endpoint: {error}"))?;
             builder
-                .connect_timeout(Duration::from_secs(30))
-                .read_timeout(Duration::from_secs(60))
-        })
+                .endpoints(vec![endpoint])
+                .map_err(|error| format!("Could not set the installed update endpoint: {error}"))?
+        }
+    };
+    builder
         .build()
         .map_err(|error| format!("Could not start the updater: {error}"))
 }
@@ -510,13 +560,16 @@ fn build_updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, Strin
 pub fn update_status(app: AppHandle) -> Status {
     Status {
         version: app.package_info().version.to_string(),
-        portable: portable_dir().is_ok(),
+        channel: channel(),
     }
 }
 
 #[tauri::command]
 pub async fn update_check(app: AppHandle, locale: String) -> Result<Option<Release>, String> {
-    let updater = build_updater(&app)?;
+    let Some(channel) = channel() else {
+        return Ok(None);
+    };
+    let updater = build_updater(&app, channel)?;
     let current = app.package_info().version.to_string();
     let found = updater
         .check()
@@ -533,7 +586,7 @@ pub async fn update_check(app: AppHandle, locale: String) -> Result<Option<Relea
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
     CANCELLED.store(false, Ordering::SeqCst);
-    let (sender, mut receiver) = channel(1);
+    let (sender, mut receiver) = mpsc_channel(1);
     let task = spawn(async move {
         let result = install(app).await;
         let _ = sender.send(result).await;
@@ -564,19 +617,16 @@ pub fn update_cancel() {
     }
 }
 
-/// Downloads the release, checks it, and stages the swap. It deliberately does
-/// not exit: the window says what is about to happen first, and then asks for
-/// the restart that lets the staged executable take over.
+/// Downloads the release, checks it, and applies it. The portable channel
+/// stages a swap and lets the window ask for the restart; the installed
+/// channel hands the package to the plugin, which starts it and exits this
+/// process, and the installer relaunches the new build.
 async fn install(app: AppHandle) -> Result<(), String> {
-    let dir = portable_dir()?;
-    let exe_name = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.file_name().map(|name| name.to_string_lossy().into_owned()))
-        .ok_or_else(|| "The running executable has no file name.".to_string())?;
+    let channel = channel().ok_or_else(|| "This copy of SheetLens has no update channel.".to_string())?;
 
     // Re-checked here rather than trusting a version handed over by the window:
     // the download is only meaningful against what the manifest just announced.
-    let updater = build_updater(&app)?;
+    let updater = build_updater(&app, channel)?;
     let update = updater
         .check()
         .await
@@ -616,15 +666,29 @@ async fn install(app: AppHandle) -> Result<(), String> {
         return Err(CANCELLED_UPDATE.to_string());
     }
 
-    let executable = extract_executable(&archive, &update.version)?;
-    // The folder's own copies of the notes go stale the moment the executable is
-    // swapped, and they are the only thing in it a person reads.
-    refresh_documents(&archive, &dir);
-    // And its manifest, which says which build this folder holds rather than
-    // describing one: left alone it names whichever release the folder was first
-    // unpacked from.
-    refresh_manifest(&archive, &dir);
-    stage_and_launch(&dir, &executable, &exe_name)
+    match channel {
+        Channel::Portable => {
+            let dir = portable_dir()?;
+            let exe_name = std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.file_name().map(|name| name.to_string_lossy().into_owned()))
+                .ok_or_else(|| "The running executable has no file name.".to_string())?;
+            let executable = extract_executable(&archive, &update.version)?;
+            // The folder's own copies of the notes go stale the moment the executable is
+            // swapped, and they are the only thing in it a person reads.
+            refresh_documents(&archive, &dir);
+            // And its manifest, which says which build this folder holds rather than
+            // describing one: left alone it names whichever release the folder was first
+            // unpacked from.
+            refresh_manifest(&archive, &dir);
+            stage_and_launch(&dir, &executable, &exe_name)
+        }
+        // The plugin writes the package to a temporary file, starts it, and
+        // exits this process; the installer relaunches the new build.
+        Channel::Installed => update
+            .install(archive)
+            .map_err(|error| format!("Could not install the update: {error}")),
+    }
 }
 
 #[tauri::command]

@@ -17,7 +17,7 @@ const RECHECK_MS = 4 * 60 * 60 * 1000;
  * when the check fails — being offline is not worth interrupting anyone.
  */
 export function useUpdateCheck(language: string) {
-  /** Only a portable build reports `portable`, and only then is it offered. */
+  /** Only a copy with an update channel is offered, which excludes dev builds. */
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [updateOpen, setUpdateOpen] = useState(false);
@@ -32,7 +32,7 @@ export function useUpdateCheck(language: string) {
         const status = await updateStatus();
         if (cancelled) return;
         setUpdate(status);
-        if (!status.portable) return;
+        if (!status.channel) return;
         // Asked for in the language showing at the moment of the check, so a
         // reader who switched during the session is not shown the old one's.
         const found = await checkForUpdate(current.current);

@@ -102,8 +102,9 @@ jobs:
           pnpm prettier --check "src/**/*.{ts,tsx,css}"
           pnpm eslint .
 
-      # No bundle: the portable build *is* the bare executable.
-      - run: pnpm tauri build --no-bundle --ci
+      # The bundle is the installed build; the raw executable the same run
+      # produces is what the portable zip carries.
+      - run: pnpm tauri build --bundles nsis --ci
 
       - name: Package, sign and publish
         shell: pwsh
@@ -182,9 +183,9 @@ jobs:
           $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
           Set-Content -Path $notesFile -Value $releaseBody -Encoding utf8NoBOM
 
-          # `--no-bundle` leaves the raw cargo build, named after the crate; some
-          # Tauri versions rename it to the product name instead. Take whichever
-          # is there rather than guessing.
+          # `--bundles nsis` leaves the raw cargo build, named after the crate;
+          # some Tauri versions rename it to the product name instead. Take
+          # whichever is there rather than guessing.
           $built = @(
             "src-tauri/target/release/SheetLens.exe"
             "src-tauri/target/release/sheet-lens.exe"
@@ -220,29 +221,46 @@ jobs:
           pnpm tauri signer sign --app-version $version --password= $zipName
           if (!(Test-Path "$zipName.sig")) { throw "Missing signature: $zipName.sig" }
 
-          # The updater reads this for the latest version and derives the archive
-          # URL from it, so the file name, the tag and the version must agree.
-          $latest = [ordered]@{
-            version   = $version
-            notes     = $notes
-            # Keyed by the app's own locale codes, which is what it asks for.
-            notesLocales = [ordered]@{
-              en      = $notes
-              "zh-CN" = $notesZhCN
-              ja      = $notesJa
-            }
-            # Every release newer than the copy checking; the app cuts this at
-            # its own version and shows the rest as one changelog.
-            notesHistory = $notesHistory
-            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-            platforms = [ordered]@{
-              "windows-x86_64" = [ordered]@{
-                signature = (Get-Content "$zipName.sig" -Raw).Trim()
-                url       = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$zipName"
+          # The installed channel's artifact, next to the portable one. Take the
+          # first setup the bundler left rather than guessing its file name.
+          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" |
+            Select-Object -First 1
+          if (-not $setup) { throw "No NSIS installer in src-tauri/target/release/bundle/nsis." }
+          $setupPath = $setup.FullName
+          $setupName = $setup.Name
+          pnpm tauri signer sign --app-version $version --password= $setupPath
+          if (!(Test-Path "$setupPath.sig")) { throw "Missing signature: $setupName.sig" }
+
+          # The two channels carry the same notes and differ only in the
+          # artifact they point at. `latest-portable.json` is the portable
+          # channel's manifest; `latest.json` is the same file under the name
+          # copies that already exist read, and stays until none of them do.
+          function New-Manifest([string]$ArtifactPath, [string]$ArtifactName) {
+            [ordered]@{
+              version   = $version
+              notes     = $notes
+              # Keyed by the app's own locale codes, which is what it asks for.
+              notesLocales = [ordered]@{
+                en      = $notes
+                "zh-CN" = $notesZhCN
+                ja      = $notesJa
               }
-            }
-          } | ConvertTo-Json -Depth 6
-          Set-Content -Path "latest.json" -Value $latest -Encoding utf8NoBOM
+              # Every release newer than the copy checking; the app cuts this at
+              # its own version and shows the rest as one changelog.
+              notesHistory = $notesHistory
+              pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+              platforms = [ordered]@{
+                "windows-x86_64" = [ordered]@{
+                  signature = (Get-Content "$ArtifactPath.sig" -Raw).Trim()
+                  url       = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$ArtifactName"
+                }
+              }
+            } | ConvertTo-Json -Depth 6
+          }
+          $portableManifest = New-Manifest $zipName $zipName
+          Set-Content -Path "latest-portable.json" -Value $portableManifest -Encoding utf8NoBOM
+          Set-Content -Path "latest.json" -Value $portableManifest -Encoding utf8NoBOM
+          Set-Content -Path "latest-installed.json" -Value (New-Manifest $setupPath $setupName) -Encoding utf8NoBOM
 
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
@@ -252,4 +270,4 @@ jobs:
             # whatever the previous attempt wrote.
             gh release edit $tag --notes-file $notesFile
           }
-          gh release upload $tag $zipName "$zipName.sig" "latest.json" --clobber
+          gh release upload $tag $zipName "$zipName.sig" $setupPath "$setupPath.sig" "latest-portable.json" "latest.json" "latest-installed.json" --clobber

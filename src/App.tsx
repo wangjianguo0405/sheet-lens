@@ -435,7 +435,7 @@ export default function App() {
           onToggleSidebar={() => togglePanel("list")}
           sheetTabsOpen={panels.tabs}
           onToggleSheetTabs={() => togglePanel("tabs")}
-          canUpdate={update?.portable ?? false}
+          canUpdate={Boolean(update?.channel)}
           updateAvailable={updateAvailable}
           onShowUpdate={() => setUpdateOpen(true)}
         />

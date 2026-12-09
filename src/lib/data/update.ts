@@ -5,10 +5,11 @@ export interface UpdateStatus {
   /** The version this build reports. */
   version: string;
   /**
-   * Whether this copy can replace itself: it is portable, and the marker file
-   * sits beside the executable. A dev or installed build is not.
+   * How this copy replaces itself: a portable copy swaps its executable in
+   * place, an installed one hands the update to the package. Null when it
+   * cannot update itself at all.
    */
-  portable: boolean;
+  channel: "portable" | "installed" | null;
 }
 
 export interface Release {
