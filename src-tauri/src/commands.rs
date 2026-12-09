@@ -404,7 +404,15 @@ pub fn walk_workbooks(
     }
 }
 
-/// Reads embedded images out of a workbook, as base64, keyed by part.
+/// One embedded image, as the renderer needs it: the type its bytes are, and
+/// the bytes themselves.
+#[derive(Serialize)]
+pub struct MediaPart {
+    pub mime: &'static str,
+    pub data: String,
+}
+
+/// Reads embedded images out of a workbook, keyed by part.
 ///
 /// Asked for in one call per sheet rather than one per picture: a design
 /// document's sheet can float fifty screenshots, and every call would re-open
@@ -412,7 +420,7 @@ pub fn walk_workbooks(
 /// archive does not hold are left out rather than failing the call — a picture
 /// that cannot be read is simply not drawn, and the cells still are.
 #[tauri::command(async)]
-pub fn read_media(path: String, parts: Vec<String>) -> Result<HashMap<String, String>, String> {
+pub fn read_media(path: String, parts: Vec<String>) -> Result<HashMap<String, MediaPart>, String> {
     let file = std::fs::File::open(&path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(BufReader::new(file)).map_err(|e| e.to_string())?;
     let mut out = HashMap::with_capacity(parts.len());
@@ -424,10 +432,62 @@ pub fn read_media(path: String, parts: Vec<String>) -> Result<HashMap<String, St
         };
         let mut bytes = Vec::new();
         if entry.read_to_end(&mut bytes).is_ok() {
-            out.insert(part, base64(&bytes));
+            if let Some(mime) = image_mime(&bytes) {
+                out.insert(
+                    part,
+                    MediaPart {
+                        mime,
+                        data: base64(&bytes),
+                    },
+                );
+            }
         }
     }
     Ok(out)
+}
+
+/// What an image part really holds, read from its first bytes rather than from
+/// its name: a workbook may keep a picture under any extension — one file
+/// stores a PNG as `xl/media/image2.tmp` — and the type is what a `data:` URL
+/// needs. WMF and EMF, which older documents use for clip art, cannot be drawn
+/// by the browser and answer none rather than being sent on to fail there.
+pub(crate) fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    if bytes.starts_with(PNG) {
+        return Some("image/png");
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Some("image/jpeg");
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return Some("image/gif");
+    }
+    if bytes.starts_with(b"BM") {
+        return Some("image/bmp");
+    }
+    if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.starts_with(&[0x49, 0x49, 0x2A, 0x00]) || bytes.starts_with(&[0x4D, 0x4D, 0x00, 0x2A]) {
+        return Some("image/tiff");
+    }
+    if is_svg(bytes) {
+        return Some("image/svg+xml");
+    }
+    None
+}
+
+/// An SVG starts as text, not with a signature: after any BOM and leading
+/// whitespace, either the root element itself or an XML declaration opening a
+/// document whose `<svg>` element follows.
+fn is_svg(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(2048)];
+    let text = head.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(head);
+    let Some(at) = text.iter().position(|byte| !byte.is_ascii_whitespace()) else {
+        return false;
+    };
+    let text = &text[at..];
+    text.starts_with(b"<svg") || (text.starts_with(b"<?xml") && text.windows(4).any(|window| window == b"<svg"))
 }
 
 /// Standard base64, so the renderer can put the bytes straight into a `data:` URL.

@@ -16,7 +16,7 @@ import {
   strokeProps,
 } from "@/components/grid/ShapeLayerGeometry";
 import { arrowId, arrowShape, arrowSize, arrowTip } from "@/components/grid/ShapeArrows";
-import { mimeOf, useMedia } from "@/components/grid/ShapeLayerMedia";
+import { useMedia } from "@/components/grid/ShapeLayerMedia";
 import { textOf } from "@/components/grid/ShapeText";
 import { ShapeDebug, type ShapeDebugFacts } from "@/components/grid/ShapeDebug";
 
@@ -88,10 +88,7 @@ export const ShapeLayer = memo(function ShapeLayer({
   debug,
 }: ShapeLayerProps) {
   const parts = useMemo(
-    () =>
-      shapes
-        .map((shape) => shape.media)
-        .filter((part): part is string => part !== null && mimeOf(part) !== null),
+    () => shapes.map((shape) => shape.media).filter((part): part is string => part !== null),
     [shapes],
   );
   const media = useMedia(path, parts, revision);
@@ -471,7 +468,6 @@ export const ShapeLayer = memo(function ShapeLayer({
           resolvePreset(shape.kind, gw, gh, shape.adjust) ?? [boxOutline(gw, gh)];
 
         const image = shape.media ? media.get(shape.media) : undefined;
-        const mime = shape.media ? mimeOf(shape.media) : null;
         // Excel stretches a picture to its anchor unless it was cropped:
         // `srcRect` cuts a fraction off each side, so the drawn image is larger
         // than the box by exactly that much and is clipped to it.
@@ -504,7 +500,7 @@ export const ShapeLayer = memo(function ShapeLayer({
             <g transform={placement || undefined}>
               {/* A chart or table frame is anchored like a shape but has contents
                   we do not read, so only its outline is drawn. */}
-              {image && mime ? (
+              {image ? (
                 <g clipPath={shape.crop ? `url(#${cropId(ids, index)})` : undefined}>
                   {shape.crop ? (
                     <clipPath id={cropId(ids, index)}>
@@ -512,7 +508,7 @@ export const ShapeLayer = memo(function ShapeLayer({
                     </clipPath>
                   ) : null}
                   <image
-                    href={`data:${mime};base64,${image}`}
+                    href={`data:${image.mime};base64,${image.data}`}
                     x={keepX > 0.001 ? -cropL * imageW : 0}
                     y={keepY > 0.001 ? -cropT * imageH : 0}
                     width={imageW}

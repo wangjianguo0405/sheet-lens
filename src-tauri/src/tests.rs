@@ -129,3 +129,38 @@ fn a_shell_open_command_names_its_program() {
     assert_eq!(program_of("rundll32.exe shell32.dll,OpenAs_RunDLL %1"), None);
     assert_eq!(program_of(""), None);
 }
+
+/// A picture is typed by its bytes, not its name: one workbook stores a PNG
+/// under `xl/media/image2.tmp`, and the renderer needs the real type for its
+/// `data:` URL. WMF and EMF cannot be drawn in the webview and answer none
+/// rather than being sent on to fail there.
+#[test]
+fn an_images_type_comes_from_its_first_bytes() {
+    assert_eq!(image_mime(b"\x89PNG\r\n\x1a\nrest"), Some("image/png"));
+    assert_eq!(image_mime(b"\xff\xd8\xff\xe0rest"), Some("image/jpeg"));
+    assert_eq!(image_mime(b"GIF89a rest"), Some("image/gif"));
+    assert_eq!(image_mime(b"GIF87a rest"), Some("image/gif"));
+    assert_eq!(image_mime(b"BM rest"), Some("image/bmp"));
+    assert_eq!(image_mime(b"RIFF\x00\x00\x00\x00WEBPVP8 rest"), Some("image/webp"));
+    assert_eq!(image_mime(b"II\x2a\x00rest"), Some("image/tiff"));
+    assert_eq!(image_mime(b"MM\x00\x2arest"), Some("image/tiff"));
+    assert_eq!(image_mime(b"<svg xmlns=\"x\"></svg>"), Some("image/svg+xml"));
+    assert_eq!(
+        image_mime(b"\xef\xbb\xbf \n<?xml version=\"1.0\"?><svg/>"),
+        Some("image/svg+xml")
+    );
+}
+
+/// Everything else is left out: clip art the browser cannot draw, markup that
+/// is not a drawing, and bytes that are no image at all.
+#[test]
+fn an_undrawable_part_answers_no_type() {
+    let mut emf = [0u8; 44];
+    emf[0] = 1;
+    emf[40..44].copy_from_slice(b" EMF");
+    assert_eq!(image_mime(&emf), None);
+    assert_eq!(image_mime(b"\xd7\xcd\xc6\x9a rest"), None);
+    assert_eq!(image_mime(b"<html></html>"), None);
+    assert_eq!(image_mime(b""), None);
+    assert_eq!(image_mime(b"not an image"), None);
+}

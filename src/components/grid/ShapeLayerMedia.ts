@@ -1,35 +1,16 @@
 import { useEffect, useState } from "react";
 
-import { readMedia } from "@/lib/data/excel";
-
-/** The media types a browser can draw. WMF and EMF, which older documents use
- * for clip art, cannot be shown and are left out rather than shown broken. */
-const MIME: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  bmp: "image/bmp",
-  svg: "image/svg+xml",
-  webp: "image/webp",
-  tif: "image/tiff",
-  tiff: "image/tiff",
-};
+import { readMedia, type MediaImage } from "@/lib/data/excel";
 
 /** Images already read, keyed by workbook, read and part, so a sheet switch
  * does not ask for them again — and so a file read again does not answer with
  * the pictures it had the first time. */
-const mediaCache = new Map<string, string>();
+const mediaCache = new Map<string, MediaImage>();
 
 const mediaKey = (path: string, revision: number, part: string) => `${path}#${revision}#${part}`;
 
-export function mimeOf(part: string): string | null {
-  const extension = part.split(".").pop()?.toLowerCase() ?? "";
-  return MIME[extension] ?? null;
-}
-
 /** Reads every image a sheet's shapes refer to, once each, in one call. */
-export function useMedia(path: string, parts: string[], revision: number): Map<string, string> {
+export function useMedia(path: string, parts: string[], revision: number): Map<string, MediaImage> {
   const [, bump] = useState(0);
 
   // A workbook read again is another workbook wearing the same path: the parts
@@ -49,8 +30,8 @@ export function useMedia(path: string, parts: string[], revision: number): Map<s
     if (missing.length > 0) {
       readMedia(path, missing)
         .then((found) => {
-          for (const [part, data] of Object.entries(found)) {
-            mediaCache.set(mediaKey(path, revision, part), data);
+          for (const [part, image] of Object.entries(found)) {
+            mediaCache.set(mediaKey(path, revision, part), image);
           }
           if (alive) bump((tick) => tick + 1);
         })
@@ -63,10 +44,10 @@ export function useMedia(path: string, parts: string[], revision: number): Map<s
     };
   }, [path, revision, parts]);
 
-  const ready = new Map<string, string>();
+  const ready = new Map<string, MediaImage>();
   for (const part of parts) {
-    const data = mediaCache.get(mediaKey(path, revision, part));
-    if (data) ready.set(part, data);
+    const image = mediaCache.get(mediaKey(path, revision, part));
+    if (image) ready.set(part, image);
   }
   return ready;
 }

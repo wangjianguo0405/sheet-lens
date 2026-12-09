@@ -927,7 +927,7 @@ fn reads_the_print_sheet() {
 #[test]
 fn reads_the_drawing_sheet() {
     let Some(layout) = sample("Drawing") else { return };
-    assert_eq!(layout.drawings.len(), 65);
+    assert_eq!(layout.drawings.len(), 66);
 
     let solid = layout
         .drawings
@@ -973,6 +973,15 @@ fn reads_the_drawing_sheet() {
 
     let picture = layout.drawings.iter().find(|shape| shape.kind == "picture").unwrap();
     assert_eq!(picture.media.as_deref(), Some("xl/media/image1.png"));
+
+    // A picture's type comes from its bytes, not its part name: the file also
+    // stores one as `xl/media/image2.tmp`, which `read_media` sniffs.
+    let typed = layout
+        .drawings
+        .iter()
+        .find(|shape| shape.media.as_deref() == Some("xl/media/image2.tmp"))
+        .expect("a picture stored under a non-image extension should still be read");
+    assert_eq!(typed.kind, "picture");
 
     let cropped = layout
         .drawings

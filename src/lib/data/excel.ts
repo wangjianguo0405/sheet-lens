@@ -901,13 +901,20 @@ export function closeWorkbook(path: string): Promise<void> {
   return invoke<void>("close_workbook", { path });
 }
 
+/** One embedded image: the type its bytes are, and the bytes as base64. */
+export interface MediaImage {
+  mime: string;
+  data: string;
+}
+
 /**
- * The embedded images a sheet refers to, as base64, keyed by part.
+ * The embedded images a sheet refers to, keyed by part.
  *
  * Asked for in one call per sheet: a design document's sheet can float fifty
  * screenshots, and one call per picture meant fifty archive reads and fifty
- * round trips. Parts the workbook does not hold come back missing.
+ * round trips. Parts the workbook does not hold come back missing; so do parts
+ * that are not an image the browser can draw.
  */
-export function readMedia(path: string, parts: string[]): Promise<Record<string, string>> {
-  return invoke<Record<string, string>>("read_media", { path, parts });
+export function readMedia(path: string, parts: string[]): Promise<Record<string, MediaImage>> {
+  return invoke<Record<string, MediaImage>>("read_media", { path, parts });
 }
