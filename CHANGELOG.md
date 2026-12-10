@@ -12,6 +12,16 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.48] - 2026-12-10
+
+### Improved
+
+- The start page's search, tabs and column heads stay put while the file rows scroll under them; browsing into a folder from the table leaves a breadcrumb trail back — click any crumb, or step up with the arrow
+
+### Fixed
+
+- Closing the last window could leave SheetLens running with no window anywhere; the hidden window kept for dragging tabs outlived the real ones, and the app now quits when its windows are gone
+
 ## [1.0.47] - 2026-12-10
 
 ### Added
