@@ -1,4 +1,4 @@
-name: Release windows portable
+name: Release windows
 
 # Push a tag to publish. The version baked into the build is read from
 # src-tauri/tauri.conf.json, so bump package.json, Cargo.toml and
@@ -64,7 +64,7 @@ jobs:
           Write-Output "=== end: a 403 above is the bug; 'Created draft release' means it worked ==="
           exit 0
 
-  portable:
+  release:
     # A tag publishes on its own; a manual run only when it was asked to.
     if: github.event_name == 'push' || inputs.publish
     runs-on: windows-latest
