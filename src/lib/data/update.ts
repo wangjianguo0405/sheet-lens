@@ -21,6 +21,44 @@ export function updateStatus(): Promise<UpdateStatus> {
   return invoke<UpdateStatus>("update_status");
 }
 
+/** One published release, as the changelog lists it. */
+export interface ReleaseNote {
+  /** The tag without its leading v. */
+  version: string;
+  /** ISO date the release was published, or null when GitHub did not say. */
+  published: string | null;
+  /** The release body, which is that version's section of the changelog. */
+  notes: string | null;
+}
+
+/**
+ * Every published release, newest first — the changelog the settings page
+ * lists. Read from GitHub's public API, which needs no token for a public
+ * repository; one page of fifteen covers the project's history, and opening
+ * the page costs one request against a limit of sixty an hour.
+ */
+export async function listReleases(): Promise<ReleaseNote[]> {
+  const response = await fetch(
+    "https://api.github.com/repos/wangjianguo0405/sheet-lens/releases?per_page=15",
+    { headers: { Accept: "application/vnd.github+json" } },
+  );
+  if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+  const rows = (await response.json()) as {
+    tag_name: string;
+    published_at: string | null;
+    body: string | null;
+    prerelease: boolean;
+    draft: boolean;
+  }[];
+  return rows
+    .filter((row) => !row.prerelease && !row.draft)
+    .map((row) => ({
+      version: row.tag_name.replace(/^v/, ""),
+      published: row.published_at,
+      notes: row.body,
+    }));
+}
+
 /**
  * Returns the newer release, or null when this build is already the latest.
  *

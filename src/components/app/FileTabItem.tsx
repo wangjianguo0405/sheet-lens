@@ -1,5 +1,6 @@
 import {
   Copy,
+  FileSpreadsheet,
   FolderOpen,
   PanelLeftClose,
   PanelRightClose,
@@ -91,7 +92,7 @@ export function FileTabItem({
           // means this tab.
           onClick={() => onSelect(tab.path)}
           className={cn(
-            "group flex max-w-64 shrink-0 cursor-grab items-center gap-1 border-r border-b-2 border-border px-2 py-1 text-xs select-none",
+            "group relative mt-1.5 flex max-w-64 shrink-0 cursor-grab items-center gap-1.5 rounded-t-[10px] border-b-2 px-3 py-1 text-xs select-none",
             isActive
               ? "border-b-[#107C41] bg-background font-medium text-foreground"
               : "border-b-transparent text-muted-foreground hover:bg-accent/40 hover:text-foreground",
@@ -99,6 +100,24 @@ export function FileTabItem({
           )}
           onAuxClick={middleClose(() => onClose(tab.path))}
         >
+          {/* The concave feet Chrome rounds into an active tab's footing: a
+              10px square in the strip's tint with a 10px quarter circle of the
+              tab's own white cut into its top corner. */}
+          {isActive && (
+            <>
+              <span
+                aria-hidden
+                className="pointer-events-none absolute -bottom-0.5 -left-2.5 size-2.5 bg-[radial-gradient(circle_at_0_0,transparent_9.5px,var(--background)_10px)] dark:hidden"
+              />
+              <span
+                aria-hidden
+                className="pointer-events-none absolute -right-2.5 -bottom-0.5 size-2.5 bg-[radial-gradient(circle_at_100%_0,transparent_9.5px,var(--background)_10px)] dark:hidden"
+              />
+            </>
+          )}
+          {/* The mark the file lists already use, so a tab and its row read as
+              the same workbook. */}
+          <FileSpreadsheet className="size-3.5 shrink-0 text-[#107C41]" />
           <Hint label={tab.path}>
             <button type="button" className="cursor-grab truncate">
               {tab.fileName}
@@ -109,8 +128,8 @@ export function FileTabItem({
             data-tab-close
             aria-label={t("tabs.close", { name: tab.fileName })}
             className={cn(
-              "rounded-sm p-0.5 transition-opacity hover:bg-accent",
-              isActive ? "opacity-60" : "opacity-0 group-hover:opacity-60",
+              "rounded-full p-0.5 transition-opacity hover:bg-accent",
+              isActive ? "opacity-60" : "opacity-35 group-hover:opacity-70",
             )}
             onClick={(event) => {
               // The tab under it would otherwise take the press as a click of

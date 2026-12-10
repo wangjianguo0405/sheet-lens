@@ -49,6 +49,8 @@ export interface TreeRowsProps {
     currentPath: string | null;
     /** The folder the page is showing below, highlighted as selected. */
     selectedPath: string | null;
+    /** Whether a click on a folder also folds it open, the workbook tree's habit. */
+    clickExpands?: boolean;
     /** Whether the tree draws folders only — the page beside it lists the files. */
     hideFiles: boolean;
     /** The list's scroller, so a located row can be brought into the fold. */
@@ -176,12 +178,17 @@ export function folderRow(props: TreeRowsProps, path: string, depth: number, roo
               // The start page's tree selects on one click; its folders fold
               // and unfold from the chevron or a double click, as a file
               // manager does. The workbook's tree has no page to select for,
-              // so a click there still folds.
+              // so a click there also folds — and the folder is remembered
+              // either way as where the next open dialog starts.
               if (actions.onSelectFolder) actions.onSelectFolder(path);
-              else if (canExpand) actions.toggle(path);
+              if (canExpand && (data.clickExpands || !actions.onSelectFolder)) {
+                actions.toggle(path);
+              }
             }}
             onDoubleClick={() => {
-              if (actions.onSelectFolder && canExpand) actions.toggle(path);
+              if (actions.onSelectFolder && !data.clickExpands && canExpand) {
+                actions.toggle(path);
+              }
             }}
             className="flex min-w-0 flex-1 items-center gap-1 px-1.5 py-1.5 text-left text-[13px]"
             title={path}

@@ -10,7 +10,6 @@ import {
   ChevronDown,
   Columns3,
   Crosshair,
-  FolderTree,
   Italic,
   ListFilter,
   ListTree,
@@ -59,9 +58,6 @@ interface RibbonProps {
   onRedo: () => void;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
-  /** Whether the reader's folder tree sits beside the sheet list, and its switch. */
-  fileTreeOpen: boolean;
-  onToggleFileTree: () => void;
   sheetTabsOpen: boolean;
   onToggleSheetTabs: () => void;
   /** Shades the selection, or lifts the shading off it when `fill` is null. */
@@ -111,8 +107,6 @@ export function Ribbon({
   onRedo,
   sidebarOpen,
   onToggleSidebar,
-  fileTreeOpen,
-  onToggleFileTree,
   sheetTabsOpen,
   onToggleSheetTabs,
   onMark,
@@ -196,13 +190,6 @@ export function Ribbon({
       </Group>
 
       <Group label={t("ribbon.view")}>
-        <Toggle
-          pressed={fileTreeOpen}
-          onClick={onToggleFileTree}
-          title={fileTreeOpen ? t("toolbar.hideFileTree") : t("toolbar.showFileTree")}
-        >
-          <FolderTree className="size-3.5" />
-        </Toggle>
         <Toggle
           pressed={sidebarOpen}
           onClick={onToggleSidebar}

@@ -16,12 +16,10 @@ export interface OpenFilesListProps {
   t: TFunction;
   tabs: FileTab[];
   active: string | null;
-  homeOpen: boolean;
   atHome: boolean;
   onSelect: (path: string) => void;
   onClose: (path: string) => void;
   onHome: () => void;
-  onCloseHome: () => void;
   /** The ▼ itself, measured so it is not counted as room the tabs have. */
   triggerRef: RefObject<HTMLButtonElement | null>;
 }
@@ -38,12 +36,10 @@ export function OpenFilesList({
   t,
   tabs,
   active,
-  homeOpen,
   atHome,
   onSelect,
   onClose,
   onHome,
-  onCloseHome,
   triggerRef,
 }: OpenFilesListProps) {
   return (
@@ -73,15 +69,9 @@ export function OpenFilesList({
             closeLabel={t("tabs.close", { name: tab.fileName })}
           />
         ))}
-        {homeOpen && (
-          <Row
-            label={t("tabs.new")}
-            current={atHome}
-            onSelect={onHome}
-            onClose={onCloseHome}
-            closeLabel={t("tabs.close", { name: t("tabs.new") })}
-          />
-        )}
+        {/* The start page is always there and never closes, so its line has no
+            × to offer. */}
+        <Row label={t("tabs.home")} current={atHome} onSelect={onHome} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -89,7 +79,7 @@ export function OpenFilesList({
 
 /**
  * One line of the open-files list: what it is, whether it is the one showing,
- * and a way to close it.
+ * and — for a workbook — a way to close it.
  *
  * The × is a button inside the item, so its press has to be kept from reaching
  * the item — otherwise closing a file would also switch to it and shut the list,
@@ -107,8 +97,8 @@ function Row({
   title?: string;
   current: boolean;
   onSelect: () => void;
-  onClose: () => void;
-  closeLabel: string;
+  onClose?: () => void;
+  closeLabel?: string;
 }) {
   const keep = (event: ReactMouseEvent) => event.stopPropagation();
   return (
@@ -122,21 +112,23 @@ function Row({
       <span className="min-w-0 flex-1 truncate" title={title ?? label}>
         {label}
       </span>
-      <Hint label={closeLabel}>
-        <button
-          type="button"
-          aria-label={closeLabel}
-          onPointerDown={keep}
-          onPointerUp={keep}
-          onClick={(event) => {
-            keep(event);
-            onClose();
-          }}
-          className="shrink-0 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-        >
-          <X className="size-3" />
-        </button>
-      </Hint>
+      {onClose && closeLabel && (
+        <Hint label={closeLabel}>
+          <button
+            type="button"
+            aria-label={closeLabel}
+            onPointerDown={keep}
+            onPointerUp={keep}
+            onClick={(event) => {
+              keep(event);
+              onClose();
+            }}
+            className="shrink-0 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <X className="size-3" />
+          </button>
+        </Hint>
+      )}
     </DropdownMenuItem>
   );
 }

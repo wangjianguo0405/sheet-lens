@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
 
+import { ReleaseNotes } from "@/components/shared/ReleaseNotes";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,45 +37,6 @@ interface UpdateDialogProps {
  * exits and the staged build takes over.
  */
 type Phase = "checking" | "ready" | "installing" | "restarting";
-
-/**
- * A release's notes, which are that version's section of the changelog.
- *
- * They arrive grouped under `### Added`, `### Improved` and `### Fixed`, and
- * those markers are not something to put in front of anyone as punctuation: a
- * group name gets a line of its own and the rest is shown as it was written.
- * Nothing else is markup — the notes are prose and bullets. When several
- * releases are being skipped, each section is introduced by `## <version>`.
- */
-function Notes({ text }: { text: string }) {
-  return (
-    <div className="max-h-40 space-y-0.5 overflow-auto rounded border border-border bg-muted/40 p-2 text-[11px] text-muted-foreground">
-      {text.split("\n").map((line, index) => {
-        const version = /^##\s+(.+)$/.exec(line);
-        if (version) {
-          return (
-            <p key={index} className="pt-2 text-xs font-semibold text-foreground first:pt-0">
-              {version[1]}
-            </p>
-          );
-        }
-        const group = /^###\s+(.+)$/.exec(line);
-        if (group) {
-          return (
-            <p key={index} className="pt-1 font-medium text-foreground">
-              {group[1]}
-            </p>
-          );
-        }
-        return (
-          <p key={index} className="whitespace-pre-wrap">
-            {line}
-          </p>
-        );
-      })}
-    </div>
-  );
-}
 
 export function UpdateDialog({ open, onOpenChange, status, onAvailableChange }: UpdateDialogProps) {
   const { t, i18n } = useTranslation();
@@ -173,7 +135,7 @@ export function UpdateDialog({ open, onOpenChange, status, onAvailableChange }: 
                 components={{ b: <span className="font-medium" /> }}
               />
             </p>
-            {release.notes && <Notes text={release.notes} />}
+            {release.notes && <ReleaseNotes text={release.notes} />}
           </div>
         )}
 

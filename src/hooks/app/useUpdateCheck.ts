@@ -14,9 +14,11 @@ const RECHECK_MS = 4 * 60 * 60 * 1000;
  * A silent check at startup, then the same check every four hours, so a waiting
  * release earns a dot on the toolbar without the reader having to restart.
  * Nothing is shown when there is none, when the build cannot replace itself, or
- * when the check fails — being offline is not worth interrupting anyone.
+ * when the check fails — being offline is not worth interrupting anyone. The
+ * automatic check can be switched off in the settings; a hand-run check then
+ * still lands here, because the dialog asks the channel itself.
  */
-export function useUpdateCheck(language: string) {
+export function useUpdateCheck(language: string, autoCheck: boolean) {
   /** Only a copy with an update channel is offered, which excludes dev builds. */
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -26,6 +28,11 @@ export function useUpdateCheck(language: string) {
   current.current = language;
 
   useEffect(() => {
+    // Still worth asking for the version once: the settings page shows it.
+    void updateStatus()
+      .then((status) => setUpdate(status))
+      .catch(() => {});
+    if (!autoCheck) return;
     let cancelled = false;
     const check = async () => {
       try {
@@ -47,7 +54,7 @@ export function useUpdateCheck(language: string) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [autoCheck]);
 
   return { update, updateAvailable, setUpdateAvailable, updateOpen, setUpdateOpen };
 }

@@ -10,6 +10,7 @@ import {
   FolderOpen,
   RotateCw,
   Search,
+  Settings,
   SquareArrowOutUpRight,
   Star,
   Trash2,
@@ -65,6 +66,7 @@ import {
   storeHomeColumns,
   type HomeColumns,
 } from "@/lib/ui/homeColumns";
+import { readWelcomeSpot, storeWelcomeSpot } from "@/lib/ui/welcomeSpot";
 import { cn } from "@/lib/ui/utils";
 
 /** The Excel green every live link on the page already uses. */
@@ -90,12 +92,18 @@ interface WelcomeProps {
   /** Those of them the last attempt to open failed on, shown greyed. */
   missingFiles: string[];
   onOpenRecent: (path: string) => void;
+  /** A folder picked in the page's tree, which the app's open dialogs start in. */
+  onFolderPicked: (path: string) => void;
   error: string | null;
   /** Whether the sidebar draws the folder tree. */
   treeShown: boolean;
   /** The sidebar's width, shared with the workbook's file tree panel. */
   sidebarWidth: number;
   onStartSidebarResize: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  /** Opens the settings page from the sidebar's foot, as WPS keeps its own. */
+  onOpenSettings: () => void;
+  /** Whether a newer release is waiting; the settings mark says so. */
+  updateAvailable: boolean;
 }
 
 /** One line of the table, whether it came from a folder or from the history. */
@@ -408,28 +416,44 @@ export function Welcome({
   onForgetFile,
   missingFiles,
   onOpenRecent,
+  onFolderPicked,
   error,
   treeShown,
   sidebarWidth,
   onStartSidebarResize,
+  onOpenSettings,
+  updateAvailable,
 }: WelcomeProps) {
   const { t, i18n } = useTranslation();
   const missing = new Set(missingFiles);
   const [pinnedFiles, setPinnedFiles] = useState<string[]>(readPinnedFiles);
   const pinned = new Set(pinnedFiles);
+  /** Where the page was left last time: the workbook opened from it returns to it. */
+  const [spot] = useState(readWelcomeSpot);
   /** Which of the sidebar's two lists the table shows. */
-  const [list, setList] = useState<"recent" | "pinned">("recent");
+  const [list, setList] = useState<"recent" | "pinned">(spot.list);
   /** The tab above the table: everything, or only the workbooks. */
   const [category, setCategory] = useState<"all" | "sheet">("all");
   const [query, setQuery] = useState("");
   /** Size and modification time, by path; a missing file simply has none. */
   const [meta, setMeta] = useState<Record<string, FileInfo>>({});
   /** The folder the table is showing; null for the recent and pinned lists. */
-  const [folder, setFolder] = useState<string | null>(null);
+  const [folder, setFolder] = useState<string | null>(spot.folder);
   /** What that folder holds — its folders and workbooks — newest read wins. */
   const [entries, setEntries] = useState<DirEntry[]>([]);
   /** Bumped to read the folder again, which the row menu's Refresh does. */
   const [refreshKey, setRefreshKey] = useState(0);
+
+  /** Remembers the page's place, so a workbook opened from it comes back here. */
+  useEffect(() => {
+    storeWelcomeSpot({ list, folder });
+  }, [list, folder]);
+
+  // A folder restored from the last visit is also where the next open dialog
+  // should start, without the reader having to pick it again.
+  useEffect(() => {
+    if (spot.folder) onFolderPicked(spot.folder);
+  }, [spot.folder, onFolderPicked]);
   /** The table's column widths, dragged at the header and kept between runs. */
   const [widths, setWidths] = useState(readHomeColumns);
   const [draggingColumn, setDraggingColumn] = useState<keyof HomeColumns | null>(null);
@@ -530,6 +554,7 @@ export function Welcome({
   const selectFolder = (path: string) => {
     setFolder(path);
     setQuery("");
+    onFolderPicked(path);
   };
 
   const forget = (path: string) => {
@@ -625,6 +650,29 @@ export function Welcome({
             />
           </div>
         )}
+        {/* The foot of the column: the app's own row, opening the settings —
+            the way WPS keeps its account strip at the foot of its sidebar. */}
+        <div className="mt-auto border-t border-border p-2">
+          <button
+            type="button"
+            aria-label={t("settings.title")}
+            onClick={onOpenSettings}
+            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+          >
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#107C41] text-white">
+              <FileSpreadsheet className="size-3" />
+            </span>
+            <span className="min-w-0 flex-1 truncate font-medium">SheetLens</span>
+            <span className="relative shrink-0">
+              <Settings className="size-3.5 opacity-60" />
+              {/* A waiting release says so here, where the settings page is
+                  reached — the update check lives on its About page. */}
+              {updateAvailable && (
+                <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-[#107C41]" />
+              )}
+            </span>
+          </button>
+        </div>
       </aside>
 
       <Hint label={t("app.dragToResize")}>

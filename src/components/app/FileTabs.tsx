@@ -1,19 +1,13 @@
-import { Plus, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Home, Plus } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { Hint } from "@/components/shared/Hint";
 import { readTreeRoots } from "@/lib/data/fileTree";
 import { cn } from "@/lib/ui/utils";
-import {
-  DRAG_SLOP,
-  TEAR_OFF_GAP,
-  middleClose,
-  type FileTab,
-} from "@/components/app/FileTabsShared";
+import { DRAG_SLOP, TEAR_OFF_GAP, type FileTab } from "@/components/app/FileTabsShared";
 import { FileTabItem } from "@/components/app/FileTabItem";
 import { OpenFilesList } from "@/components/app/OpenFilesList";
 
@@ -33,23 +27,19 @@ interface FileTabsProps {
   onReload: (path: string) => void;
   /** A tab dragged to another place in the strip: both are indices into `tabs`. */
   onReorder: (from: number, to: number) => void;
-  /** Whether the start page has a tab of its own at the moment. */
-  homeOpen: boolean;
-  /** Whether that tab is the one showing. */
+  /** Whether the start page is the one showing. */
   atHome: boolean;
   /** Show the start page. */
   onHome: () => void;
-  /** Close its tab, which goes back to the workbook that was showing. */
-  onCloseHome: () => void;
-  /**
-   * The "+" at the end of the strip. It opens the picker when the start page is
-   * already showing, and opens the start page otherwise.
-   */
+  /** The "+" at the end of the strip: a new tab, or the picker once the start page is showing. */
   onNew: () => void;
+  /** What stands at the head of the strip: the app menu. */
+  leading?: ReactNode;
 }
 
 /**
- * The strip of open workbooks above the ribbon.
+ * The strip of open workbooks above the ribbon, led by the app menu. The start
+ * page is a tab of its own at the end, always there and never closed.
  *
  * The tabs scroll and can be dragged into another order — or out of the window,
  * where the backend gives the dragged tab a window of its own. The tabs and
@@ -65,11 +55,10 @@ export function FileTabs({
   onCloseMany,
   onReload,
   onReorder,
-  homeOpen,
   atHome,
   onHome,
-  onCloseHome,
   onNew,
+  leading,
 }: FileTabsProps) {
   const { t } = useTranslation();
   const strip = useRef<HTMLDivElement>(null);
@@ -117,7 +106,7 @@ export function FileTabs({
 
   // Another workbook brings a tab of another width, and the strip's own box does
   // not change when it does — so the observer above never hears about it.
-  useEffect(sync, [tabs, homeOpen, sync]);
+  useEffect(sync, [tabs, sync]);
 
   // While a tab is being dragged, the whole document takes the closed hand:
   // the pointer crosses the grid and the ribbon, which set cursors of their
@@ -156,20 +145,14 @@ export function FileTabs({
   const overflowing = bar.total > bar.view + bar.more + 1;
 
   /**
-   * A tab that has just been handed to another window: the tab goes, and a
-   * window left with nothing at all follows it — a browser closes the window
-   * it emptied. A start page of its own is something to stay for.
+   * A tab that has just been handed to another window: the tab goes. The window
+   * stays, the start page being something to stay for.
    */
   const finishMove = useCallback(
     (path: string) => {
       onClose(path);
-      if (tabs.length === 1 && !homeOpen) {
-        void getCurrentWindow()
-          .close()
-          .catch(() => {});
-      }
     },
-    [onClose, tabs.length, homeOpen],
+    [onClose],
   );
 
   /**
@@ -213,14 +196,14 @@ export function FileTabs({
    * Laid out rather than painted, because scrolling after the frame is drawn is
    * a frame with the tab still hidden — which is the whole thing being fixed.
    */
-  const had = useRef({ files: 0, home: false });
+  const had = useRef({ files: 0 });
   useLayoutEffect(() => {
-    const grew = tabs.length > had.current.files || (homeOpen && !had.current.home);
-    had.current = { files: tabs.length, home: homeOpen };
+    const grew = tabs.length > had.current.files;
+    had.current = { files: tabs.length };
     if (!grew) return;
-    // Whichever kind of tab it is, the new one is the last in the strip.
+    // The new tab is the last in the strip.
     strip.current?.lastElementChild?.scrollIntoView({ block: "nearest", inline: "end" });
-  }, [tabs.length, homeOpen]);
+  }, [tabs.length]);
 
   /**
    * The tab a click picked is the one being looked for, and the tree often
@@ -374,14 +357,42 @@ export function FileTabs({
     };
   };
 
-  if (tabs.length === 0 && !homeOpen) return null;
-
   // A relative path is measured from a folder the tree starts at, so only a
   // workbook below one of those roots has a shorter name to offer.
   const roots = readTreeRoots();
 
   return (
-    <div className="flex shrink-0 items-stretch border-b border-border bg-muted/40">
+    <div className="flex h-10 shrink-0 items-stretch border-b border-border bg-[#EBEBEB] dark:bg-muted/40">
+      {leading}
+      {/* The start page: first in the row, always there, and it cannot be
+          closed. It sits outside the scroller so a full strip can never push
+          it out of sight. */}
+      <div
+        className={cn(
+          "relative mt-1.5 flex shrink-0 items-center gap-1.5 rounded-t-[10px] border-b-2 px-3 text-xs",
+          atHome
+            ? "border-b-[#107C41] bg-background text-foreground"
+            : "border-b-transparent text-muted-foreground hover:bg-accent/40",
+        )}
+        onClick={onHome}
+      >
+        {atHome && (
+          <>
+            <span
+              aria-hidden
+              className="pointer-events-none absolute -bottom-0.5 -left-2.5 size-2.5 bg-[radial-gradient(circle_at_0_0,transparent_9.5px,var(--background)_10px)] dark:hidden"
+            />
+            <span
+              aria-hidden
+              className="pointer-events-none absolute -right-2.5 -bottom-0.5 size-2.5 bg-[radial-gradient(circle_at_100%_0,transparent_9.5px,var(--background)_10px)] dark:hidden"
+            />
+          </>
+        )}
+        <Home className="size-3.5 shrink-0" />
+        <button type="button" className="truncate">
+          {t("tabs.home")}
+        </button>
+      </div>
       {/*
         The tabs alone scroll; what stands at either end of them does not.
 
@@ -403,7 +414,10 @@ export function FileTabs({
         onDoubleClick={(event) => {
           if (event.target === strip.current) onNew();
         }}
-        className="flex min-w-0 flex-1 items-stretch overflow-x-auto"
+        // Padding at either end keeps the edge tabs' feet inside the scroll
+        // clip: the first and last tab's quarter-circle feet reach outside the
+        // tab itself, and an overflow container would cut them off.
+        className="flex min-w-0 flex-1 items-stretch overflow-x-auto px-2.5"
       >
         {tabs.map((tab, index) => (
           <FileTabItem
@@ -423,39 +437,6 @@ export function FileTabs({
             moveToNewWindow={moveToNewWindow}
           />
         ))}
-
-        {/*
-          The start page, as a tab of its own. It exists only once the "+" has
-          been pressed, and its own × puts the workbook that was showing back.
-        */}
-        {homeOpen && (
-          <div
-            className={cn(
-              "group flex shrink-0 items-center gap-1 border-r border-border px-2 py-1 text-xs",
-              atHome ? "bg-background text-foreground" : "text-muted-foreground hover:bg-accent/40",
-            )}
-            onClick={onHome}
-            onAuxClick={middleClose(onCloseHome)}
-          >
-            <button type="button" className="truncate">
-              {t("tabs.new")}
-            </button>
-            <button
-              type="button"
-              aria-label={t("tabs.close", { name: t("tabs.new") })}
-              className={cn(
-                "rounded-sm p-0.5 transition-opacity hover:bg-accent",
-                atHome ? "opacity-60" : "opacity-0 group-hover:opacity-60",
-              )}
-              onClick={(event) => {
-                event.stopPropagation();
-                onCloseHome();
-              }}
-            >
-              <X className="size-3" />
-            </button>
-          </div>
-        )}
       </div>
 
       {overflowing && (
@@ -463,12 +444,10 @@ export function FileTabs({
           t={t}
           tabs={tabs}
           active={active}
-          homeOpen={homeOpen}
           atHome={atHome}
           onSelect={onSelect}
           onClose={onClose}
           onHome={onHome}
-          onCloseHome={onCloseHome}
           triggerRef={more}
         />
       )}

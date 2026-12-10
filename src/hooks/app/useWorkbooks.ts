@@ -58,14 +58,18 @@ export interface UseWorkbooksOptions {
 export function useWorkbooks({ setError, views, forgetHistoryRef }: UseWorkbooksOptions) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
-  /** The start page shown as a tab, created by the "+" and closed by its own ×. */
-  const [homeOpen, setHomeOpen] = useState(false);
-  /** The workbook to put back when that tab is closed. */
-  const lastFileRef = useRef<string | null>(null);
   /** The workbook paths the File menu offers, newest first. */
   const [recentFiles, setRecentFiles] = useState<string[]>(readRecentFiles);
   /** Those of them that would not open, which the menu greys out. */
   const [missingFiles, setMissingFiles] = useState<string[]>(readMissingFiles);
+  /**
+   * The folder the next picker starts in: one picked in a file tree, or the
+   * folder a workbook was last opened from.
+   */
+  const pickedFolder = useRef<string | null>(null);
+  const rememberFolder = useCallback((path: string) => {
+    pickedFolder.current = path;
+  }, []);
 
   const active = useMemo(
     () => tabs.find((tab) => tab.info.path === activePath) ?? null,
@@ -139,12 +143,12 @@ export function useWorkbooks({ setError, views, forgetHistoryRef }: UseWorkbooks
                 ],
           );
           setActivePath(info.path);
-          lastFileRef.current = info.path;
+          // Where this workbook lives is where the next picker starts: a file
+          // opened from the tree is the strongest hint of the folder wanted.
+          const cut = Math.max(info.path.lastIndexOf("/"), info.path.lastIndexOf("\\"));
+          if (cut > 0) pickedFolder.current = info.path.slice(0, cut);
           setRecentFiles(rememberFile(info.path));
           setMissingFiles(readMissingFiles());
-          // Opening a workbook closes the start page's tab: it was somewhere to
-          // start from, not somewhere to come back to.
-          setHomeOpen(false);
         } catch (reason: unknown) {
           setError(`${path} — ${String(reason)}`);
           // A drag can fail on a file that is not in the menu; marking it is
@@ -160,8 +164,9 @@ export function useWorkbooks({ setError, views, forgetHistoryRef }: UseWorkbooks
   const pickWorkbooks = useCallback(
     async (defaultPath?: string) => {
       try {
+        const start = defaultPath ?? pickedFolder.current;
         const picked = await openFileDialog({
-          ...(defaultPath ? { defaultPath } : {}),
+          ...(start ? { defaultPath: start } : {}),
           multiple: true,
           filters: [{ name: "Excel", extensions: EXCEL_EXTENSIONS }],
         });
@@ -231,27 +236,20 @@ export function useWorkbooks({ setError, views, forgetHistoryRef }: UseWorkbooks
    * and, pressed while the start page is already showing, opens the picker,
    * because that is what the start page is for.
    */
+  /**
+   * The strip's "+": a new tab, which is the start page — or the picker when
+   * that page is already the one showing.
+   */
   const handleNewTab = useCallback(() => {
-    if (homeOpen && activePath === null) {
+    if (activePath === null) {
       void handleOpen();
       return;
     }
-    if (activePath !== null) lastFileRef.current = activePath;
-    setHomeOpen(true);
     setActivePath(null);
-  }, [homeOpen, activePath, handleOpen]);
+  }, [activePath, handleOpen]);
 
-  /** Its ×, which puts back whichever workbook was showing before it. */
-  const closeHome = useCallback(() => {
-    setHomeOpen(false);
-    if (activePath !== null) return;
-    const remembered = tabs.find((tab) => tab.info.path === lastFileRef.current);
-    setActivePath(remembered?.info.path ?? tabs.at(-1)?.info.path ?? null);
-  }, [activePath, tabs]);
-
-  /** Remember where we were, so the start page has somewhere to go back to. */
+  /** The tab a click picked is the one showing. */
   const selectTab = useCallback((path: string) => {
-    lastFileRef.current = path;
     setActivePath(path);
   }, []);
 
@@ -383,8 +381,6 @@ export function useWorkbooks({ setError, views, forgetHistoryRef }: UseWorkbooks
     setActivePath,
     active,
     activeSheet,
-    homeOpen,
-    setHomeOpen,
     recentFiles,
     missingFiles,
     openPaths,
@@ -395,7 +391,7 @@ export function useWorkbooks({ setError, views, forgetHistoryRef }: UseWorkbooks
     handleClearRecents,
     handleForgetFolder,
     handleNewTab,
-    closeHome,
+    rememberFolder,
     selectTab,
     handleReorderTabs,
     updateActive,

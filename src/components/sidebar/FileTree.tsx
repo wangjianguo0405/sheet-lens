@@ -72,6 +72,8 @@ interface FileTreeProps {
   onSelectFolder?: (path: string) => void;
   /** The folder the page below is showing, highlighted as selected. */
   selectedPath?: string | null;
+  /** Whether a click on a folder also folds it open — the workbook tree's habit. */
+  clickExpands?: boolean;
   /** Draw folders only; the page beside it lists the files. */
   hideFiles?: boolean;
 }
@@ -94,6 +96,7 @@ export function FileTree({
   onOpenFile,
   onSelectFolder,
   selectedPath = null,
+  clickExpands = false,
   hideFiles = false,
 }: FileTreeProps) {
   const { t } = useTranslation();
@@ -643,6 +646,7 @@ export function FileTree({
       folded,
       currentPath,
       selectedPath,
+      clickExpands,
       hideFiles,
       listRef,
       cancelled,

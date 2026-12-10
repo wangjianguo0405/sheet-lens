@@ -10,6 +10,7 @@ import type { SheetViews } from "@/lib/model/sheetView";
 import type { CellPos } from "@/lib/data/excel";
 import type { Point } from "@/lib/core/geometry";
 import { AppDialogs } from "@/components/dialogs/AppDialogs";
+import { AppMenu } from "@/components/app/AppMenu";
 import { FileTabs } from "@/components/app/FileTabs";
 import { FileTree } from "@/components/sidebar/FileTree";
 import { Hint } from "@/components/shared/Hint";
@@ -21,7 +22,6 @@ import { SheetScrollBar } from "@/components/app/SheetScrollBar";
 import { SheetTabs } from "@/components/app/SheetTabs";
 import { StatusBar } from "@/components/app/StatusBar";
 import { Toaster } from "@/components/ui/sonner";
-import { Toolbar } from "@/components/app/Toolbar";
 import { Welcome } from "@/components/app/Welcome";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ORIGIN, selectionRef, selectionSize } from "@/lib/model/selection";
@@ -32,6 +32,7 @@ import { useUpdateCheck } from "@/hooks/app/useUpdateCheck";
 import { useGridReports } from "@/hooks/app/useGridReports";
 import { useSessionEdits } from "@/hooks/app/useSessionEdits";
 import { DEFAULT_ZOOM } from "@/lib/ui/zoom";
+import { readAutoUpdate, storeAutoUpdate } from "@/lib/ui/autoUpdate";
 import type { ViewMode } from "@/lib/core/viewMode";
 import { useUndo, type SessionSnapshot, type UndoTabState } from "@/hooks/app/useUndo";
 import { useShortcuts } from "@/hooks/app/useShortcuts";
@@ -57,8 +58,10 @@ export default function App() {
     startPanelDrag,
     startSheetBarDrag,
   } = usePanels();
+  const [autoUpdate, setAutoUpdate] = useState(readAutoUpdate);
   const { update, updateAvailable, setUpdateAvailable, updateOpen, setUpdateOpen } = useUpdateCheck(
     i18n.language,
+    autoUpdate,
   );
   const {
     searchOpen,
@@ -72,6 +75,7 @@ export default function App() {
   } = useSearchPanel();
   const [gotoOpen, setGotoOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /**
    * Where each sheet of each open workbook was left scrolled. It is the tabs
@@ -93,7 +97,6 @@ export default function App() {
     setActivePath,
     active,
     activeSheet,
-    homeOpen,
     recentFiles,
     missingFiles,
     openPaths,
@@ -102,7 +105,7 @@ export default function App() {
     handleForgetRecent,
     handleClearRecents,
     handleNewTab,
-    closeHome,
+    rememberFolder,
     selectTab,
     handleReorderTabs,
     updateActive,
@@ -158,6 +161,18 @@ export default function App() {
    * cursor does not get to overrule.
    */
   const [reveal, setReveal] = useState(0);
+  /**
+   * The folder last picked in the workbook's file tree: highlighted there, and
+   * where the next open dialog starts.
+   */
+  const [pickedDir, setPickedDir] = useState<string | null>(null);
+  const pickFolder = useCallback(
+    (path: string) => {
+      setPickedDir(path);
+      rememberFolder(path);
+    },
+    [rememberFolder],
+  );
   // The toolbar belongs to the cell it was opened on; a sheet or workbook
   // switch leaves it pointing at nothing.
   useEffect(() => setMiniToolbar(null), [active?.info.path, activeSheet]);
@@ -407,31 +422,6 @@ export default function App() {
           not smear a text selection across the chrome, so nothing is
           selectable by default and the few read-only strings opt back in. */}
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground select-none">
-        <Toolbar
-          onOpen={handleOpen}
-          hasWorkbook={active !== null}
-          recentFiles={recentFiles}
-          missingFiles={missingFiles}
-          onOpenRecent={handleOpenRecent}
-          onForgetRecent={handleForgetRecent}
-          onClearRecents={handleClearRecents}
-          onCloseWorkbook={handleCloseWorkbook}
-          fileTreeOpen={treeShown}
-          onToggleFileTree={() => setTreeShown((shown) => !shown)}
-          welcomeTreeOpen={welcomeColumns.tree}
-          onToggleWelcomeTree={() =>
-            setWelcomeColumns((columns) => ({ ...columns, tree: !columns.tree }))
-          }
-          sidebarOpen={panels.list}
-          onToggleSidebar={() => togglePanel("list")}
-          sheetTabsOpen={panels.tabs}
-          onToggleSheetTabs={() => togglePanel("tabs")}
-          canUpdate={Boolean(update?.channel)}
-          updateAvailable={updateAvailable}
-          onShowUpdate={() => setUpdateOpen(true)}
-          onShowShortcuts={() => setShortcutsOpen(true)}
-        />
-
         <div className="flex min-h-0 flex-1">
           {/* The reader's own folders, beside the workbook rather than on the
               start page only: switching to another checkout's document is a
@@ -444,7 +434,13 @@ export default function App() {
                 className="flex min-h-0 shrink-0 flex-col border-r border-border bg-sidebar"
                 style={{ width: treeWidth }}
               >
-                <FileTree currentPath={active.info.path} onOpenFile={handleOpenRecent} />
+                <FileTree
+                  currentPath={active.info.path}
+                  onOpenFile={handleOpenRecent}
+                  onSelectFolder={pickFolder}
+                  selectedPath={pickedDir}
+                  clickExpands
+                />
               </div>
               <Hint label={t("app.dragToResize")}>
                 <div
@@ -463,6 +459,29 @@ export default function App() {
               has; the start page has no workbook for any of it. */}
           <div className="flex min-w-0 flex-1 flex-col">
             <FileTabs
+              leading={
+                <AppMenu
+                  onOpen={handleOpen}
+                  hasWorkbook={active !== null}
+                  recentFiles={recentFiles}
+                  missingFiles={missingFiles}
+                  onOpenRecent={handleOpenRecent}
+                  onForgetRecent={handleForgetRecent}
+                  onClearRecents={handleClearRecents}
+                  onCloseWorkbook={handleCloseWorkbook}
+                  fileTreeOpen={treeShown}
+                  onToggleFileTree={() => setTreeShown((shown) => !shown)}
+                  welcomeTreeOpen={welcomeColumns.tree}
+                  onToggleWelcomeTree={() =>
+                    setWelcomeColumns((columns) => ({ ...columns, tree: !columns.tree }))
+                  }
+                  sidebarOpen={panels.list}
+                  onToggleSidebar={() => togglePanel("list")}
+                  sheetTabsOpen={panels.tabs}
+                  onToggleSheetTabs={() => togglePanel("tabs")}
+                  onShowShortcuts={() => setShortcutsOpen(true)}
+                />
+              }
               tabs={tabs.map((tab) => ({
                 path: tab.info.path,
                 fileName: tab.info.fileName,
@@ -473,10 +492,8 @@ export default function App() {
               onCloseMany={closeTabs}
               onReload={(path) => void reloadTab(path)}
               onReorder={handleReorderTabs}
-              homeOpen={homeOpen}
-              atHome={homeOpen && activePath === null}
+              atHome={activePath === null}
               onHome={() => setActivePath(null)}
-              onCloseHome={closeHome}
               onNew={handleNewTab}
             />
 
@@ -489,8 +506,6 @@ export default function App() {
                   onRedo={redo}
                   sidebarOpen={panels.list}
                   onToggleSidebar={() => togglePanel("list")}
-                  fileTreeOpen={treeShown}
-                  onToggleFileTree={() => setTreeShown((shown) => !shown)}
                   sheetTabsOpen={panels.tabs}
                   onToggleSheetTabs={() => togglePanel("tabs")}
                   onMark={applyMark}
@@ -715,10 +730,13 @@ export default function App() {
                   recentFiles={recentFiles}
                   missingFiles={missingFiles}
                   onOpenRecent={handleOpenRecent}
+                  onFolderPicked={rememberFolder}
                   error={error}
                   treeShown={welcomeColumns.tree}
                   sidebarWidth={treeWidth}
                   onStartSidebarResize={(event) => startPanelDrag("fileTree", event)}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  updateAvailable={updateAvailable}
                 />
               </div>
             )}
@@ -753,6 +771,10 @@ export default function App() {
           setUpdateOpen={setUpdateOpen}
           update={update}
           setUpdateAvailable={setUpdateAvailable}
+          settingsOpen={settingsOpen}
+          setSettingsOpen={setSettingsOpen}
+          autoUpdate={autoUpdate}
+          onToggleAutoUpdate={(on) => setAutoUpdate(storeAutoUpdate(on))}
           shortcutsOpen={shortcutsOpen}
           setShortcutsOpen={setShortcutsOpen}
         />
