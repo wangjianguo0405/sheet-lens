@@ -97,6 +97,7 @@ Each of these has happened once, and the message does not name its cause:
 |---|---|
 | `Repository secret TAURI_SIGNING_PRIVATE_KEY is not set.` | the signing secret is missing or was rotated |
 | `HTTP 403: Resource not accessible by integration` on the create, then `release not found` | the token came back read-only — see the repository setting above |
+| the same create passes run by hand from `main` but fails on the tag | the tag's commit and the default branch disagree on files under `.github/workflows`, so GitHub withholds the workflows permission from the token and the release call fails with it. Point the tag at a commit whose workflows match `main` (`git tag -d`, `git push origin :refs/tags/<tag>`, tag again, push) — the build itself is unaffected, only the publish step is refused |
 | `CHANGELOG.<xx>.md has no '## [x.y.z]' section` | a changelog is missing the version being released |
 | the artifacts under an older release changed | the tag and `tauri.conf.json` disagree — see above |
 

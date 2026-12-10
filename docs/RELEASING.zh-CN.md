@@ -62,6 +62,7 @@ gh api repos/wangjianguo0405/sheet-lens/actions/permissions/workflow \
 |---|---|
 | `Repository secret TAURI_SIGNING_PRIVATE_KEY is not set.` | 签名 secret 缺失或被轮换 |
 | 创建时 `HTTP 403: Resource not accessible by integration`，然后 `release not found` | token 回来时是只读的——见上面的仓库设置 |
+| 同一个创建操作从 `main` 手动跑能过、在 tag 上却失败 | tag 指向的提交与默认分支的 `.github/workflows` 不一致，GitHub 因此不给 token workflows 权限，发布调用随之被拒。把 tag 指到 workflow 与 `main` 一致的提交（`git tag -d`、`git push origin :refs/tags/<tag>`、重新打 tag、再推送）——构建本身没问题，只是发布这一步被拒 |
 | `CHANGELOG.<xx>.md has no '## [x.y.z]' section` | 某份更新日志缺了正在发布的版本 |
 | 旧版本下的产物变了 | tag 和 `tauri.conf.json` 不一致——见上面 |
 
