@@ -150,6 +150,7 @@
     "itemCount_other": "{{count}} 件",
     "folderLabel": "フォルダー",
     "emptyFolder": "このフォルダーにブックはありません。",
+    "up": "上の階層へ",
     "pin": "{{name}} を固定する",
     "unpin": "{{name}} の固定を解除する",
     "noHistory": "まだブックを開いていません。",

@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   AppWindow,
+  ArrowUp,
+  ChevronRight,
   Clock,
   Copy,
   Ellipsis,
@@ -17,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -29,6 +32,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { FileTree } from "@/components/sidebar/FileTree";
+import { parentOf } from "@/components/sidebar/FileTreeModel";
 import { Hint } from "@/components/shared/Hint";
 import { OpenWithMenu } from "@/components/shared/OpenWithMenu";
 import { Button } from "@/components/ui/button";
@@ -58,7 +62,14 @@ import {
   relativeUnderRoots,
   type DirEntry,
 } from "@/lib/data/fileTree";
-import { fileName, folderName, pinFile, readPinnedFiles, unpinFile } from "@/lib/data/recent";
+import {
+  fileName,
+  folderKey,
+  folderName,
+  pinFile,
+  readPinnedFiles,
+  unpinFile,
+} from "@/lib/data/recent";
 import {
   HOME_COLUMN_MAX,
   HOME_COLUMN_MIN,
@@ -607,6 +618,35 @@ export function Welcome({
         : t("welcome.noHistory")
       : t("welcome.noMatch");
 
+  /**
+   * The folder being browsed as crumbs from the tree root it sits under, plus
+   * the parent an Up button would step to. A folder outside every root has a
+   * single crumb and nowhere to go up — the tree it came from no longer
+   * contains it.
+   */
+  const browsing = folder
+    ? (() => {
+        const root = readTreeRoots().find((one) => relativeUnderRoots([one], folder) !== null);
+        if (!root) {
+          return { crumbs: [{ path: folder, name: fileName(folder) }], up: null };
+        }
+        const sep = folder.includes("\\") ? "\\" : "/";
+        // At the root itself, `relativeUnderRoots` answers with the root's own
+        // name rather than nothing, which would make a second crumb of it.
+        const atRoot = folderKey(folder) === folderKey(root);
+        const relative = atRoot ? "" : (relativeUnderRoots([root], folder) ?? "");
+        const crumbs = [{ path: root, name: fileName(root) }];
+        let at = root;
+        for (const part of relative.split(/[\\/]/).filter(Boolean)) {
+          at = `${at.replace(/[\\/]+$/, "")}${sep}${part}`;
+          crumbs.push({ path: at, name: part });
+        }
+        const parent = parentOf(folder);
+        const up = !atRoot && relativeUnderRoots([root], parent) !== null ? parent : null;
+        return { crumbs, up };
+      })()
+    : null;
+
   return (
     <div className="flex h-full w-full">
       <aside
@@ -685,7 +725,7 @@ export function Welcome({
         />
       </Hint>
 
-      <main className="flex min-w-0 flex-1 flex-col overflow-auto p-6">
+      <main className="flex min-w-0 flex-1 flex-col p-6">
         <div className="flex items-center gap-2">
           <div className="relative w-full max-w-sm">
             <Search className="pointer-events-none absolute top-1/2 left-1.5 size-3 -translate-y-1/2 text-muted-foreground" />
@@ -742,43 +782,84 @@ export function Welcome({
           </span>
         </div>
 
-        <div
-          className={cn(
-            GRID,
-            "group/header mt-2 border-b border-border px-3 py-1.5 text-[10px] tracking-wide text-muted-foreground uppercase",
-          )}
-          style={gridStyle}
-        >
-          <HeaderCell label={t("welcome.name")} column="name" onStart={startColumnDrag} />
-          <HeaderCell label={t("welcome.location")} column="location" onStart={startColumnDrag} />
-          <HeaderCell label={t("welcome.modified")} column="modified" onStart={startColumnDrag} />
-          <HeaderCell label={t("welcome.size")} column="size" onStart={startColumnDrag} />
-          <span />
-        </div>
-
-        {rows.length === 0 ? (
-          <p className="py-12 text-center text-xs text-muted-foreground">{emptyLabel}</p>
-        ) : (
-          rows.map((row) => (
-            <FileRow
-              key={row.path}
-              path={row.path}
-              name={row.name}
-              dir={row.dir}
-              missing={row.missing}
-              pinned={row.pinned}
-              listed={row.listed}
-              modified={dateLabel(dateFormat, meta[row.path]?.modified)}
-              size={row.dir ? "—" : sizeLabel(meta[row.path]?.size)}
-              gridStyle={gridStyle}
-              onOpen={onOpenRecent}
-              onEnter={selectFolder}
-              onToggle={togglePinned}
-              onForget={forget}
-              onRefresh={folder ? () => setRefreshKey((key) => key + 1) : undefined}
-            />
-          ))
+        {browsing && (
+          <div className="mt-2 flex min-w-0 items-center gap-0.5 text-xs text-muted-foreground">
+            <Hint label={t("welcome.up")}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 w-6 shrink-0 p-0"
+                aria-label={t("welcome.up")}
+                disabled={browsing.up === null}
+                onClick={() => {
+                  if (browsing.up) selectFolder(browsing.up);
+                }}
+              >
+                <ArrowUp className="size-3.5" />
+              </Button>
+            </Hint>
+            <div className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+              {browsing.crumbs.map((crumb, index) => (
+                <Fragment key={crumb.path}>
+                  {index > 0 && <ChevronRight className="size-3 shrink-0 opacity-50" />}
+                  <button
+                    type="button"
+                    onClick={() => selectFolder(crumb.path)}
+                    className={cn(
+                      "min-w-0 truncate rounded-sm px-1 py-0.5 hover:bg-accent/60 hover:text-foreground",
+                      index === browsing.crumbs.length - 1 &&
+                        "shrink-0 font-medium text-foreground",
+                    )}
+                  >
+                    {crumb.name}
+                  </button>
+                </Fragment>
+              ))}
+            </div>
+          </div>
         )}
+
+        {/* The rows scroll, not the page: the search, the tabs and the column
+            heads stay put, the way a file manager's list keeps its heads. */}
+        <div className="mt-2 min-h-0 flex-1 overflow-auto">
+          <div
+            className={cn(
+              GRID,
+              "group/header sticky top-0 z-10 border-b border-border bg-background px-3 py-1.5 text-[10px] tracking-wide text-muted-foreground uppercase",
+            )}
+            style={gridStyle}
+          >
+            <HeaderCell label={t("welcome.name")} column="name" onStart={startColumnDrag} />
+            <HeaderCell label={t("welcome.location")} column="location" onStart={startColumnDrag} />
+            <HeaderCell label={t("welcome.modified")} column="modified" onStart={startColumnDrag} />
+            <HeaderCell label={t("welcome.size")} column="size" onStart={startColumnDrag} />
+            <span />
+          </div>
+
+          {rows.length === 0 ? (
+            <p className="py-12 text-center text-xs text-muted-foreground">{emptyLabel}</p>
+          ) : (
+            rows.map((row) => (
+              <FileRow
+                key={row.path}
+                path={row.path}
+                name={row.name}
+                dir={row.dir}
+                missing={row.missing}
+                pinned={row.pinned}
+                listed={row.listed}
+                modified={dateLabel(dateFormat, meta[row.path]?.modified)}
+                size={row.dir ? "—" : sizeLabel(meta[row.path]?.size)}
+                gridStyle={gridStyle}
+                onOpen={onOpenRecent}
+                onEnter={selectFolder}
+                onToggle={togglePinned}
+                onForget={forget}
+                onRefresh={folder ? () => setRefreshKey((key) => key + 1) : undefined}
+              />
+            ))
+          )}
+        </div>
       </main>
     </div>
   );

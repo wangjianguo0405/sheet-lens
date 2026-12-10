@@ -150,6 +150,7 @@
     "itemCount_other": "{{count}} 项",
     "folderLabel": "文件夹",
     "emptyFolder": "这个文件夹里没有工作簿。",
+    "up": "上一级",
     "pin": "把 {{name}} 固定在首页",
     "unpin": "取消固定 {{name}}",
     "noHistory": "还没有打开过工作簿。",

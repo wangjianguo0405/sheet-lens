@@ -152,6 +152,7 @@
     "itemCount_other": "{{count}} items",
     "folderLabel": "Folder",
     "emptyFolder": "This folder has no workbooks.",
+    "up": "Up one level",
     "pin": "Pin {{name}} to the start page",
     "unpin": "Unpin {{name}}",
     "noHistory": "No workbook has been opened yet.",
