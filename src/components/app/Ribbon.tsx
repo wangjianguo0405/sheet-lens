@@ -16,10 +16,12 @@ import {
   ListTree,
   PanelBottom,
   PanelLeft,
+  Redo2,
   Rows3,
   Snowflake,
   SplitSquareHorizontal,
   Underline,
+  Undo2,
   Ungroup,
   WrapText,
 } from "lucide-react";
@@ -50,6 +52,11 @@ import {
 import { MiniToolbar } from "@/components/app/MiniToolbar";
 
 interface RibbonProps {
+  /** The session's own edits, taken back and put again; greyed when empty. */
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   /** Whether the reader's folder tree sits beside the sheet list, and its switch. */
@@ -98,6 +105,10 @@ interface RibbonProps {
  * and feeds them the reader's current style.
  */
 export function Ribbon({
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
   sidebarOpen,
   onToggleSidebar,
   fileTreeOpen,
@@ -154,6 +165,36 @@ export function Ribbon({
       data-ribbon
       className="flex shrink-0 items-stretch gap-1 overflow-x-auto border-b border-border bg-muted/20 px-2 py-1"
     >
+      {/* Undo and redo of the session's own edits. Excel keeps the pair on its
+          quick-access bar; here the ribbon is the strip in reach, so they lead
+          it. Nothing is written to the workbook either way. */}
+      <Group label={t("ribbon.edit")}>
+        <Hint label={t("toolbar.undo")}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 min-w-6 px-1"
+            aria-label={t("toolbar.undo")}
+            disabled={!canUndo}
+            onClick={onUndo}
+          >
+            <Undo2 className="size-3.5" />
+          </Button>
+        </Hint>
+        <Hint label={t("toolbar.redo")}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 min-w-6 px-1"
+            aria-label={t("toolbar.redo")}
+            disabled={!canRedo}
+            onClick={onRedo}
+          >
+            <Redo2 className="size-3.5" />
+          </Button>
+        </Hint>
+      </Group>
+
       <Group label={t("ribbon.view")}>
         <Toggle
           pressed={fileTreeOpen}

@@ -76,6 +76,7 @@
   },
   "ribbon": {
     "file": "文件",
+    "edit": "编辑",
     "view": "视图",
     "font": "字体",
     "fontFamily": "字体",

@@ -76,6 +76,7 @@
   },
   "ribbon": {
     "file": "File",
+    "edit": "Edit",
     "view": "View",
     "font": "Font",
     "fontFamily": "Font",

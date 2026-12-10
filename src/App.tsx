@@ -416,10 +416,6 @@ export default function App() {
           onForgetRecent={handleForgetRecent}
           onClearRecents={handleClearRecents}
           onCloseWorkbook={handleCloseWorkbook}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          onUndo={undo}
-          onRedo={redo}
           fileTreeOpen={treeShown}
           onToggleFileTree={() => setTreeShown((shown) => !shown)}
           welcomeTreeOpen={welcomeColumns.tree}
@@ -487,6 +483,10 @@ export default function App() {
             {active && activeSheet ? (
               <>
                 <Ribbon
+                  canUndo={canUndo}
+                  canRedo={canRedo}
+                  onUndo={undo}
+                  onRedo={redo}
                   sidebarOpen={panels.list}
                   onToggleSidebar={() => togglePanel("list")}
                   fileTreeOpen={treeShown}
