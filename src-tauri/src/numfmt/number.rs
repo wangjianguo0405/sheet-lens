@@ -1,7 +1,10 @@
 use super::*;
 
 /// Renders a number through a format code, or `None` when the code is a date
-/// or a construct this does not model.
+/// or a construct this does not model. The tests read numbers this way; the
+/// grid itself renders through `render_number_value`, which keeps the fill
+/// list beside the text.
+#[cfg(test)]
 pub fn number(value: f64, code: &str) -> Option<String> {
     render_number_value(value, code).map(|rendered| rendered.text)
 }

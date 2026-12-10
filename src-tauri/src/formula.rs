@@ -62,12 +62,15 @@ pub(crate) trait Context {
 /// stands, and every reference it takes comes back `Blank`. This is what a
 /// call site that cannot resolve references yet uses — the conditional format
 /// rules bring their own context, and the workbook's own values grow out of
-/// this one once the references can be followed.
+/// this one once the references can be followed. Only the tests call for one
+/// today, so it is built only for them.
+#[cfg(test)]
 pub(crate) struct At {
     pub row: u32,
     pub col: u32,
 }
 
+#[cfg(test)]
 impl Context for At {
     fn here(&self) -> (u32, u32) {
         (self.row, self.col)
@@ -165,18 +168,6 @@ impl Formula {
                 right.columns(width, out);
             }
             _ => {}
-        }
-    }
-
-    /// Whether this reads another cell's value — what a formula cannot be
-    /// answered without once its references can be followed.
-    pub(crate) fn reads_a_cell(&self) -> bool {
-        match self {
-            Formula::Cell(..) | Formula::Area(..) => true,
-            Formula::Call(_, args) => args.iter().any(Formula::reads_a_cell),
-            Formula::Negate(inner) => inner.reads_a_cell(),
-            Formula::Binary(_, left, right) => left.reads_a_cell() || right.reads_a_cell(),
-            _ => false,
         }
     }
 
