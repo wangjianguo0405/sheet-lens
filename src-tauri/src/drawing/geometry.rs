@@ -19,6 +19,14 @@ impl Grid {
         row_heights: &HashMap<u32, f64>,
         default_row_height: f64,
     ) -> Self {
+        // A file can size a column or row the used range never reaches, and the
+        // renderer draws that size once a drawing stretches the sheet's extent to
+        // it. The walk-back has to lay the grid out the same way, or its far
+        // corner lands on a default-sized cell while the renderer puts the real
+        // one there — a 1920px picture anchored at B on a sheet used only through
+        // H came out a third wider than its own `ext` (2026-12-10).
+        let cols = cols.max(col_widths.keys().max().map_or(0, |col| col + 1));
+        let rows = rows.max(row_heights.keys().max().map_or(0, |row| row + 1));
         let mut col_starts = Vec::with_capacity(cols as usize + 2);
         let mut x = 0.0;
         for col in 0..=cols {

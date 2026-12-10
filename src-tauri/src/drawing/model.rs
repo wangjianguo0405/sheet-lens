@@ -15,6 +15,11 @@ pub struct Shape {
     pub to_x: f64,
     pub to_row: u32,
     pub to_y: f64,
+    /// The box a sized anchor (`oneCellAnchor`, `absoluteAnchor`) states
+    /// outright, in pixels — what Excel draws, whatever the columns under it
+    /// are. Absent for a two-cell anchor, whose box is the two cells.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<(f64, f64)>,
     /// Degrees clockwise.
     pub rot: f64,
     pub flip_h: bool,

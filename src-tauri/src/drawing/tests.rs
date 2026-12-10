@@ -79,6 +79,18 @@ fn anchors_a_sized_shape_to_a_second_cell() {
     // 20px + 80px = 100px, exactly column 1's left edge.
     assert_eq!((shape.to_col, shape.to_x), (1, 0.0));
     assert_eq!((shape.to_row, shape.to_y), (0, 10.0));
+    // The anchor's own box travels with the shape too: the renderer draws that
+    // size outright rather than re-deriving it from the cells.
+    assert_eq!(shape.size, Some((80.0, 10.0)));
+}
+
+/// A `twoCellAnchor` names both corners, so its box is the cells themselves and
+/// no fixed size travels with it.
+#[test]
+fn a_two_cell_anchor_carries_no_size() {
+    let xml = r#"<xdr:wsDr xmlns:xdr="x" xmlns:a="a"><xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:pic><xdr:blipFill><a:blip r:embed="rId1"/><xdr:stretch/></xdr:blipFill></xdr:pic></xdr:twoCellAnchor></xdr:wsDr>"#;
+    let shapes = parse(xml, &grid(), &[], &[], &HashMap::new());
+    assert!(shapes[0].size.is_none());
 }
 
 /// `srcRect` cuts a fraction off each side of a picture before it is
@@ -124,6 +136,31 @@ fn a_one_cell_anchor_past_the_sheet_extrapolates_with_the_default() {
     assert_eq!((shape.to_row, shape.to_y), (12, 10.0));
 }
 
+/// A file can size columns and rows the used range never reaches, and the
+/// renderer draws those sizes once a drawing stretches the sheet's extent to
+/// them. The walk-back used the default size for every one of them, which put
+/// a picture's far corner many columns out; the renderer then stretched the
+/// picture into the wider box — on a sheet used through H, a 1920px picture
+/// came out half again as wide as its own `ext` (2026-12-10).
+#[test]
+fn a_one_cell_anchor_uses_sizes_declared_past_the_used_range() {
+    // Used through column 1 and row 1; columns 2..=5 and row 4 are sized.
+    let widths: HashMap<u32, f64> = [(0, 50.0), (1, 50.0), (2, 100.0), (3, 100.0), (4, 100.0), (5, 100.0)]
+        .into_iter()
+        .collect();
+    let heights: HashMap<u32, f64> = [(4, 100.0)].into_iter().collect();
+    let grid = Grid::new(2, &widths, 10.0, 2, &heights, 20.0);
+    let xml = r#"<xdr:wsDr xmlns:xdr="x" xmlns:a="a" xmlns:r="r"><xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="1428750" cy="1428750"/><xdr:pic><xdr:blipFill><a:blip r:embed="rId1"/><xdr:stretch/></xdr:blipFill></xdr:pic></xdr:oneCellAnchor></xdr:wsDr>"#;
+    let shapes = parse(xml, &grid, &[], &[], &HashMap::new());
+    let shape = &shapes[0];
+    // 150px right of column 1's left edge (50) ends at 200, column 3's left
+    // edge — not column 12, where the 10px default would have walked it.
+    assert_eq!((shape.to_col, shape.to_x), (3, 0.0));
+    // 150px below row 1's top (20) ends 90px into the 100px row 4 — not
+    // eight rows past it on the default.
+    assert_eq!((shape.to_row, shape.to_y), (4, 90.0));
+}
+
 /// A shape inside a group is placed by the group's child coordinate space,
 /// as a fraction of the group's anchor box — nested groups compose, and the
 /// fractions are what the renderer resolves against the real column widths.
@@ -141,6 +178,17 @@ fn places_a_grouped_shape_in_its_group() {
     assert!((group.fy - 0.5).abs() < 1e-9);
     assert!((group.fw - 0.25).abs() < 1e-9);
     assert!((group.fh - 0.5).abs() < 1e-9);
+}
+
+/// A group's sized anchor belongs to the group: the shapes inside are placed by
+/// their frame within it and must not be drawn at the whole group's size.
+#[test]
+fn a_grouped_shape_does_not_take_the_groups_size() {
+    let xml = r#"<xdr:wsDr xmlns:xdr="x" xmlns:a="a"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="952500" cy="190500"/><xdr:grpSp><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="190500"/><a:chOff x="0" y="0"/><a:chExt cx="200" cy="100"/></a:xfrm></xdr:grpSpPr><xdr:sp><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="50" cy="50"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp></xdr:grpSp></xdr:oneCellAnchor></xdr:wsDr>"#;
+    let shapes = parse(xml, &grid(), &[], &[], &HashMap::new());
+    assert_eq!(shapes.len(), 1);
+    assert!(shapes[0].group.is_some());
+    assert!(shapes[0].size.is_none());
 }
 
 /// A group inside a group maps through both coordinate spaces.

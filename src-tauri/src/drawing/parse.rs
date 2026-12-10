@@ -1023,6 +1023,17 @@ impl<'a> Parser<'a> {
         shape.to_x = to.1;
         shape.to_row = to.2;
         shape.to_y = to.3;
+        // A sized anchor states the box outright, so the renderer draws that —
+        // re-deriving it from the two cells ties it to column widths, which the
+        // renderer measures in the browser and the parser only approximates;
+        // where the two disagree, Excel's fixed size is the one that is right.
+        if shape.group.is_none()
+            && matches!(self.anchor, Some(AnchorKind::OneCell | AnchorKind::Absolute))
+            && self.size.0 > 0.0
+            && self.size.1 > 0.0
+        {
+            shape.size = Some(self.size);
+        }
 
         if shape.kind.is_empty() {
             shape.kind = "rect".to_owned();

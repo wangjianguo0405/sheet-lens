@@ -163,16 +163,36 @@ export const ShapeLayer = memo(function ShapeLayer({
    */
   const boxes = shapes.map((shape) => {
     const group = shape.group;
+    // A sized anchor states its own box, and Excel draws exactly that however
+    // wide the columns under it are. Only a two-cell anchor — or a shape inside
+    // a group, which the group's frame places — takes its box from the cells.
+    const size = group ? null : shape.size;
     const gLeft = group ? colX(group.fromCol) + group.fromX : 0;
     const gTop = group ? rowY(group.fromRow) + group.fromY : 0;
     const gWidth = group ? Math.max(0, colX(group.toCol) + group.toX - gLeft) : 0;
     const gHeight = group ? Math.max(0, rowY(group.toRow) + group.toY - gTop) : 0;
     const x = group ? gLeft + group.fx * gWidth : colX(shape.fromCol) + shape.fromX;
     const y = group ? gTop + group.fy * gHeight : rowY(shape.fromRow) + shape.fromY;
-    const w = group ? group.fw * gWidth : Math.max(0, colX(shape.toCol) + shape.toX - x);
-    const h = group ? group.fh * gHeight : Math.max(0, rowY(shape.toRow) + shape.toY - y);
+    const w = group
+      ? group.fw * gWidth
+      : size
+        ? size[0]
+        : Math.max(0, colX(shape.toCol) + shape.toX - x);
+    const h = group
+      ? group.fh * gHeight
+      : size
+        ? size[1]
+        : Math.max(0, rowY(shape.toRow) + shape.toY - y);
     return { x, y, w, h, gWidth, gHeight };
   });
+
+  /**
+   * The layer's clip: the sheet's extent, or the farthest shape's own edge when
+   * that reaches past it. A picture on a sized anchor can be wider than the
+   * columns it happens to sit over, and clipping at the extent cut it off.
+   */
+  const layerW = boxes.reduce((max, box) => Math.max(max, box.x + box.w), width);
+  const layerH = boxes.reduce((max, box) => Math.max(max, box.y + box.h), height);
 
   /**
    * The drag in progress. The pointer is captured on the shape's own `<g>` so
@@ -290,7 +310,7 @@ export const ShapeLayer = memo(function ShapeLayer({
   return (
     // Positioning and click-through belong to the caller, which is the only
     // place that knows where the data area starts.
-    <svg width={width} height={height}>
+    <svg width={layerW} height={layerH}>
       <defs>
         {shapes.map((shape, index) => {
           const fill = shape.fill;

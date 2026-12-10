@@ -502,6 +502,13 @@ export interface Shape {
   toX: number;
   toRow: number;
   toY: number;
+  /**
+   * The box a sized anchor (`oneCellAnchor`, `absoluteAnchor`) states outright,
+   * in pixels. Excel draws the shape at this size whatever the columns under it
+   * are; deriving it from `to` instead ties it to column widths, which the
+   * parser only approximates and the renderer measures in the browser.
+   */
+  size?: [number, number] | null;
   /** Degrees clockwise. */
   rot: number;
   flipH: boolean;
