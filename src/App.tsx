@@ -98,11 +98,9 @@ export default function App() {
     missingFiles,
     openPaths,
     handleOpen,
-    handleOpenInDirectory,
     handleOpenRecent,
     handleForgetRecent,
     handleClearRecents,
-    handleForgetFolder,
     handleNewTab,
     closeHome,
     selectTab,
@@ -428,14 +426,6 @@ export default function App() {
           onToggleWelcomeTree={() =>
             setWelcomeColumns((columns) => ({ ...columns, tree: !columns.tree }))
           }
-          welcomeDirsOpen={welcomeColumns.folders}
-          onToggleWelcomeDirs={() =>
-            setWelcomeColumns((columns) => ({ ...columns, folders: !columns.folders }))
-          }
-          welcomeFilesOpen={welcomeColumns.files}
-          onToggleWelcomeFiles={() =>
-            setWelcomeColumns((columns) => ({ ...columns, files: !columns.files }))
-          }
           sidebarOpen={panels.list}
           onToggleSidebar={() => togglePanel("list")}
           sheetTabsOpen={panels.tabs}
@@ -721,16 +711,14 @@ export default function App() {
               <div className="min-h-0 flex-1">
                 <Welcome
                   onOpen={handleOpen}
-                  onOpenDirectory={handleOpenInDirectory}
-                  onForgetFolder={handleForgetFolder}
                   onForgetFile={handleForgetRecent}
                   recentFiles={recentFiles}
                   missingFiles={missingFiles}
                   onOpenRecent={handleOpenRecent}
                   error={error}
                   treeShown={welcomeColumns.tree}
-                  dirsShown={welcomeColumns.folders}
-                  filesShown={welcomeColumns.files}
+                  sidebarWidth={treeWidth}
+                  onStartSidebarResize={(event) => startPanelDrag("fileTree", event)}
                 />
               </div>
             )}

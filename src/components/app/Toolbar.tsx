@@ -63,13 +63,9 @@ interface ToolbarProps {
   onToggleSidebar: () => void;
   sheetTabsOpen: boolean;
   onToggleSheetTabs: () => void;
-  /** The start page's columns; its tree is its own, not the workbook's. */
+  /** The start page's sidebar tree; its switch is separate from the workbook's. */
   welcomeTreeOpen: boolean;
   onToggleWelcomeTree: () => void;
-  welcomeDirsOpen: boolean;
-  onToggleWelcomeDirs: () => void;
-  welcomeFilesOpen: boolean;
-  onToggleWelcomeFiles: () => void;
   /** False for a build that cannot replace itself, which hides the entry. */
   canUpdate: boolean;
   updateAvailable: boolean;
@@ -99,10 +95,6 @@ export function Toolbar({
   onToggleSidebar,
   sheetTabsOpen,
   onToggleSheetTabs,
-  welcomeDirsOpen,
-  onToggleWelcomeDirs,
-  welcomeFilesOpen,
-  onToggleWelcomeFiles,
   canUpdate,
   updateAvailable,
   onShowUpdate,
@@ -231,10 +223,9 @@ export function Toolbar({
 
       {/* The View menu, beside the File menu as Excel's own 表示 sits beside
           ファイル: each entry is a panel, ticked while it shows. The workbook's
-          tree sits on its own above the groups; the start page has its own
-          tree column, switch and all, under Home. The start page's lists stay
-          live with no workbook open; the panels it does not draw are greyed
-          instead. */}
+          tree sits on its own above the groups; the start page's sidebar tree
+          has its own switch under Home. The panels a screen does not draw are
+          greyed there. */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs">
@@ -277,20 +268,6 @@ export function Toolbar({
             onCheckedChange={onToggleWelcomeTree}
           >
             {t("toolbar.fileTree")}
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            className="text-xs"
-            checked={welcomeDirsOpen}
-            onCheckedChange={onToggleWelcomeDirs}
-          >
-            {t("toolbar.recentDirs")}
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            className="text-xs"
-            checked={welcomeFilesOpen}
-            onCheckedChange={onToggleWelcomeFiles}
-          >
-            {t("toolbar.recentFiles")}
           </DropdownMenuCheckboxItem>
         </DropdownMenuContent>
       </DropdownMenu>

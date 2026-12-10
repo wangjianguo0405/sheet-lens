@@ -68,6 +68,12 @@ interface FileTreeProps {
   /** The workbook on screen, marked when the tree reaches it. */
   currentPath: string | null;
   onOpenFile: (path: string) => void;
+  /** Called when a folder row is clicked, alongside expanding it. */
+  onSelectFolder?: (path: string) => void;
+  /** The folder the page below is showing, highlighted as selected. */
+  selectedPath?: string | null;
+  /** Draw folders only; the page beside it lists the files. */
+  hideFiles?: boolean;
 }
 
 /**
@@ -83,7 +89,13 @@ interface FileTreeProps {
  * file owns the state they draw from — the readings, the open folders, the
  * search and the rename box.
  */
-export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
+export function FileTree({
+  currentPath,
+  onOpenFile,
+  onSelectFolder,
+  selectedPath = null,
+  hideFiles = false,
+}: FileTreeProps) {
   const { t } = useTranslation();
   const [roots, setRoots] = useState<string[]>(readTreeRoots);
   const [open, setOpen] = useState<Set<string>>(() => new Set(readTreeOpen()));
@@ -307,6 +319,33 @@ export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
   useEffect(() => {
     if (autoLocate) locate();
   }, [autoLocate, locate]);
+
+  /**
+   * The folder the page has selected is brought into view the same way: its
+   * ancestors are opened and read and the row is scrolled into the fold, so a
+   * folder entered from the table is not selected somewhere off screen.
+   */
+  useEffect(() => {
+    if (selectedPath === null) return;
+    const chain = roots
+      .map((root) => foldersTo(root, selectedPath))
+      .find((path) => path.length > 0);
+    if (!chain) return;
+    setOpen((prev) => {
+      const known = new Set([...prev].map(folderKey));
+      const next = new Set(prev);
+      for (const folder of chain) {
+        if (!known.has(folderKey(folder))) next.add(folder);
+      }
+      if (next.size === prev.size) return prev;
+      storeTreeOpen([...next]);
+      return next;
+    });
+    for (const folder of chain) {
+      if (!ready.current.has(folderKey(folder))) void load(folder);
+    }
+    setReveal(selectedPath);
+  }, [selectedPath, roots, load]);
 
   /** Whether the header's locate has anywhere to point: the workbook is in a root. */
   const canLocate =
@@ -603,6 +642,8 @@ export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
       draft,
       folded,
       currentPath,
+      selectedPath,
+      hideFiles,
       listRef,
       cancelled,
     },
@@ -618,6 +659,7 @@ export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
       refreshFolder,
       refreshSearch,
       onOpenFile,
+      onSelectFolder,
       setDraft,
       searchFold,
     },
@@ -650,7 +692,7 @@ export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
               }}
               placeholder={t("tree.search")}
               aria-label={t("tree.search")}
-              className="h-6 pl-5 text-xs select-text"
+              className="h-6 pl-5 text-[13px] select-text"
             />
           </div>
         ) : (
@@ -719,9 +761,10 @@ export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
                   <Plus className="size-3" />
                 </button>
               </Hint>
-              {/* Folding the whole tree belongs to the tree, not to the
-                  workbook on screen; the auto-locate switch below it is the
-                  start page's tree that has no workbook for. */}
+              {/* Folding the whole tree belongs to the tree. The auto-locate
+                  switch sits below it on every tree, the start page's
+                  included: the copy that opens a workbook first has to be able
+                  to set it, and the setting outlives the tree that set it. */}
               <DropdownMenu>
                 <Hint label={t("tree.more")}>
                   <DropdownMenuTrigger asChild>
@@ -747,22 +790,18 @@ export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
                   >
                     {t("tree.collapseAll")}
                   </DropdownMenuItem>
-                  {currentPath !== null && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuCheckboxItem
-                        className="text-xs"
-                        checked={autoLocate}
-                        onCheckedChange={(checked) => {
-                          const next = checked === true;
-                          setAutoLocate(next);
-                          storeTreeAutoLocate(next);
-                        }}
-                      >
-                        {t("tree.autoLocate")}
-                      </DropdownMenuCheckboxItem>
-                    </>
-                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuCheckboxItem
+                    className="text-xs"
+                    checked={autoLocate}
+                    onCheckedChange={(checked) => {
+                      const next = checked === true;
+                      setAutoLocate(next);
+                      storeTreeAutoLocate(next);
+                    }}
+                  >
+                    {t("tree.autoLocate")}
+                  </DropdownMenuCheckboxItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </>
@@ -776,7 +815,7 @@ export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
       <div ref={listRef} className="min-h-0 flex-1 overflow-auto pb-1">
         {query.trim() !== "" ? (
           results.length === 0 ? (
-            <p className="px-2 py-1 text-[11px] text-muted-foreground">
+            <p className="px-2 py-1 text-xs text-muted-foreground">
               {busy ? t("tree.searching") : t("tree.noMatch")}
             </p>
           ) : (
@@ -788,7 +827,7 @@ export function FileTree({ currentPath, onOpenFile }: FileTreeProps) {
             </ul>
           )
         ) : roots.length === 0 ? (
-          <p className="px-2 py-1 text-[11px] text-muted-foreground">{t("tree.empty")}</p>
+          <p className="px-2 py-1 text-xs text-muted-foreground">{t("tree.empty")}</p>
         ) : (
           <ul className="w-max min-w-full">
             {roots.map((root) => folderRow(rows, root, 0, true))}

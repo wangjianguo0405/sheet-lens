@@ -1,63 +1,88 @@
-import { FileSpreadsheet, Folder, FolderOpen, Pin, PinOff, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
-
+import { invoke } from "@tauri-apps/api/core";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
-  fileName,
-  folderKey,
-  folderName,
-  foldersOf,
-  pinDir,
-  pinFile,
-  readPinnedDirs,
-  readPinnedFiles,
-  unpinDir,
-  unpinFile,
-} from "@/lib/data/recent";
-import { cn } from "@/lib/ui/utils";
+  AppWindow,
+  Clock,
+  Copy,
+  Ellipsis,
+  FileSpreadsheet,
+  Folder,
+  FolderOpen,
+  RotateCw,
+  Search,
+  SquareArrowOutUpRight,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+
 import { FileTree } from "@/components/sidebar/FileTree";
 import { Hint } from "@/components/shared/Hint";
+import { OpenWithMenu } from "@/components/shared/OpenWithMenu";
+import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { copyText } from "@/lib/ui/clipboard";
+import { fileInfo, type FileInfo } from "@/lib/data/fileInfo";
+import {
+  listDirectory,
+  readTreeRoots,
+  relativeUnderRoots,
+  type DirEntry,
+} from "@/lib/data/fileTree";
+import { fileName, folderName, pinFile, readPinnedFiles, unpinFile } from "@/lib/data/recent";
+import {
+  HOME_COLUMN_MAX,
+  HOME_COLUMN_MIN,
+  readHomeColumns,
+  storeHomeColumns,
+  type HomeColumns,
+} from "@/lib/ui/homeColumns";
+import { cn } from "@/lib/ui/utils";
 
-/**
- * One column's height: 288px under the heading is the floor and 480px the
- * ceiling, and a column between the two grows with what it holds and scrolls
- * once it has more. The floor keeps a column with little to say level with the
- * two beside it; the ceiling keeps a long tree or list from pushing the
- * shortcuts off the page, which is what leaving the height wide open did.
- * The fixed run sticks to the top of the column as it scrolls — but only for
- * a share of it, or a long enough fixed list would leave nothing below.
- */
-const COLUMN_HEIGHT = "md:min-h-72 md:max-h-120";
-const FIXED_HEIGHT = "max-h-40";
-
-/** A group's heading, as every column of the page draws it. */
-const HEAD = "text-[10px] font-medium tracking-wide text-muted-foreground uppercase";
-
-/**
- * What a thing you can click is coloured: the Excel green the app already marks
- * its live parts with — the current sheet's rule, the panel splitters. A row
- * that is the same grey as the prose around it does not read as a link, and
- * everything in this column that is not a folder path is one.
- */
+/** The Excel green every live link on the page already uses. */
 const LINK = "text-[#107C41]";
 
-/**
- * A folder row's two little buttons — the pin and the bin. They wait under the
- * pointer, as the file rows' pin does: a column of folders reads as folders,
- * with what can be done to one arriving only once it is pointed at.
- */
-const ACTION =
-  "shrink-0 rounded-sm p-1 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-60 hover:bg-accent hover:text-foreground hover:opacity-100";
+/** The extensions the app opens, so "Spreadsheets" can tell them from anything else. */
+const WORKBOOK_EXTENSIONS = ["xlsx", "xlsm", "xls", "xlsb", "ods"];
+
+function isWorkbook(path: string): boolean {
+  const lower = path.toLowerCase();
+  return WORKBOOK_EXTENSIONS.some((ext) => lower.endsWith(`.${ext}`));
+}
+
+/** The table's columns: name, location, modified, size, actions. */
+const GRID = "grid items-center gap-3";
 
 interface WelcomeProps {
   onOpen: () => void;
-  /** Opens the picker already inside this folder. */
-  onOpenDirectory: (path: string) => void;
-  /**
-   * Takes a folder off the page — its pin, and every workbook it holds out of
-   * the file lists, which is where the folder would otherwise come back from.
-   */
-  onForgetFolder: (folder: string) => void;
   /** Newest first, the same list the File menu shows. */
   recentFiles: string[];
   /** Drops one workbook from the page, pinned or not. */
@@ -66,414 +91,647 @@ interface WelcomeProps {
   missingFiles: string[];
   onOpenRecent: (path: string) => void;
   error: string | null;
-  /** Which of the page's columns to draw; each has its own switch. */
+  /** Whether the sidebar draws the folder tree. */
   treeShown: boolean;
-  dirsShown: boolean;
-  filesShown: boolean;
+  /** The sidebar's width, shared with the workbook's file tree panel. */
+  sidebarWidth: number;
+  onStartSidebarResize: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }
 
-/**
- * One workbook, in either list: where it is, what it is called, and the pin
- * that moves it between the two. The name and the pin are two buttons side by
- * side rather than one button with a button in it, which HTML has no such
- * thing as — and the pin has to be its own target, or clicking it would open
- * the workbook it was meant to fix.
- */
-function Row({
-  path,
-  missing,
-  fixed,
-  onOpen,
-  onToggle,
-  onForget,
-}: {
+/** One line of the table, whether it came from a folder or from the history. */
+interface TableRow {
   path: string;
+  name: string;
+  dir: boolean;
   missing: boolean;
-  /** Whether this workbook is fixed, which decides what the pin does. */
-  fixed: boolean;
-  onOpen: (path: string) => void;
-  onToggle: (path: string) => void;
-  /** Takes it off the page: off the pinned list and out of the history. */
-  onForget: (path: string) => void;
-}) {
-  const { t } = useTranslation();
-  const label = t(fixed ? "welcome.unpin" : "welcome.pin", {
-    name: fileName(path),
-  });
-  const removeLabel = t("toolbar.forget", { name: fileName(path) });
-
-  return (
-    <li className="group flex items-center">
-      <Hint label={missing ? t("toolbar.missing", { path }) : path}>
-        <button
-          type="button"
-          onClick={() => onOpen(path)}
-          // A workbook that would not open is greyed and left in place, exactly
-          // as the File menu leaves it: a click is what gives it another try.
-          className={cn(
-            "flex min-w-0 flex-1 items-center gap-2 rounded-sm px-1.5 py-1 text-left text-xs transition-colors hover:bg-accent/50",
-            missing ? "text-muted-foreground" : LINK,
-          )}
-        >
-          {/* Where it is, as well as what it is called: two workbooks of the
-              same name in two folders are told apart by nothing else. The folder
-              is the part that gives way when the row runs out. */}
-          <span className="min-w-0 truncate group-hover:underline">{fileName(path)}</span>
-          <span className="min-w-0 flex-1 truncate text-muted-foreground">{folderName(path)}</span>
-        </button>
-      </Hint>
-      <Hint label={label}>
-        <button
-          type="button"
-          onClick={() => onToggle(path)}
-          aria-label={label}
-          className={cn(
-            "shrink-0 rounded-sm p-1 text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground hover:opacity-100",
-            // A fixed workbook shows the way back out of being fixed without
-            // being asked for; the history offers the way in only under a
-            // pointer already on the row.
-            fixed ? "opacity-60" : "opacity-0 group-hover:opacity-60",
-          )}
-        >
-          {fixed ? <PinOff className="size-3" /> : <Pin className="size-3" />}
-        </button>
-      </Hint>
-      <Hint label={removeLabel}>
-        <button
-          type="button"
-          onClick={() => onForget(path)}
-          aria-label={removeLabel}
-          className={ACTION}
-        >
-          <Trash2 className="size-3" />
-        </button>
-      </Hint>
-    </li>
-  );
+  pinned: boolean;
+  /** A recent or pinned entry, which can be taken off the page; a folder's cannot. */
+  listed: boolean;
 }
 
-/**
- * One folder in the page's first column: what it is called, where it is, and
- * the pin that keeps it there. A press opens the picker inside it rather than
- * listing what is in it — a folder is a place to start from, and the picker is
- * where a workbook is chosen anyway.
- */
-function DirRow({
-  path,
-  fixed,
-  onOpen,
-  onToggle,
-  onForget,
-}: {
-  path: string;
-  /** Whether this folder is fixed, which decides what the pin does. */
-  fixed: boolean;
-  onOpen: (path: string) => void;
-  onToggle: (path: string) => void;
-  /** Drops the folder and the workbooks in it from the page's lists. */
-  onForget: (path: string) => void;
-}) {
-  const { t } = useTranslation();
-  const name = fileName(path);
-  const label = t(fixed ? "welcome.unpinDir" : "welcome.pinDir", { name });
-  const removeLabel = t("welcome.removeDir", { name });
-
-  return (
-    <li className="group flex items-center">
-      <Hint label={t("welcome.openFolder", { path })}>
-        <button
-          type="button"
-          onClick={() => onOpen(path)}
-          className={cn(
-            LINK,
-            "flex min-w-0 flex-1 items-center gap-2 rounded-sm px-1.5 py-1 text-left text-xs transition-colors hover:bg-accent/50",
-          )}
-        >
-          <Folder className="size-3.5 shrink-0" />
-          <span className="min-w-0 truncate group-hover:underline">{name}</span>
-          <span className="min-w-0 flex-1 truncate text-muted-foreground">{folderName(path)}</span>
-        </button>
-      </Hint>
-      <Hint label={label}>
-        <button type="button" onClick={() => onToggle(path)} aria-label={label} className={ACTION}>
-          {fixed ? <PinOff className="size-3" /> : <Pin className="size-3" />}
-        </button>
-      </Hint>
-      <Hint label={removeLabel}>
-        <button
-          type="button"
-          onClick={() => onForget(path)}
-          aria-label={removeLabel}
-          className={ACTION}
-        >
-          <Trash2 className="size-3" />
-        </button>
-      </Hint>
-    </li>
-  );
+function sizeLabel(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "—";
+  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  if (bytes >= 1_000) return `${(bytes / 1_000).toFixed(1)} KB`;
+  return `${bytes} B`;
 }
 
-/**
- * One column of the page: the fixed run at its top, then the rest.
- *
- * The column scrolls rather than each of its lists, so the two columns come
- * out one height whatever they hold, and the fixed run stays under its heading
- * at the top while the rest of the column goes by. The rows are handed in
- * made, since a folder and a workbook are drawn differently.
- */
-function Column({
-  fixed,
-  rest,
-  fixedLabel,
-  restLabel,
-  emptyLabel,
+function dateLabel(
+  formatter: Intl.DateTimeFormat,
+  milliseconds: number | null | undefined,
+): string {
+  if (milliseconds === null || milliseconds === undefined) return "—";
+  return formatter.format(new Date(milliseconds));
+}
+
+/** One of the sidebar's two lists: a clock or a star, its name, and its count. */
+function SideItem({
+  active,
+  icon,
+  label,
+  count,
+  onClick,
 }: {
-  /** The rows of the fixed run, in the order they are to be drawn. */
-  fixed: ReactNode[];
-  /** Everything else, under its own heading. */
-  rest: ReactNode[];
-  fixedLabel: string;
-  restLabel: string;
-  /** What the column says when it has nothing to list at all. */
-  emptyLabel: string;
+  active: boolean;
+  icon: ReactNode;
+  label: string;
+  count: number;
+  onClick: () => void;
 }) {
   return (
-    <div className={cn("overflow-y-auto", COLUMN_HEIGHT)}>
-      {fixed.length === 0 && rest.length === 0 ? (
-        <>
-          <h2 className={HEAD}>{restLabel}</h2>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">{emptyLabel}</p>
-        </>
-      ) : (
-        <>
-          {fixed.length > 0 && (
-            <div
-              className={cn(
-                "sticky top-0 z-10 bg-background",
-                rest.length > 0 && "border-b border-border pb-1",
-              )}
-            >
-              <h2 className={HEAD}>{fixedLabel}</h2>
-              <ul className={cn("mt-1 overflow-y-auto", FIXED_HEIGHT)}>{fixed}</ul>
-            </div>
-          )}
-          {rest.length > 0 && (
-            <>
-              <h2 className={cn(HEAD, fixed.length > 0 && "mt-3")}>{restLabel}</h2>
-              <ul className="mt-1">{rest}</ul>
-            </>
-          )}
-        </>
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors hover:bg-accent/60",
+        active ? "bg-accent/70 font-medium text-foreground" : "text-muted-foreground",
       )}
+    >
+      {icon}
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      <span className="text-[11px] text-muted-foreground">{count}</span>
+    </button>
+  );
+}
+
+/** A column heading, with the drag handle its right edge carries. */
+function HeaderCell({
+  label,
+  column,
+  onStart,
+}: {
+  label: string;
+  column: keyof HomeColumns;
+  onStart: (column: keyof HomeColumns, event: ReactPointerEvent<HTMLDivElement>) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="relative flex min-w-0 items-center">
+      <span className="truncate">{label}</span>
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t("welcome.resizeColumn")}
+        title={t("welcome.resizeColumn")}
+        onPointerDown={(event) => onStart(column, event)}
+        className="absolute top-1/2 -right-1.5 h-3 w-1.5 -translate-y-1/2 cursor-col-resize rounded-full bg-border opacity-0 transition-opacity group-hover/header:opacity-100 hover:bg-[#107C41]/50"
+      />
     </div>
   );
 }
 
 /**
- * The start page: what to open on the left, and what the keyboard does on the
- * right.
- *
- * The two lists are here rather than only behind the File menu because an empty
- * window is the one place they are worth the space: the workbook being come
- * back to is usually one of the last few, and picking it out of a list beats
- * walking the file picker again. The history is the File menu's own list, so
- * anything taken out there goes from here too — and the fixed ones are the
- * handful that should not have to be found again at all.
+ * One workbook in the table: what it is called, where it is, when it changed,
+ * how big it is, and the two things done to it from here — pin it or take it
+ * off the page. The name is the link; the folder gives way when the row runs
+ * out, since two workbooks of the same name are told apart by nothing else.
+ */
+function FileRow({
+  path,
+  name,
+  dir,
+  missing,
+  pinned,
+  listed,
+  modified,
+  size,
+  gridStyle,
+  onOpen,
+  onEnter,
+  onToggle,
+  onForget,
+  onRefresh,
+}: {
+  path: string;
+  name: string;
+  dir: boolean;
+  missing: boolean;
+  pinned: boolean;
+  /** A recent or pinned entry, which carries the quick remove and the menu. */
+  listed: boolean;
+  modified: string;
+  size: string;
+  /** The shared column widths, so the header and every row line up. */
+  gridStyle: CSSProperties;
+  onOpen: (path: string) => void;
+  /** A folder row opens into the page rather than into a tab. */
+  onEnter: (path: string) => void;
+  onToggle: (path: string) => void;
+  onForget: (path: string) => void;
+  /** Reads the folder the row sits in again; only while browsing one. */
+  onRefresh?: () => void;
+}) {
+  const { t } = useTranslation();
+  const pinLabel = t(pinned ? "welcome.unpin" : "welcome.pin", { name });
+  const removeLabel = t("toolbar.forget", { name });
+  const copy = (text: string) => {
+    void copyText(text).then((ok) =>
+      ok ? toast.success(t("toast.copied")) : toast.error(t("toast.copyFailed")),
+    );
+  };
+  const copyPath = () => copy(path);
+  const copyName = () => copy(name);
+  const copyRelative = () => copy(relativeUnderRoots(readTreeRoots(), path) ?? path);
+  const open = () => (dir ? onEnter(path) : onOpen(path));
+  const reveal = () => void revealItemInDir(path).catch(() => toast.error(t("toast.openFailed")));
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          className={cn(
+            GRID,
+            "group border-b border-border/60 px-3 py-1.5 text-xs hover:bg-accent/40",
+          )}
+          style={gridStyle}
+        >
+          <button
+            type="button"
+            onClick={() => (dir ? onEnter(path) : onOpen(path))}
+            title={missing ? t("toolbar.missing", { path }) : path}
+            className="flex min-w-0 items-center gap-2 text-left"
+          >
+            {dir ? (
+              <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+            ) : (
+              <FileSpreadsheet
+                className={cn("size-3.5 shrink-0", missing ? "text-muted-foreground" : LINK)}
+              />
+            )}
+            <span
+              className={cn(
+                "truncate",
+                missing
+                  ? "text-muted-foreground"
+                  : dir
+                    ? "text-foreground group-hover:underline"
+                    : cn(LINK, "group-hover:underline"),
+              )}
+            >
+              {name}
+            </span>
+          </button>
+          <span className="truncate text-muted-foreground" title={dir ? path : folderName(path)}>
+            {dir ? t("welcome.folderLabel") : folderName(path) || "—"}
+          </span>
+          <span className="text-muted-foreground">{modified}</span>
+          <span className="text-muted-foreground">{size}</span>
+          <div className="flex items-center justify-end gap-1">
+            {!dir && (
+              <Hint label={pinLabel}>
+                <button
+                  type="button"
+                  onClick={() => onToggle(path)}
+                  aria-label={pinLabel}
+                  className={cn(
+                    "rounded-sm p-1 text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground",
+                    pinned ? "opacity-100" : "opacity-0 group-hover:opacity-60",
+                  )}
+                >
+                  <Star className={cn("size-3", pinned && "fill-current text-[#107C41]")} />
+                </button>
+              </Hint>
+            )}
+            {!dir && listed && (
+              <Hint label={removeLabel}>
+                <button
+                  type="button"
+                  onClick={() => onForget(path)}
+                  aria-label={removeLabel}
+                  className="rounded-sm p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-60"
+                >
+                  <Trash2 className="size-3" />
+                </button>
+              </Hint>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t("tree.more")}
+                  className="rounded-sm p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <Ellipsis className="size-3" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-40">
+                <DropdownMenuItem className="text-xs" onSelect={open}>
+                  {t("toolbar.open")}
+                </DropdownMenuItem>
+                <DropdownMenuItem className="text-xs" onSelect={reveal}>
+                  {t("tree.openLocation")}
+                </DropdownMenuItem>
+                <DropdownMenuItem className="text-xs" onSelect={copyPath}>
+                  {t("welcome.copyPath")}
+                </DropdownMenuItem>
+                {!dir && listed && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="text-xs" onSelect={() => onForget(path)}>
+                      {removeLabel}
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="min-w-40">
+        <ContextMenuItem
+          icon={dir ? <Folder className="size-3" /> : <FileSpreadsheet className="size-3" />}
+          onSelect={open}
+        >
+          {t("toolbar.open")}
+        </ContextMenuItem>
+        {!dir && (
+          <ContextMenuItem
+            icon={<SquareArrowOutUpRight className="size-3" />}
+            onSelect={() =>
+              void invoke("open_in_new_window", { path }).catch(() =>
+                toast.error(t("toast.openFailed")),
+              )
+            }
+          >
+            {t("tree.openInNewWindow")}
+          </ContextMenuItem>
+        )}
+        {onRefresh && (
+          <ContextMenuItem icon={<RotateCw className="size-3" />} onSelect={onRefresh}>
+            {t("tree.refresh")}
+          </ContextMenuItem>
+        )}
+        {!dir && (
+          <OpenWithMenu
+            t={t}
+            path={path}
+            trigger={t("tree.openWith")}
+            defaultLabel={t("tree.openWithDefault")}
+            icon={<AppWindow className="size-3" />}
+          />
+        )}
+        <ContextMenuSeparator />
+        <ContextMenuSub>
+          <ContextMenuSubTrigger icon={<Copy className="size-3" />}>
+            {t("tree.copy")}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="min-w-40">
+            {!dir && <ContextMenuItem onSelect={copyName}>{t("tree.copyName")}</ContextMenuItem>}
+            <ContextMenuItem onSelect={copyPath}>{t("tree.copyPath")}</ContextMenuItem>
+            <ContextMenuItem onSelect={copyRelative}>{t("tree.copyRelativePath")}</ContextMenuItem>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <ContextMenuItem icon={<FolderOpen className="size-3" />} onSelect={reveal}>
+          {t("tree.openLocation")}
+        </ContextMenuItem>
+        {!dir && listed && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem icon={<X className="size-3" />} onSelect={() => onForget(path)}>
+              {removeLabel}
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+/**
+ * The start page: the lists and folder tree on the left, the workbooks on the
+ * right as a table that can be searched, filtered by format, and sorted by the
+ * order they were last opened in.
  */
 export function Welcome({
   onOpen,
-  onOpenDirectory,
-  onForgetFolder,
   recentFiles,
+  onForgetFile,
   missingFiles,
   onOpenRecent,
-  onForgetFile,
   error,
   treeShown,
-  dirsShown,
-  filesShown,
+  sidebarWidth,
+  onStartSidebarResize,
 }: WelcomeProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const missing = new Set(missingFiles);
-  /** Fixed by hand, and kept here rather than in the app: the page is its only
-      reader, and mounting reads the list back out of storage. */
   const [pinnedFiles, setPinnedFiles] = useState<string[]>(readPinnedFiles);
   const pinned = new Set(pinnedFiles);
-  /** The folders kept beside them, and the ones the history has passed through. */
-  const [pinnedDirs, setPinnedDirs] = useState<string[]>(readPinnedDirs);
-  const pinnedDirKeys = new Set(pinnedDirs.map(folderKey));
-  const folderHistory = foldersOf([...recentFiles, ...pinnedFiles]).filter(
-    (dir) => !pinnedDirKeys.has(folderKey(dir)),
+  /** Which of the sidebar's two lists the table shows. */
+  const [list, setList] = useState<"recent" | "pinned">("recent");
+  /** The tab above the table: everything, or only the workbooks. */
+  const [category, setCategory] = useState<"all" | "sheet">("all");
+  const [query, setQuery] = useState("");
+  /** Size and modification time, by path; a missing file simply has none. */
+  const [meta, setMeta] = useState<Record<string, FileInfo>>({});
+  /** The folder the table is showing; null for the recent and pinned lists. */
+  const [folder, setFolder] = useState<string | null>(null);
+  /** What that folder holds — its folders and workbooks — newest read wins. */
+  const [entries, setEntries] = useState<DirEntry[]>([]);
+  /** Bumped to read the folder again, which the row menu's Refresh does. */
+  const [refreshKey, setRefreshKey] = useState(0);
+  /** The table's column widths, dragged at the header and kept between runs. */
+  const [widths, setWidths] = useState(readHomeColumns);
+  const [draggingColumn, setDraggingColumn] = useState<keyof HomeColumns | null>(null);
+  const dragStart = useRef<{ x: number; width: number } | null>(null);
+
+  useEffect(() => {
+    storeHomeColumns(widths);
+  }, [widths]);
+
+  useEffect(() => {
+    if (!draggingColumn) return;
+    const move = (event: PointerEvent) => {
+      const start = dragStart.current;
+      if (!start) return;
+      const width = Math.min(
+        HOME_COLUMN_MAX,
+        Math.max(HOME_COLUMN_MIN[draggingColumn], start.width + event.clientX - start.x),
+      );
+      setWidths((current) => ({ ...current, [draggingColumn]: width }));
+    };
+    const stop = () => setDraggingColumn(null);
+    const { cursor, userSelect } = document.body.style;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    return () => {
+      document.body.style.cursor = cursor;
+      document.body.style.userSelect = userSelect;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+  }, [draggingColumn]);
+
+  const startColumnDrag = (column: keyof HomeColumns, event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    dragStart.current = { x: event.clientX, width: widths[column] };
+    setDraggingColumn(column);
+  };
+
+  const gridStyle: CSSProperties = {
+    gridTemplateColumns: `${widths.name}px ${widths.location}px ${widths.modified}px ${widths.size}px minmax(3.5rem, 1fr)`,
+  };
+
+  const paths = useMemo(
+    () => [...new Set([...recentFiles, ...pinnedFiles, ...entries.map((entry) => entry.path)])],
+    [recentFiles, pinnedFiles, entries],
   );
-  /** A fixed workbook is shown above, so the history leaves it out rather
-      than offering the same workbook twice. */
-  const history = recentFiles.filter((path) => !pinned.has(path));
+
+  useEffect(() => {
+    if (!folder) {
+      setEntries([]);
+      return;
+    }
+    let cancelled = false;
+    void listDirectory(folder)
+      .then((rows) => {
+        if (!cancelled) setEntries(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setEntries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [folder, refreshKey]);
+  useEffect(() => {
+    let cancelled = false;
+    if (paths.length === 0) {
+      setMeta({});
+      return;
+    }
+    void fileInfo(paths)
+      .then((rows) => {
+        if (cancelled) return;
+        setMeta(Object.fromEntries(rows.map((row) => [row.path, row])));
+      })
+      .catch(() => {
+        // The size and date columns stay empty; everything else works.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [paths]);
+
+  const dateFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat(i18n.language, { year: "numeric", month: "short", day: "numeric" }),
+    [i18n.language],
+  );
 
   const togglePinned = (path: string) =>
     setPinnedFiles(pinned.has(path) ? unpinFile(path) : pinFile(path));
 
-  const togglePinnedDir = (path: string) =>
-    setPinnedDirs(pinnedDirKeys.has(folderKey(path)) ? unpinDir(path) : pinDir(path));
-
-  /**
-   * Drops a folder and the workbooks in it. The lists themselves are written
-   * by the app — the history is its own state — so this reads the pinned ones
-   * back once it has, rather than guessing at what it removed.
-   */
-  const forgetFolder = (path: string) => {
-    onForgetFolder(path);
-    setPinnedFiles(readPinnedFiles());
-    setPinnedDirs(readPinnedDirs());
+  /** Shows a folder's contents in the table; the tree highlights it too. */
+  const selectFolder = (path: string) => {
+    setFolder(path);
+    setQuery("");
   };
 
-  /**
-   * Drops a workbook from the page. A pinned one has to be unpinned here as
-   * well, or it would stay in the run above after the history let it go.
-   */
-  const forgetWorkbook = (path: string) => {
+  const forget = (path: string) => {
     setPinnedFiles(unpinFile(path));
     onForgetFile(path);
   };
 
+  const base = list === "pinned" ? pinnedFiles : recentFiles;
+  const needle = query.trim().toLowerCase();
+  const rows: TableRow[] = folder
+    ? entries
+        .filter((entry) => category === "all" || !entry.dir)
+        .filter(
+          (entry) =>
+            !needle ||
+            entry.name.toLowerCase().includes(needle) ||
+            entry.path.toLowerCase().includes(needle),
+        )
+        .map((entry) => ({
+          path: entry.path,
+          name: entry.name,
+          dir: entry.dir,
+          missing: false,
+          pinned: false,
+          listed: false,
+        }))
+    : base
+        .filter((path) => category === "all" || isWorkbook(path))
+        .filter(
+          (path) =>
+            !needle ||
+            fileName(path).toLowerCase().includes(needle) ||
+            path.toLowerCase().includes(needle),
+        )
+        .map((path) => ({
+          path,
+          name: fileName(path),
+          dir: false,
+          missing: missing.has(path),
+          pinned: pinned.has(path),
+          listed: true,
+        }));
+  const emptyLabel = folder
+    ? entries.length === 0
+      ? t("welcome.emptyFolder")
+      : t("welcome.noMatch")
+    : base.length === 0
+      ? list === "pinned"
+        ? t("welcome.noFavorites")
+        : t("welcome.noHistory")
+      : t("welcome.noMatch");
+
   return (
-    <div className="flex h-full w-full overflow-auto p-6">
-      {/* `m-auto` centres the page in a window tall enough for it and lets it
-          start at the top in one that is not — centring it with the flexbox
-          properties alone put the title above the scroller's reach. */}
-      <div className="m-auto flex w-full max-w-6xl flex-col gap-6">
-        {/* Above the three columns rather than inside one of them: the name,
-            what the app is and the one thing the page is for belong to the
-            page, not to any one of the lists under it. */}
-        <header className="flex flex-col items-center gap-1 text-center">
-          <div className="flex items-center gap-2">
-            <FileSpreadsheet className="size-5 text-muted-foreground/60" />
-            <h1 className="text-sm font-semibold">SheetLens</h1>
-          </div>
-          {/* Two lines rather than one paragraph: what the app is, then what
-              to do with it — which is the part worth reading twice. */}
-          <p className="text-xs text-muted-foreground">{t("welcome.tagline")}</p>
-          <p className="text-xs text-muted-foreground">{t("welcome.hint")}</p>
-
-          {/* The one thing the page is for, as a row with an icon rather than
-              as a filled button: a block of solid colour on an empty window is
-              a shout. A size up from the lists below it, since it is the
-              page's whole purpose and the names under it are only where you
-              were. */}
-          <button
-            type="button"
-            onClick={onOpen}
-            className={cn(
-              LINK,
-              "mt-4 flex items-center gap-2 rounded-sm px-3 py-1.5 text-sm transition-colors hover:bg-accent/50 hover:underline",
-            )}
-          >
-            <FolderOpen className="size-4 shrink-0" />
-            {t("welcome.open")}
-          </button>
-
-          {error && (
-            <p className="mt-2 max-w-md rounded-sm bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
-              {error}
-            </p>
-          )}
-        </header>
-
-        {/* Three columns that share the page's width between them: each one
-            grows from its own minimum, so hiding a column hands its width to
-            the ones still showing rather than leaving a gap. */}
-        <div className="flex flex-col gap-6 md:flex-row md:gap-0">
-          {/* Where to start from. The checkout repeats the same folder names
-              under every branch, so a tree is the one shape that tells them
-              apart — the two columns beside it take over from a folder once
-              the reader is inside one. */}
-          {treeShown && (
-            <section
-              className={cn(
-                "flex min-w-0 flex-col md:min-w-80 md:max-h-120 md:min-h-72 md:flex-1 md:basis-0",
-                (dirsShown || filesShown) && "md:border-r md:border-border md:pr-1",
-              )}
-            >
-              <FileTree currentPath={null} onOpenFile={onOpenRecent} />
-            </section>
-          )}
-
-          {/* Where to look. A workbook is often one of a folder's several, and
-              finding the folder is the part that takes the walking. */}
-          {dirsShown && (
-            <section
-              className={cn(
-                "min-w-0 md:min-w-72 md:flex-1 md:basis-0",
-                treeShown && "md:pl-1",
-                filesShown && "md:border-r md:border-border md:pr-1",
-              )}
-            >
-              <Column
-                fixed={pinnedDirs.map((path) => (
-                  <DirRow
-                    key={`fixed:${path}`}
-                    path={path}
-                    fixed
-                    onOpen={onOpenDirectory}
-                    onToggle={togglePinnedDir}
-                    onForget={forgetFolder}
-                  />
-                ))}
-                rest={folderHistory.map((path) => (
-                  <DirRow
-                    key={`recent:${path}`}
-                    path={path}
-                    fixed={false}
-                    onOpen={onOpenDirectory}
-                    onToggle={togglePinnedDir}
-                    onForget={forgetFolder}
-                  />
-                ))}
-                fixedLabel={t("welcome.pinnedDirs")}
-                restLabel={t("welcome.folders")}
-                emptyLabel={t("welcome.noFolders")}
-              />
-            </section>
-          )}
-
-          {/* What to open */}
-          {filesShown && (
-            <div
-              className={cn(
-                "min-w-0 md:min-w-72 md:flex-1 md:basis-0",
-                (treeShown || dirsShown) && "md:pl-1",
-              )}
-            >
-              <Column
-                fixed={pinnedFiles.map((path) => (
-                  <Row
-                    key={path}
-                    path={path}
-                    missing={missing.has(path)}
-                    fixed
-                    onOpen={onOpenRecent}
-                    onToggle={togglePinned}
-                    onForget={forgetWorkbook}
-                  />
-                ))}
-                rest={history.map((path) => (
-                  <Row
-                    key={path}
-                    path={path}
-                    missing={missing.has(path)}
-                    fixed={false}
-                    onOpen={onOpenRecent}
-                    onToggle={togglePinned}
-                    onForget={forgetWorkbook}
-                  />
-                ))}
-                fixedLabel={t("welcome.pinned")}
-                restLabel={t("welcome.history")}
-                emptyLabel={t("welcome.noHistory")}
-              />
-            </div>
-          )}
+    <div className="flex h-full w-full">
+      <aside
+        className="flex shrink-0 flex-col border-r border-border bg-sidebar"
+        style={{ width: sidebarWidth }}
+      >
+        <div className="flex items-center gap-2 px-3 py-2.5">
+          <FileSpreadsheet className="size-4 text-muted-foreground/70" />
+          <span className="text-sm font-semibold">SheetLens</span>
         </div>
-      </div>
+        <nav className="flex flex-col gap-0.5 px-2 pb-2">
+          <SideItem
+            active={folder === null && list === "recent"}
+            icon={<Clock className="size-3.5" />}
+            label={t("welcome.recent")}
+            count={recentFiles.length}
+            onClick={() => {
+              setFolder(null);
+              setList("recent");
+            }}
+          />
+          <SideItem
+            active={folder === null && list === "pinned"}
+            icon={<Star className="size-3.5" />}
+            label={t("welcome.favorites")}
+            count={pinnedFiles.length}
+            onClick={() => {
+              setFolder(null);
+              setList("pinned");
+            }}
+          />
+        </nav>
+        {treeShown && (
+          <div className="flex min-h-0 flex-1 flex-col border-t border-border pt-1">
+            <FileTree
+              currentPath={null}
+              onOpenFile={onOpenRecent}
+              onSelectFolder={selectFolder}
+              selectedPath={folder}
+              hideFiles
+            />
+          </div>
+        )}
+      </aside>
+
+      <Hint label={t("app.dragToResize")}>
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t("app.resizeFileTree")}
+          onPointerDown={onStartSidebarResize}
+          className="w-1 shrink-0 cursor-col-resize transition-colors hover:bg-[#107C41]/40"
+        />
+      </Hint>
+
+      <main className="flex min-w-0 flex-1 flex-col overflow-auto p-6">
+        <div className="flex items-center gap-2">
+          <div className="relative w-full max-w-sm">
+            <Search className="pointer-events-none absolute top-1/2 left-1.5 size-3 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("welcome.searchFiles")}
+              aria-label={t("welcome.searchFiles")}
+              className="h-7 pr-7 pl-6 text-xs"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label={t("welcome.clearSearch")}
+                onClick={() => setQuery("")}
+                className="absolute top-1/2 right-1 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            )}
+          </div>
+          <Button size="sm" className="ml-auto h-7 gap-1.5 text-xs" onClick={onOpen}>
+            <FolderOpen className="size-3.5" />
+            {t("welcome.open")}
+          </Button>
+        </div>
+
+        {error && (
+          <p className="mt-2 max-w-md rounded-sm bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-1">
+          {(["all", "sheet"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setCategory(value)}
+              className={cn(
+                "rounded-sm px-2 py-1 text-xs transition-colors",
+                category === value
+                  ? "bg-accent/70 font-medium text-foreground"
+                  : "text-muted-foreground hover:bg-accent/40",
+              )}
+            >
+              {value === "all" ? t("welcome.all") : t("welcome.sheets")}
+            </button>
+          ))}
+          <span className="ml-auto text-[11px] text-muted-foreground">
+            {folder
+              ? t("welcome.itemCount", { count: rows.length })
+              : t("welcome.fileCount", { count: rows.length })}
+          </span>
+        </div>
+
+        <div
+          className={cn(
+            GRID,
+            "group/header mt-2 border-b border-border px-3 py-1.5 text-[10px] tracking-wide text-muted-foreground uppercase",
+          )}
+          style={gridStyle}
+        >
+          <HeaderCell label={t("welcome.name")} column="name" onStart={startColumnDrag} />
+          <HeaderCell label={t("welcome.location")} column="location" onStart={startColumnDrag} />
+          <HeaderCell label={t("welcome.modified")} column="modified" onStart={startColumnDrag} />
+          <HeaderCell label={t("welcome.size")} column="size" onStart={startColumnDrag} />
+          <span />
+        </div>
+
+        {rows.length === 0 ? (
+          <p className="py-12 text-center text-xs text-muted-foreground">{emptyLabel}</p>
+        ) : (
+          rows.map((row) => (
+            <FileRow
+              key={row.path}
+              path={row.path}
+              name={row.name}
+              dir={row.dir}
+              missing={row.missing}
+              pinned={row.pinned}
+              listed={row.listed}
+              modified={dateLabel(dateFormat, meta[row.path]?.modified)}
+              size={row.dir ? "—" : sizeLabel(meta[row.path]?.size)}
+              gridStyle={gridStyle}
+              onOpen={onOpenRecent}
+              onEnter={selectFolder}
+              onToggle={togglePinned}
+              onForget={forget}
+              onRefresh={folder ? () => setRefreshKey((key) => key + 1) : undefined}
+            />
+          ))
+        )}
+      </main>
     </div>
   );
 }

@@ -9,7 +9,7 @@ const DEFAULT_SHEET_LIST_W = 240;
 const MIN_SHEET_LIST_W = 160;
 const MAX_SHEET_LIST_W = 480;
 
-const DEFAULT_TREE_W = 240;
+const DEFAULT_TREE_W = 280;
 const MIN_TREE_W = 160;
 const MAX_TREE_W = 420;
 
@@ -54,7 +54,7 @@ export function usePanels() {
   const [focusCell, setFocusCell] = useState(initialFocusCell);
   /** Whether the reader's folder tree sits beside the sheet list, kept between sessions. */
   const [treeShown, setTreeShown] = useState(readTreeShown);
-  /** The start page's three columns; its tree is independent of the workbook's. */
+  /** The start page's sidebar tree; the workbook's tree is `treeShown`. */
   const [welcomeColumns, setWelcomeColumns] = useState(readWelcomeColumns);
   const [sheetListWidth, setSheetListWidth] = useState(DEFAULT_SHEET_LIST_W);
   const [treeWidth, setTreeWidth] = useState(DEFAULT_TREE_W);

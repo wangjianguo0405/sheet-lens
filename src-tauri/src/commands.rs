@@ -291,6 +291,42 @@ pub fn list_directory(path: String) -> Result<Vec<DirEntry>, String> {
     Ok(out)
 }
 
+/// A workbook's size and modification time, for the start page's table.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileInfo {
+    pub path: String,
+    pub size: Option<u64>,
+    /// Milliseconds since the Unix epoch, which the window formats itself.
+    pub modified: Option<u64>,
+}
+
+/// Reads the metadata of the files the start page lists. A file that has moved
+/// or been deleted comes back with nulls rather than failing the whole list,
+/// so one stale entry cannot empty every other row's columns.
+#[tauri::command(async)]
+pub fn file_info(paths: Vec<String>) -> Vec<FileInfo> {
+    paths
+        .into_iter()
+        .map(|path| {
+            let meta = std::fs::metadata(&path);
+            FileInfo {
+                size: meta
+                    .as_ref()
+                    .ok()
+                    .filter(|meta| meta.is_file())
+                    .map(std::fs::Metadata::len),
+                modified: meta
+                    .ok()
+                    .and_then(|meta| meta.modified().ok())
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|age| age.as_millis() as u64),
+                path,
+            }
+        })
+        .collect()
+}
+
 /// How much of a root one file-name search walks before it stops: enough to
 /// cover a checkout, near enough nothing that a root pointed at by mistake
 /// cannot hold the reader waiting.
@@ -575,6 +611,7 @@ pub fn run() {
             read_media,
             close_workbook,
             list_directory,
+            file_info,
             search_tree,
             startup_file,
             window_file,

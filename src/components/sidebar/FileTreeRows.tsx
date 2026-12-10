@@ -47,6 +47,10 @@ export interface TreeRowsProps {
     /** The result folders folded away. */
     folded: Set<string>;
     currentPath: string | null;
+    /** The folder the page is showing below, highlighted as selected. */
+    selectedPath: string | null;
+    /** Whether the tree draws folders only — the page beside it lists the files. */
+    hideFiles: boolean;
     /** The list's scroller, so a located row can be brought into the fold. */
     listRef: RefObject<HTMLDivElement | null>;
     /** Escape ends the edit without saving, though the box then also loses focus. */
@@ -65,6 +69,8 @@ export interface TreeRowsProps {
     refreshSearch: () => void;
     onOpenFile: (path: string) => void;
     setDraft: (value: string) => void;
+    /** The row's click selects its folder for the page below it. */
+    onSelectFolder?: (path: string) => void;
     /** The folding a folder of the results offers, over the search tree's keys. */
     searchFold: (key: string, node: SearchNode, expanded: boolean) => FoldActions;
   };
@@ -79,9 +85,19 @@ export interface TreeRowsProps {
 /** One folder's row, with everything under it when it is open. */
 export function folderRow(props: TreeRowsProps, path: string, depth: number, root: boolean) {
   const { t, data, actions, menus } = props;
-  const { nodes, open, names, renaming, draft, listRef, cancelled } = data;
+  const { nodes, open, names, renaming, draft, listRef, cancelled, selectedPath } = data;
   const node = nodes.get(path);
   const expanded = open.has(path);
+  const selected = selectedPath === path;
+  /**
+   * A folder with nothing to show under it is a leaf, not an expandable row:
+   * with files hidden, a folder of only workbooks is exactly that. Until the
+   * listing is in, the chevron stays — there is no way to know before reading.
+   */
+  const canExpand =
+    node === undefined ||
+    node.state !== "ready" ||
+    node.entries.some((entry) => !data.hideFiles || entry.dir);
   const fold: FoldActions = {
     expanded,
     toggle: () => actions.toggle(path),
@@ -95,11 +111,17 @@ export function folderRow(props: TreeRowsProps, path: string, depth: number, roo
   const label = t("tree.renameRoot", { name: fileName(path) });
   const head = (
     <div
-      className="group flex items-center rounded-sm pr-0.5 hover:bg-accent/50"
+      className={cn(
+        "group flex items-center rounded-sm pr-0.5",
+        selected
+          ? "bg-[#107C41]/15 font-medium ring-1 ring-[#107C41]/50 ring-inset"
+          : "hover:bg-accent/50",
+      )}
+      data-current={selected || undefined}
       style={{ paddingLeft: 4 + depth * 12 }}
     >
       {editing ? (
-        <span className="flex min-w-0 flex-1 items-center gap-1 px-1 py-0.5 text-xs">
+        <span className="flex min-w-0 flex-1 items-center gap-1 px-1.5 py-1.5 text-[13px]">
           <Chevron className="size-3 shrink-0 text-muted-foreground" />
           <Face className="size-3.5 shrink-0 text-muted-foreground" />
           <Input
@@ -128,29 +150,46 @@ export function folderRow(props: TreeRowsProps, path: string, depth: number, roo
               }
               actions.commitRename(path);
             }}
-            className="h-5 min-w-0 flex-1 px-1.5 text-xs select-text"
+            className="h-5 min-w-0 flex-1 px-1.5 text-[13px] select-text"
           />
         </span>
       ) : (
-        <button
-          type="button"
-          onClick={() => actions.toggle(path)}
-          aria-expanded={expanded}
-          className="flex min-w-0 flex-1 items-center gap-1 px-1 py-0.5 text-left text-xs"
-        >
-          <Chevron className="size-3 shrink-0 text-muted-foreground" />
-          <Face className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="whitespace-nowrap">{alias ?? fileName(path)}</span>
-          {/* A root shows where it comes from: its own name is the leaf every
-                checkout repeats, and the folder above it is the one that tells
-                one checkout from another. A renamed root says both on the line
-                under it instead, so that the alias stands alone. */}
-          {root && alias === undefined && (
-            <span className="min-w-0 flex-1 whitespace-nowrap text-[10px] text-muted-foreground">
-              {folderName(path)}
+        <>
+          {canExpand ? (
+            <button
+              type="button"
+              onClick={() => actions.toggle(path)}
+              aria-expanded={expanded}
+              aria-label={expanded ? t("tree.collapse") : t("tree.expand")}
+              className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
+            >
+              <Chevron className="size-3 shrink-0" />
+            </button>
+          ) : (
+            <span className="flex size-4 shrink-0 items-center justify-center">
+              <span className="size-3" />
             </span>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              // The start page's tree selects on one click; its folders fold
+              // and unfold from the chevron or a double click, as a file
+              // manager does. The workbook's tree has no page to select for,
+              // so a click there still folds.
+              if (actions.onSelectFolder) actions.onSelectFolder(path);
+              else if (canExpand) actions.toggle(path);
+            }}
+            onDoubleClick={() => {
+              if (actions.onSelectFolder && canExpand) actions.toggle(path);
+            }}
+            className="flex min-w-0 flex-1 items-center gap-1 px-1.5 py-1.5 text-left text-[13px]"
+            title={path}
+          >
+            <Face className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="whitespace-nowrap">{alias ?? fileName(path)}</span>
+          </button>
+        </>
       )}
       {root && !editing && (
         <Hint label={label}>
@@ -237,18 +276,18 @@ export function folderRow(props: TreeRowsProps, path: string, depth: number, roo
       {root && alias !== undefined && !editing && (
         <div
           title={path}
-          className="flex min-w-0 items-center gap-1 py-0.5 pr-1 text-[11px] text-muted-foreground"
+          className="flex min-w-0 items-center gap-1 py-0.5 pr-1 text-xs text-muted-foreground"
           style={{ paddingLeft: 16 + (depth + 1) * 12 }}
         >
           <span className="whitespace-nowrap">{fileName(path)}</span>
           <span className="min-w-0 flex-1 whitespace-nowrap">{folderName(path)}</span>
         </div>
       )}
-      {expanded && (
+      {expanded && canExpand && (
         <ul>
           {node === undefined || node.state === "loading" ? (
             <li
-              className="px-1 py-0.5 text-[11px] text-muted-foreground"
+              className="px-1.5 py-1.5 text-xs text-muted-foreground"
               style={{ paddingLeft: 22 + depth * 12 }}
             >
               {t("tree.loading")}
@@ -256,17 +295,19 @@ export function folderRow(props: TreeRowsProps, path: string, depth: number, roo
           ) : node.state === "error" ? (
             <li style={{ paddingLeft: 22 + depth * 12 }}>
               <Hint label={node.message}>
-                <span className="block truncate px-1 py-0.5 text-[11px] text-destructive">
+                <span className="block truncate px-1.5 py-1.5 text-xs text-destructive">
                   {t("tree.error")}
                 </span>
               </Hint>
             </li>
           ) : (
-            node.entries.map((entry) =>
-              entry.dir
-                ? folderRow(props, entry.path, depth + 1, false)
-                : fileRow(props, entry, depth + 1, fold.toggle),
-            )
+            node.entries
+              .filter((entry) => !data.hideFiles || entry.dir)
+              .map((entry) =>
+                entry.dir
+                  ? folderRow(props, entry.path, depth + 1, false)
+                  : fileRow(props, entry, depth + 1, fold.toggle),
+              )
           )}
         </ul>
       )}
@@ -294,7 +335,7 @@ export function fileRow(
             title={entry.path}
             data-current={current || undefined}
             className={cn(
-              "flex w-full min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left text-xs transition-colors hover:bg-accent/50 hover:underline",
+              "flex w-full min-w-0 items-center gap-1 rounded-sm px-1.5 py-1.5 text-left text-[13px] transition-colors hover:bg-accent/50 hover:underline",
               LINK,
               current && "bg-[#107C41]/15 font-medium ring-1 ring-[#107C41]/50 ring-inset",
             )}
@@ -329,7 +370,7 @@ export function foundRow(
             onClick={() => actions.onOpenFile(found.path)}
             title={found.path}
             className={cn(
-              "flex w-full min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left text-xs transition-colors hover:bg-accent/50 hover:underline",
+              "flex w-full min-w-0 items-center gap-1 rounded-sm px-1.5 py-1.5 text-left text-[13px] transition-colors hover:bg-accent/50 hover:underline",
               LINK,
               current && "bg-[#107C41]/15 font-medium ring-1 ring-[#107C41]/50 ring-inset",
             )}
@@ -359,7 +400,9 @@ export function searchFolderRow(
 ) {
   const { data, actions, menus } = props;
   const expanded = !data.folded.has(key);
-  const Chevron = expanded ? ChevronDown : ChevronRight;
+  /** Nothing visible under it — with files hidden, a chain of only matches. */
+  const canExpand = node.folders.size > 0 || (!data.hideFiles && node.files.length > 0);
+  const Chevron = expanded && canExpand ? ChevronDown : ChevronRight;
   const Face = expanded ? FolderOpen : Folder;
   return (
     <li key={key}>
@@ -371,11 +414,17 @@ export function searchFolderRow(
           >
             <button
               type="button"
-              onClick={() => actions.toggleFold(key)}
-              aria-expanded={expanded}
-              className="flex min-w-0 flex-1 items-center gap-1 px-1 py-0.5 text-left text-xs"
+              onClick={() => {
+                if (canExpand) actions.toggleFold(key);
+              }}
+              aria-expanded={canExpand ? expanded : undefined}
+              className="flex min-w-0 flex-1 items-center gap-1 px-1.5 py-1.5 text-left text-[13px]"
             >
-              <Chevron className="size-3 shrink-0 text-muted-foreground" />
+              {canExpand ? (
+                <Chevron className="size-3 shrink-0 text-muted-foreground" />
+              ) : (
+                <span className="size-3 shrink-0" />
+              )}
               <Face className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="whitespace-nowrap">{name}</span>
             </button>
@@ -383,14 +432,15 @@ export function searchFolderRow(
         </ContextMenuTrigger>
         {menus.folderMenu(key, actions.searchFold(key, node, expanded), actions.refreshSearch)}
       </ContextMenu>
-      {expanded && (
+      {expanded && canExpand && (
         <ul>
           {[...node.folders].map(([childName, child]) =>
             searchFolderRow(props, childName, child, depth + 1, `${key}\\${childName}`),
           )}
-          {node.files.map((file) =>
-            foundRow(props, file, depth + 1, () => actions.toggleFold(key)),
-          )}
+          {!data.hideFiles &&
+            node.files.map((file) =>
+              foundRow(props, file, depth + 1, () => actions.toggleFold(key)),
+            )}
         </ul>
       )}
     </li>
@@ -401,7 +451,9 @@ export function searchFolderRow(
 export function searchRootRow(props: TreeRowsProps, root: string, node: SearchNode) {
   const { data, actions, menus } = props;
   const expanded = !data.folded.has(root);
-  const Chevron = expanded ? ChevronDown : ChevronRight;
+  /** Nothing visible under it — with files hidden, a chain of only matches. */
+  const canExpand = node.folders.size > 0 || (!data.hideFiles && node.files.length > 0);
+  const Chevron = expanded && canExpand ? ChevronDown : ChevronRight;
   const Face = expanded ? FolderOpen : Folder;
   return (
     <li key={root}>
@@ -413,16 +465,22 @@ export function searchRootRow(props: TreeRowsProps, root: string, node: SearchNo
           >
             <button
               type="button"
-              onClick={() => actions.toggleFold(root)}
-              aria-expanded={expanded}
-              className="flex min-w-0 flex-1 items-center gap-1 px-1 py-0.5 text-left text-xs"
+              onClick={() => {
+                if (canExpand) actions.toggleFold(root);
+              }}
+              aria-expanded={canExpand ? expanded : undefined}
+              className="flex min-w-0 flex-1 items-center gap-1 px-1.5 py-1.5 text-left text-[13px]"
             >
-              <Chevron className="size-3 shrink-0 text-muted-foreground" />
+              {canExpand ? (
+                <Chevron className="size-3 shrink-0 text-muted-foreground" />
+              ) : (
+                <span className="size-3 shrink-0" />
+              )}
               <Face className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="whitespace-nowrap">
                 {data.names[folderKey(root)] ?? fileName(root)}
               </span>
-              <span className="min-w-0 flex-1 whitespace-nowrap text-[10px] text-muted-foreground">
+              <span className="min-w-0 flex-1 whitespace-nowrap text-[11px] text-muted-foreground">
                 {folderName(root)}
               </span>
             </button>
@@ -430,12 +488,13 @@ export function searchRootRow(props: TreeRowsProps, root: string, node: SearchNo
         </ContextMenuTrigger>
         {menus.folderMenu(root, actions.searchFold(root, node, expanded), actions.refreshSearch)}
       </ContextMenu>
-      {expanded && (
+      {expanded && canExpand && (
         <ul>
           {[...node.folders].map(([name, child]) =>
             searchFolderRow(props, name, child, 1, `${root}\\${name}`),
           )}
-          {node.files.map((file) => foundRow(props, file, 1, () => actions.toggleFold(root)))}
+          {!data.hideFiles &&
+            node.files.map((file) => foundRow(props, file, 1, () => actions.toggleFold(root)))}
         </ul>
       )}
     </li>
