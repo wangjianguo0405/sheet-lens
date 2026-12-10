@@ -143,12 +143,15 @@ export function RibbonLargeMenu({
   label,
   title,
   disabled = false,
+  caret = false,
   children,
 }: {
   icon: ReactNode;
   label: string;
   title?: string;
   disabled?: boolean;
+  /** The small caret Excel draws under the label of a menu button. */
+  caret?: boolean;
   children?: ReactNode;
 }) {
   const face = (
@@ -158,7 +161,10 @@ export function RibbonLargeMenu({
       data-ribbon-large
       aria-label={title ?? label}
       disabled={disabled}
-      className="relative flex h-auto! min-h-[58px] min-w-14 flex-col items-center justify-center gap-1 rounded-[3px] px-2 text-xs font-normal"
+      className={cn(
+        "flex h-auto! min-h-[58px] min-w-14 flex-col items-center justify-center gap-1 rounded-[3px] px-2 text-xs font-normal",
+        caret && "relative",
+      )}
     >
       <span className="flex items-center justify-center [&_svg]:size-[26px]!">{icon}</span>
       <span data-ribbon-label="large" className="flex h-9 w-11 items-center justify-center">
@@ -166,7 +172,9 @@ export function RibbonLargeMenu({
           {label}
         </span>
       </span>
-      <ChevronDown className="absolute right-0.5 bottom-0.5 size-3 opacity-60" />
+      {caret ? (
+        <ChevronDown className="absolute bottom-0 left-1/2 size-3 -translate-x-1/2 opacity-60" />
+      ) : null}
     </Button>
   );
   if (disabled || !children) {
@@ -177,6 +185,71 @@ export function RibbonLargeMenu({
       <Hint label={title ?? label}>
         <DropdownMenuTrigger asChild>{face}</DropdownMenuTrigger>
       </Hint>
+      <DropdownMenuContent data-ribbon-menu align="start" className="min-w-44">
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The tall button Excel splits in two: the face runs the command, and the
+ * caret strip under the label opens the menu beside it. Ungroup is one — its
+ * caret carries Clear Outline, which the face must not run.
+ */
+export function RibbonLargeSplit({
+  icon,
+  label,
+  title,
+  onClick,
+  disabled = false,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  title?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
+  const face = (
+    <div className="relative">
+      <Hint label={title ?? label}>
+        <Button
+          size="sm"
+          variant="ghost"
+          data-ribbon-large
+          aria-label={title ?? label}
+          disabled={disabled}
+          onClick={onClick}
+          className="flex h-auto! min-h-[58px] min-w-14 flex-col items-center justify-center gap-1 rounded-[3px] px-2 text-xs font-normal"
+        >
+          <span className="flex items-center justify-center [&_svg]:size-[26px]!">{icon}</span>
+          <span data-ribbon-label="large" className="flex h-9 w-11 items-center justify-center">
+            <span className="line-clamp-3 text-center text-[11px] leading-none whitespace-normal">
+              {label}
+            </span>
+          </span>
+        </Button>
+      </Hint>
+      {!disabled && children ? (
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={title ?? label}
+            tabIndex={-1}
+            className="absolute inset-x-0 bottom-0 flex h-4 items-center justify-center text-muted-foreground/70 hover:text-foreground"
+          >
+            <ChevronDown className="size-3" />
+          </button>
+        </DropdownMenuTrigger>
+      ) : null}
+    </div>
+  );
+  if (disabled || !children) return face;
+  return (
+    <DropdownMenu>
+      {face}
       <DropdownMenuContent data-ribbon-menu align="start" className="min-w-44">
         {children}
       </DropdownMenuContent>

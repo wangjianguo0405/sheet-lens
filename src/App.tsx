@@ -135,6 +135,8 @@ export default function App() {
   const [splitLineX, setSplitLineX] = useState<number | null>(null);
   /** View scale as a percentage, the way Excel names it. */
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
+  /** Bumped when the ribbon asks the grid to fit the selection to the window. */
+  const [zoomToSelection, setZoomToSelection] = useState(0);
   /**
    * Whether the sheet on screen shows its gridlines and its row and column
    * headings — Excel's View > Show switches, repeated on the Page Layout tab.
@@ -581,6 +583,7 @@ export default function App() {
                   onView={handleView}
                   zoom={zoom}
                   onZoom={setZoom}
+                  onZoomToSelection={() => setZoomToSelection((n) => n + 1)}
                   pageSetup={pageSetup}
                   showGrid={showGrid}
                   onToggleGridLines={toggleGridLines}
@@ -666,6 +669,7 @@ export default function App() {
                         previewNote={notePreview}
                         zoom={zoom}
                         onZoom={setZoom}
+                        zoomToSelection={zoomToSelection}
                         showGrid={showGrid}
                         onShowGrid={setShowGrid}
                         showHeadings={showHeadings}

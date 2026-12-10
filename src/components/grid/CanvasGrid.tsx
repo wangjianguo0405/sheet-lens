@@ -48,6 +48,7 @@ import { clearTextCaches } from "@/lib/render/canvasText";
 import { copyText } from "@/lib/ui/clipboard";
 import type { Point } from "@/lib/core/geometry";
 import { shapeDebugEnabled, subscribeShapeDebug } from "@/lib/ui/debugPanels";
+import { MAX_ZOOM, MIN_ZOOM } from "@/lib/ui/zoom";
 import {
   currentRegion,
   edgeCell,
@@ -248,6 +249,11 @@ interface GridProps {
    * is the only thing allowed to drag it.
    */
   reveal?: number;
+  /**
+   * Bumped when the reader asks the view to fit the selection. A token, not a
+   * flag: pressing it twice running is the same request twice.
+   */
+  zoomToSelection?: number;
   /**
    * A note the reader is pointing at somewhere else — the notes sidebar — to be
    * shown in the sheet as if the cell under it were hovered. Null hides it.
@@ -468,6 +474,7 @@ export function CanvasGrid({
   onSheetStep,
   onEdit,
   reveal,
+  zoomToSelection,
   previewNote,
   zoom,
   onZoom,
@@ -2308,6 +2315,92 @@ export function CanvasGrid({
     splitGeometry,
     splitBands,
     splitFocus,
+  ]);
+
+  /**
+   * Zoom to Selection: fits the selection to the window and puts its top-left
+   * corner at the view's. A block is fitted by both sides; a run of whole rows
+   * by its height and a run of whole columns by its width, which is what Excel
+   * does — either way, the other axis is the whole sheet and not the thing to
+   * fit. The header bands count toward the fit because they scale with the
+   * zoom, so a selection that just fits at 100% overflows once they grow.
+   *
+   * A merged cell is one cell to the selection and a block on screen, so the
+   * fit measures the merge: Excel fits all of G9:AM14 when G9 is selected.
+   */
+  const zoomToSelectionRef = useRef(zoomToSelection ?? 0);
+  useEffect(() => {
+    const token = zoomToSelection ?? 0;
+    if (token === zoomToSelectionRef.current) return;
+    zoomToSelectionRef.current = token;
+    const el = viewportRef.current;
+    // A window laid out at no size (hidden or just opened) has nothing to fit.
+    if (!el || !layoutReady || el.clientWidth <= 0 || el.clientHeight <= 0) return;
+
+    const area = activeArea(selection);
+    const merged = area.kind === "cell" ? mergeAt(area.row, area.col) : null;
+    const rowSpan: [number, number] | null = merged
+      ? [merged.row, merged.row + merged.rows - 1]
+      : spanOfArea(area, true);
+    const colSpan: [number, number] | null = merged
+      ? [merged.col, merged.col + merged.cols - 1]
+      : spanOfArea(area, false);
+
+    let selW = 0;
+    if (colSpan) {
+      // A hidden column measures zero, so it takes no room in the fit.
+      for (let col = colSpan[0]; col <= colSpan[1]; col += 1) {
+        selW += spanAt(cols.offsets, col);
+      }
+    }
+    let selH = 0;
+    if (rowSpan) {
+      const first = displayOfRow(rowSpan[0]);
+      const last = displayOfRow(rowSpan[1]);
+      if (first >= 0 && last >= 0) {
+        selH = (rows.offsets[last + 1] ?? rows.total) - (rows.offsets[first] ?? 0);
+      } else {
+        // An end is hidden or filtered out: walk the rows that remain, whose
+        // sizes may differ from each other.
+        for (let row = rowSpan[0]; row <= rowSpan[1]; row += 1) {
+          const display = displayOfRow(row);
+          if (display >= 0) selH += spanAt(rows.offsets, display);
+        }
+      }
+    }
+
+    const fitW = colSpan ? el.clientWidth / (selW + headerW) : Infinity;
+    const fitH = rowSpan ? el.clientHeight / (selH + headerH) : Infinity;
+    const percent = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor(Math.min(fitW, fitH) * 100)));
+
+    const firstRow = rowSpan ? displayOfRow(rowSpan[0]) : -1;
+    const firstCol = colSpan ? colSpan[0] : -1;
+    scrollRef.current = {
+      top:
+        firstRow >= 0
+          ? Math.max(
+              0,
+              (rows.offsets[firstRow] ?? 0) - (firstRow < freeze.rows ? 0 : freeze.height),
+            )
+          : 0,
+      left:
+        firstCol >= 0
+          ? Math.max(0, (cols.offsets[firstCol] ?? 0) - (firstCol < freeze.cols ? 0 : freeze.width))
+          : 0,
+    };
+    onZoom(percent);
+  }, [
+    zoomToSelection,
+    layoutReady,
+    selection,
+    rows,
+    cols,
+    displayOfRow,
+    headerW,
+    headerH,
+    freeze,
+    mergeAt,
+    onZoom,
   ]);
 
   const viewInput = useMemo<GridViewInput>(

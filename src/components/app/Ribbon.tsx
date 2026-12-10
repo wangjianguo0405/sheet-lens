@@ -47,8 +47,9 @@ import {
   LineChart,
   Link2,
   ListFilter,
+  ListMinus,
   ListOrdered,
-  ListTree,
+  ListPlus,
   Lock,
   Maximize,
   Merge,
@@ -87,6 +88,7 @@ import {
   SpellCheck,
   SplitSquareHorizontal,
   SquareCheck,
+  SquareDashed,
   Strikethrough,
   Superscript,
   Table,
@@ -129,6 +131,7 @@ import {
   RibbonIcon,
   RibbonLarge,
   RibbonLargeMenu,
+  RibbonLargeSplit,
   RibbonMenuButton,
   RibbonSmall,
   SizeBox,
@@ -214,6 +217,8 @@ interface RibbonProps {
   /** The grid's zoom, in percent. */
   zoom: number;
   onZoom: (zoom: number) => void;
+  /** Fits the selection to the window, Excel's Zoom to Selection. */
+  onZoomToSelection: () => void;
   /** The page setup of the sheet on screen, for the Scale to Fit group. */
   pageSetup: PageSetup | null;
   /**
@@ -272,6 +277,7 @@ export function Ribbon({
   onView,
   zoom,
   onZoom,
+  onZoomToSelection,
   pageSetup,
   showGrid,
   onToggleGridLines,
@@ -872,7 +878,7 @@ export function Ribbon({
         <RibbonLarge icon={<LineChart />} label={t("ribbon.whatIf")} disabled />
       </Group>
       <Group label={t("ribbon.outline")}>
-        <RibbonLargeMenu icon={<ListTree />} label={t("ribbon.group")}>
+        <RibbonLargeMenu icon={<Grid2x2Plus />} label={t("ribbon.group")} caret>
           <DropdownMenuItem className="text-xs" icon={<Rows3 />} onSelect={() => onGroup("rows")}>
             {t("ribbon.groupRows")}
           </DropdownMenuItem>
@@ -892,12 +898,28 @@ export function Ribbon({
             {t("ribbon.ungroup")}
           </DropdownMenuItem>
         </RibbonLargeMenu>
-        <RibbonLarge
-          icon={<Ungroup />}
+        <RibbonLargeSplit
+          icon={<Grid2x2X />}
           label={t("ribbon.ungroup")}
           onClick={() => onGroup("ungroup")}
-        />
+        >
+          <DropdownMenuItem
+            className="text-xs"
+            icon={<Ungroup />}
+            onSelect={() => onGroup("ungroup")}
+          >
+            {t("ribbon.ungroup")}
+          </DropdownMenuItem>
+          <DropdownMenuItem className="text-xs" icon={<Eraser />} disabled>
+            {t("ribbon.clearOutline")}
+          </DropdownMenuItem>
+        </RibbonLargeSplit>
         <RibbonLarge icon={<Sigma />} label={t("ribbon.subtotal")} disabled />
+        <div className="w-px self-stretch bg-border" />
+        <div className="flex flex-col justify-center gap-0.5">
+          <RibbonSmall icon={<ListPlus />} label={t("ribbon.showDetail")} disabled />
+          <RibbonSmall icon={<ListMinus />} label={t("ribbon.hideDetail")} disabled />
+        </div>
       </Group>
     </>
   );
@@ -933,7 +955,7 @@ export function Ribbon({
           onClick={() => onView("normal")}
         />
         <RibbonLarge
-          icon={<SplitSquareHorizontal />}
+          icon={<SquareDashed />}
           label={t("ribbon.pageBreakView")}
           pressed={view === "pageBreak"}
           onClick={() => onView("pageBreak")}
@@ -972,7 +994,12 @@ export function Ribbon({
         </div>
       </Group>
       <Group label={t("ribbon.zoomGroup")}>
-        <RibbonLargeMenu icon={<ZoomIn />} label={`${Math.round(zoom)}%`} title={t("ribbon.zoom")}>
+        <RibbonLargeMenu
+          icon={<ZoomIn />}
+          label={t("ribbon.zoomGroup")}
+          title={`${t("ribbon.zoomGroup")} ${Math.round(zoom)}%`}
+          caret
+        >
           {ZOOMS.map((value) => (
             <DropdownMenuItem key={value} className="text-xs" onSelect={() => onZoom(value)}>
               {value}%
@@ -980,7 +1007,11 @@ export function Ribbon({
           ))}
         </RibbonLargeMenu>
         <RibbonLarge icon={<Percent />} label={t("ribbon.zoom100")} onClick={() => onZoom(100)} />
-        <RibbonLarge icon={<Maximize />} label={t("ribbon.zoomToSelection")} disabled />
+        <RibbonLarge
+          icon={<Maximize />}
+          label={t("ribbon.zoomToSelection")}
+          onClick={onZoomToSelection}
+        />
       </Group>
       <Group label={t("ribbon.window")}>
         <RibbonLarge
