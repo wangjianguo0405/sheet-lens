@@ -14,8 +14,15 @@ that group out.
 
 ## [1.0.47] - 2026-12-10
 
+### Added
+
+- A per-user installer, so installing and updating no longer needs administrator rights
+
 ### Improved
 
+- The start page is rebuilt around a table: recent files, favourites and the folder tree on the left; name, location, modified date and size on the right. Columns drag and keep their widths, the table searches and narrows to spreadsheets, and picking a folder — in the tree or in a row — lists its contents there, with the folder highlighted in the tree
+- The keyboard shortcuts moved into a searchable dialog, opened from Help in the menu button; type a key or an action, like Ctrl+B, to find its row
+- The start page's folder tree has a switch of its own, separate from the workbook's tree
 - The top toolbar is folded into one menu button at the head of the tab strip (File, View, Help), so the tab strip is the window's first row and the sheet gets the room back; the tabs now look like a browser's — a pinned Home tab first, the active tab a white card with rounded feet, the workbook's own mark, and a close button always in reach
 - Undo and redo moved into an Edit group at the head of the ribbon
 - The start page remembers the folder picked in its tree, so opening a workbook and coming back stays there, and the open dialog starts in that folder — or in the folder of the workbook opened last
