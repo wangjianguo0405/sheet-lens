@@ -98,7 +98,7 @@ pub fn open_in_new_window(
         if matches!(event, tauri::WindowEvent::Destroyed) {
             release_window(&shared, &closed);
             app.state::<WindowFiles>().0.lock().unwrap().remove(&closed);
-            hide_drag_ghost_window(&app);
+            destroy_drag_ghost(&app);
         }
     });
     Ok(())
@@ -239,6 +239,16 @@ pub fn drag_ghost_state(state: State<'_, DragGhost>) -> Option<DragGhostState> {
 pub fn hide_drag_ghost_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window(GHOST_LABEL) {
         let _ = window.hide();
+    }
+}
+
+/// Destroys a ghost left behind by a closing window. Hidden is not gone: an
+/// open window — visible or not — keeps the app from being "last one closed",
+/// and the ghost would outlive every window the reader can see. The next drag
+/// builds a fresh one.
+pub fn destroy_drag_ghost(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(GHOST_LABEL) {
+        let _ = window.destroy();
     }
 }
 

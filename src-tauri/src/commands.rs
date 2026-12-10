@@ -583,6 +583,9 @@ pub fn run() {
             }
             // A window closed while another one is still up has to let go of
             // the workbooks it was holding — and of a ghost it was dragging.
+            // The ghost is destroyed rather than hidden: a hidden window still
+            // counts as open, and it would keep the process alive after the
+            // last real window has gone.
             let app_handle = app.handle().clone();
             if let Some(window) = app.get_webview_window("main") {
                 let shared = app.state::<Shared>().inner().clone();
@@ -591,7 +594,7 @@ pub fn run() {
                 window.on_window_event(move |event| {
                     if matches!(event, tauri::WindowEvent::Destroyed) {
                         release_window(&shared, &label);
-                        hide_drag_ghost_window(&handle);
+                        destroy_drag_ghost(&handle);
                     }
                 });
             }
