@@ -330,11 +330,19 @@
     "folderLabel": "文件夹",
     "emptyFolder": "这个文件夹里没有工作簿。",
     "up": "上一级",
+    "back": "后退",
+    "forward": "前进",
     "pin": "把 {{name}} 固定在首页",
     "unpin": "取消固定 {{name}}",
     "noHistory": "还没有打开过工作簿。",
     "noFavorites": "还没有收藏的工作簿。",
-    "noMatch": "没有匹配的工作簿。"
+    "noMatch": "没有匹配的工作簿。",
+    "view": "查看方式",
+    "viewDetails": "详细信息",
+    "viewList": "列表",
+    "viewSmall": "小图标",
+    "viewMedium": "中等图标",
+    "viewLarge": "大图标"
   },
   "shortcuts": {
     "title": "快捷键",

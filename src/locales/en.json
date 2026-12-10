@@ -333,11 +333,19 @@
     "folderLabel": "Folder",
     "emptyFolder": "This folder has no workbooks.",
     "up": "Up one level",
+    "back": "Back",
+    "forward": "Forward",
     "pin": "Pin {{name}} to the start page",
     "unpin": "Unpin {{name}}",
     "noHistory": "No workbook has been opened yet.",
     "noFavorites": "No workbooks pinned yet.",
-    "noMatch": "No matching workbooks."
+    "noMatch": "No matching workbooks.",
+    "view": "View options",
+    "viewDetails": "Details",
+    "viewList": "List",
+    "viewSmall": "Small icons",
+    "viewMedium": "Medium icons",
+    "viewLarge": "Large icons"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",

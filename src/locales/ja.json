@@ -330,11 +330,19 @@
     "folderLabel": "フォルダー",
     "emptyFolder": "このフォルダーにブックはありません。",
     "up": "上の階層へ",
+    "back": "戻る",
+    "forward": "進む",
     "pin": "{{name}} を固定する",
     "unpin": "{{name}} の固定を解除する",
     "noHistory": "まだブックを開いていません。",
     "noFavorites": "お気に入りのブックはまだありません。",
-    "noMatch": "一致するブックはありません。"
+    "noMatch": "一致するブックはありません。",
+    "view": "表示の変更",
+    "viewDetails": "詳細",
+    "viewList": "一覧",
+    "viewSmall": "小さいアイコン",
+    "viewMedium": "中アイコン",
+    "viewLarge": "大アイコン"
   },
   "shortcuts": {
     "title": "キーボードショートカット",

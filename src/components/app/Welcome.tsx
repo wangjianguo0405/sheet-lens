@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   AppWindow,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   ChevronRight,
   Clock,
@@ -10,7 +12,10 @@ import {
   FileSpreadsheet,
   Folder,
   FolderOpen,
+  Grid2x2,
+  List,
   RotateCw,
+  Rows3,
   Search,
   Settings,
   SquareArrowOutUpRight,
@@ -50,6 +55,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -77,6 +84,15 @@ import {
   storeHomeColumns,
   type HomeColumns,
 } from "@/lib/ui/homeColumns";
+import {
+  HOME_VIEW_MENU,
+  HOME_VIEWS,
+  readHomeView,
+  storeHomeView,
+  viewMenuOf,
+  type HomeView,
+  type HomeViewMenu,
+} from "@/lib/ui/homeView";
 import { readWelcomeSpot, storeWelcomeSpot } from "@/lib/ui/welcomeSpot";
 import { cn } from "@/lib/ui/utils";
 
@@ -220,6 +236,9 @@ function FileRow({
   onToggle,
   onForget,
   onRefresh,
+  selected,
+  onSelect,
+  density,
 }: {
   path: string;
   name: string;
@@ -239,8 +258,20 @@ function FileRow({
   onForget: (path: string) => void;
   /** Reads the folder the row sits in again; only while browsing one. */
   onRefresh?: () => void;
+  /** The row a click last landed on; a double click opens it. */
+  selected: boolean;
+  onSelect: () => void;
+  /** The details size the Ctrl+wheel has climbed to. */
+  density: "small" | "medium" | "large";
 }) {
   const { t } = useTranslation();
+  const spacing =
+    density === "small"
+      ? "py-1 text-[12px]"
+      : density === "large"
+        ? "py-2 text-[14px]"
+        : "py-1.5 text-[13px]";
+  const glyph = density === "small" ? 14 : density === "large" ? 18 : 16;
   const pinLabel = t(pinned ? "welcome.unpin" : "welcome.pin", { name });
   const removeLabel = t("toolbar.forget", { name });
   const copy = (text: string) => {
@@ -260,23 +291,27 @@ function FileRow({
         <div
           className={cn(
             GRID,
-            "group border-b border-border/60 px-3 py-1.5 text-xs hover:bg-accent/40",
+            "group border-b border-border/60 px-3",
+            spacing,
+            selected ? "bg-accent/60" : "hover:bg-accent/40",
           )}
           style={gridStyle}
+          onClick={onSelect}
+          onDoubleClick={open}
         >
           <button
             type="button"
-            onClick={() => (dir ? onEnter(path) : onOpen(path))}
+            onClick={(event) => {
+              event.stopPropagation();
+              // A keyboard activation is a click with no pointer behind it:
+              // Enter opens, a single mouse click only selects, as Explorer's do.
+              if (event.detail === 0) open();
+              else onSelect();
+            }}
             title={missing ? t("toolbar.missing", { path }) : path}
             className="flex min-w-0 items-center gap-2 text-left"
           >
-            {dir ? (
-              <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-            ) : (
-              <FileSpreadsheet
-                className={cn("size-3.5 shrink-0", missing ? "text-muted-foreground" : LINK)}
-              />
-            )}
+            <FileGlyph dir={dir} missing={missing} size={glyph} />
             <span
               className={cn(
                 "truncate",
@@ -300,7 +335,11 @@ function FileRow({
               <Hint label={pinLabel}>
                 <button
                   type="button"
-                  onClick={() => onToggle(path)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onToggle(path);
+                  }}
+                  onDoubleClick={(event) => event.stopPropagation()}
                   aria-label={pinLabel}
                   className={cn(
                     "rounded-sm p-1 text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground",
@@ -315,7 +354,11 @@ function FileRow({
               <Hint label={removeLabel}>
                 <button
                   type="button"
-                  onClick={() => onForget(path)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onForget(path);
+                  }}
+                  onDoubleClick={(event) => event.stopPropagation()}
                   aria-label={removeLabel}
                   className="rounded-sm p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-60"
                 >
@@ -328,6 +371,8 @@ function FileRow({
                 <button
                   type="button"
                   aria-label={t("tree.more")}
+                  onClick={(event) => event.stopPropagation()}
+                  onDoubleClick={(event) => event.stopPropagation()}
                   className="rounded-sm p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
                   <Ellipsis className="size-3" />
@@ -423,6 +468,108 @@ function FileRow({
  */
 let lastQuery = "";
 
+const VIEW_LABELS = {
+  details: "welcome.viewDetails",
+  list: "welcome.viewList",
+  small: "welcome.viewSmall",
+  medium: "welcome.viewMedium",
+  large: "welcome.viewLarge",
+} as const satisfies Record<HomeViewMenu, string>;
+
+/** A file or folder's glyph, at the size the view asks for. */
+function FileGlyph({ dir, missing, size }: { dir: boolean; missing: boolean; size: number }) {
+  return dir ? (
+    <Folder className="shrink-0 text-muted-foreground" size={size} aria-hidden />
+  ) : (
+    <FileSpreadsheet
+      className={cn("shrink-0", missing ? "text-muted-foreground" : LINK)}
+      size={size}
+      aria-hidden
+    />
+  );
+}
+
+/** A row of the compact list view: the glyph and the name, in columns. */
+function FileListEntry({
+  row,
+  density,
+  selected,
+  onSelect,
+  onOpen,
+}: {
+  row: TableRow;
+  density: "small" | "medium" | "large";
+  selected: boolean;
+  onSelect: () => void;
+  onOpen: () => void;
+}) {
+  const spacing =
+    density === "small"
+      ? "py-0.5 text-[12px]"
+      : density === "large"
+        ? "py-1.5 text-[14px]"
+        : "py-1 text-[13px]";
+  const glyph = density === "small" ? 14 : density === "large" ? 18 : 16;
+  return (
+    <div
+      role="option"
+      aria-selected={selected}
+      title={row.path}
+      onClick={onSelect}
+      onDoubleClick={onOpen}
+      className={cn(
+        "flex min-w-0 items-center gap-1.5 rounded-sm px-1.5",
+        spacing,
+        selected ? "bg-accent/60" : "hover:bg-accent/40",
+      )}
+    >
+      <FileGlyph dir={row.dir} missing={row.missing} size={glyph} />
+      <span className={cn("truncate", row.missing && "text-muted-foreground")}>{row.name}</span>
+    </div>
+  );
+}
+
+/** One item of an icon view: the glyph over its name, double-click to open. */
+function FileTile({
+  row,
+  iconSize,
+  selected,
+  onSelect,
+  onOpen,
+}: {
+  row: TableRow;
+  iconSize: number;
+  selected: boolean;
+  onSelect: () => void;
+  onOpen: () => void;
+}) {
+  return (
+    <div
+      role="option"
+      aria-selected={selected}
+      title={row.path}
+      onClick={onSelect}
+      onDoubleClick={onOpen}
+      className={cn(
+        "flex min-w-0 flex-col items-center gap-1.5 rounded-sm px-2 py-2 text-center",
+        selected ? "bg-accent/60" : "hover:bg-accent/40",
+      )}
+    >
+      <span className="flex h-12 items-center justify-center">
+        <FileGlyph dir={row.dir} missing={row.missing} size={iconSize} />
+      </span>
+      <span
+        className={cn(
+          "line-clamp-2 w-full text-[11px] leading-tight break-words",
+          row.missing ? "text-muted-foreground" : "text-foreground",
+        )}
+      >
+        {row.name}
+      </span>
+    </div>
+  );
+}
+
 /**
  * The start page: the lists and folder tree on the left, the workbooks on the
  * right as a table that can be searched, filtered by format, and sorted by the
@@ -461,6 +608,20 @@ export function Welcome({
   const [meta, setMeta] = useState<Record<string, FileInfo>>({});
   /** The folder the table is showing; null for the recent and pinned lists. */
   const [folder, setFolder] = useState<string | null>(spot.folder);
+  /**
+   * The folders this page has shown and where in that run the table stands.
+   * The back and forward buttons walk it the way a file manager's do; going
+   * to a new folder drops whatever lay ahead.
+   */
+  const [trail, setTrail] = useState<{ paths: string[]; at: number }>(() =>
+    spot.folder ? { paths: [spot.folder], at: 0 } : { paths: [], at: -1 },
+  );
+  /** The row a click last landed on, as Explorer keeps one; a double click opens it. */
+  const [selected, setSelected] = useState<string | null>(null);
+  useEffect(() => setSelected(null), [folder, list]);
+  /** How the list is drawn: the details table, a compact list, or icons. */
+  const [view, setView] = useState<HomeView>(readHomeView);
+  useEffect(() => storeHomeView(view), [view]);
   /** What that folder holds — its folders and workbooks — newest read wins. */
   const [entries, setEntries] = useState<DirEntry[]>([]);
   /** Bumped to read the folder again, which the row menu's Refresh does. */
@@ -572,12 +733,78 @@ export function Welcome({
   const togglePinned = (path: string) =>
     setPinnedFiles(pinned.has(path) ? unpinFile(path) : pinFile(path));
 
+  /** Opens a row: a folder into the page, a workbook into a tab. */
+  const openRow = (row: TableRow) => {
+    if (row.dir) selectFolder(row.path);
+    else onOpenRecent(row.path);
+  };
+
   /** Shows a folder's contents in the table; the tree highlights it too. */
-  const selectFolder = (path: string) => {
+  const showFolder = (path: string) => {
     setFolder(path);
     setQuery("");
     onFolderPicked(path);
   };
+
+  /** Shows a folder the reader picked, recording the move for back/forward. */
+  const selectFolder = (path: string) => {
+    showFolder(path);
+    setTrail((current) => {
+      if (current.paths[current.at] === path) return current;
+      const paths = [...current.paths.slice(0, current.at + 1), path];
+      return { paths, at: paths.length - 1 };
+    });
+  };
+
+  /** Steps back (`-1`) or forward (`1`) through the folders this page showed. */
+  const stepTrail = (delta: number) => {
+    const next = trail.at + delta;
+    if (next < 0 || next >= trail.paths.length) return;
+    showFolder(trail.paths[next]);
+    setTrail({ ...trail, at: next });
+  };
+
+  /**
+   * The mouse's own back and forward buttons, which Windows sends as buttons
+   * 3 and 4: they walk the same trail the two buttons do, as a file manager's
+   * do. The press is claimed so the webview does not also read it as a move
+   * of its own history.
+   */
+  useEffect(() => {
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button !== 3 && event.button !== 4) return;
+      event.preventDefault();
+      stepTrail(event.button === 3 ? -1 : 1);
+    };
+    window.addEventListener("mousedown", onMouseDown);
+    return () => window.removeEventListener("mousedown", onMouseDown);
+    // The step reads the trail; everything else it closes over is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trail]);
+
+  /** The scrolling list: Ctrl+wheel changes the view there, as Explorer's does. */
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    let last = 0;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      // One notch of a mouse wheel is 100–120px; a trackpad sends many small
+      // ones, and each would step the view a size further without this.
+      const now = performance.now();
+      if (now - last < 160) return;
+      last = now;
+      setView((current) => {
+        const at = HOME_VIEWS.indexOf(current);
+        const next = Math.min(HOME_VIEWS.length - 1, Math.max(0, at + (event.deltaY < 0 ? 1 : -1)));
+        return HOME_VIEWS[next];
+      });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   const forget = (path: string) => {
     setPinnedFiles(unpinFile(path));
@@ -628,6 +855,15 @@ export function Welcome({
         ? t("welcome.noFavorites")
         : t("welcome.noHistory")
       : t("welcome.noMatch");
+
+  /** How big an icon view draws its glyphs. */
+  const iconSize = view === "small" ? 16 : view === "medium" ? 32 : 48;
+
+  /** The details size the wheel has climbed to. */
+  const rowSize = view === "details" ? "small" : view === "detailsMedium" ? "medium" : "large";
+
+  /** The list size the wheel has climbed to. */
+  const listSize = view === "list" ? "small" : view === "listMedium" ? "medium" : "large";
 
   /**
    * The folder being browsed as crumbs from the tree root it sits under, plus
@@ -786,15 +1022,73 @@ export function Welcome({
               {value === "all" ? t("welcome.all") : t("welcome.sheets")}
             </button>
           ))}
-          <span className="ml-auto text-[11px] text-muted-foreground">
-            {folder
-              ? t("welcome.itemCount", { count: rows.length })
-              : t("welcome.fileCount", { count: rows.length })}
-          </span>
+          <div className="ml-auto flex items-center gap-1">
+            <span className="text-[11px] text-muted-foreground">
+              {folder
+                ? t("welcome.itemCount", { count: rows.length })
+                : t("welcome.fileCount", { count: rows.length })}
+            </span>
+            <DropdownMenu>
+              <Hint label={t("welcome.view")}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 w-6 shrink-0 p-0"
+                    aria-label={t("welcome.view")}
+                  >
+                    {viewMenuOf(view) === "details" ? (
+                      <Rows3 className="size-3.5" />
+                    ) : viewMenuOf(view) === "list" ? (
+                      <List className="size-3.5" />
+                    ) : (
+                      <Grid2x2 className="size-3.5" />
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+              </Hint>
+              <DropdownMenuContent align="end" className="min-w-40">
+                <DropdownMenuRadioGroup
+                  value={viewMenuOf(view)}
+                  onValueChange={(value) => setView(value as HomeView)}
+                >
+                  {HOME_VIEW_MENU.map((item) => (
+                    <DropdownMenuRadioItem key={item} className="text-xs" value={item}>
+                      {t(VIEW_LABELS[item])}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
 
         {browsing && (
           <div className="mt-2 flex min-w-0 items-center gap-0.5 text-xs text-muted-foreground">
+            <Hint label={t("welcome.back")}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 w-6 shrink-0 p-0"
+                aria-label={t("welcome.back")}
+                disabled={trail.at <= 0}
+                onClick={() => stepTrail(-1)}
+              >
+                <ArrowLeft className="size-3.5" />
+              </Button>
+            </Hint>
+            <Hint label={t("welcome.forward")}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 w-6 shrink-0 p-0"
+                aria-label={t("welcome.forward")}
+                disabled={trail.at >= trail.paths.length - 1}
+                onClick={() => stepTrail(1)}
+              >
+                <ArrowRight className="size-3.5" />
+              </Button>
+            </Hint>
             <Hint label={t("welcome.up")}>
               <Button
                 size="sm"
@@ -832,43 +1126,85 @@ export function Welcome({
 
         {/* The rows scroll, not the page: the search, the tabs and the column
             heads stay put, the way a file manager's list keeps its heads. */}
-        <div className="mt-2 min-h-0 flex-1 overflow-auto">
-          <div
-            className={cn(
-              GRID,
-              "group/header sticky top-0 z-10 border-b border-border bg-background px-3 py-1.5 text-[10px] tracking-wide text-muted-foreground uppercase",
-            )}
-            style={gridStyle}
-          >
-            <HeaderCell label={t("welcome.name")} column="name" onStart={startColumnDrag} />
-            <HeaderCell label={t("welcome.location")} column="location" onStart={startColumnDrag} />
-            <HeaderCell label={t("welcome.modified")} column="modified" onStart={startColumnDrag} />
-            <HeaderCell label={t("welcome.size")} column="size" onStart={startColumnDrag} />
-            <span />
-          </div>
-
+        <div ref={listRef} className="mt-2 min-h-0 flex-1 overflow-auto">
           {rows.length === 0 ? (
             <p className="py-12 text-center text-xs text-muted-foreground">{emptyLabel}</p>
+          ) : view === "details" || view === "detailsMedium" || view === "detailsLarge" ? (
+            <>
+              <div
+                className={cn(
+                  GRID,
+                  "group/header sticky top-0 z-10 border-b border-border bg-background px-3 py-1.5 text-[10px] tracking-wide text-muted-foreground uppercase",
+                )}
+                style={gridStyle}
+              >
+                <HeaderCell label={t("welcome.name")} column="name" onStart={startColumnDrag} />
+                <HeaderCell
+                  label={t("welcome.location")}
+                  column="location"
+                  onStart={startColumnDrag}
+                />
+                <HeaderCell
+                  label={t("welcome.modified")}
+                  column="modified"
+                  onStart={startColumnDrag}
+                />
+                <HeaderCell label={t("welcome.size")} column="size" onStart={startColumnDrag} />
+                <span />
+              </div>
+
+              {rows.map((row) => (
+                <FileRow
+                  key={row.path}
+                  path={row.path}
+                  name={row.name}
+                  dir={row.dir}
+                  missing={row.missing}
+                  pinned={row.pinned}
+                  listed={row.listed}
+                  modified={dateLabel(dateFormat, meta[row.path]?.modified)}
+                  size={row.dir ? "—" : sizeLabel(meta[row.path]?.size)}
+                  gridStyle={gridStyle}
+                  onOpen={onOpenRecent}
+                  onEnter={selectFolder}
+                  onToggle={togglePinned}
+                  onForget={forget}
+                  onRefresh={folder ? () => setRefreshKey((key) => key + 1) : undefined}
+                  selected={selected === row.path}
+                  onSelect={() => setSelected(row.path)}
+                  density={rowSize}
+                />
+              ))}
+            </>
+          ) : view === "list" || view === "listMedium" || view === "listLarge" ? (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-3 gap-y-0.5 pb-3">
+              {rows.map((row) => (
+                <FileListEntry
+                  key={row.path}
+                  row={row}
+                  density={listSize}
+                  selected={selected === row.path}
+                  onSelect={() => setSelected(row.path)}
+                  onOpen={() => openRow(row)}
+                />
+              ))}
+            </div>
           ) : (
-            rows.map((row) => (
-              <FileRow
-                key={row.path}
-                path={row.path}
-                name={row.name}
-                dir={row.dir}
-                missing={row.missing}
-                pinned={row.pinned}
-                listed={row.listed}
-                modified={dateLabel(dateFormat, meta[row.path]?.modified)}
-                size={row.dir ? "—" : sizeLabel(meta[row.path]?.size)}
-                gridStyle={gridStyle}
-                onOpen={onOpenRecent}
-                onEnter={selectFolder}
-                onToggle={togglePinned}
-                onForget={forget}
-                onRefresh={folder ? () => setRefreshKey((key) => key + 1) : undefined}
-              />
-            ))
+            <div
+              className="grid gap-1 pb-3"
+              style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${iconSize + 64}px, 1fr))` }}
+            >
+              {rows.map((row) => (
+                <FileTile
+                  key={row.path}
+                  row={row}
+                  iconSize={iconSize}
+                  selected={selected === row.path}
+                  onSelect={() => setSelected(row.path)}
+                  onOpen={() => openRow(row)}
+                />
+              ))}
+            </div>
           )}
         </div>
       </main>
