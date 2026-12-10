@@ -35,6 +35,7 @@ import {
   FileSpreadsheet,
   FileText,
   FunctionSquare,
+  Funnel,
   Grid2x2,
   Grid2x2Plus,
   Grid2x2X,
@@ -46,7 +47,6 @@ import {
   LayoutGrid,
   LineChart,
   Link2,
-  ListFilter,
   ListMinus,
   ListOrdered,
   ListPlus,
@@ -671,7 +671,7 @@ export function Ribbon({
                 {t("ribbon.sortDesc")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-xs" icon={<ListFilter />} onSelect={onToggleFilter}>
+              <DropdownMenuItem className="text-xs" icon={<Funnel />} onSelect={onToggleFilter}>
                 {filterOn ? t("ribbon.clearFilter") : t("ribbon.filter")}
               </DropdownMenuItem>
             </RibbonMenuButton>
@@ -860,7 +860,7 @@ export function Ribbon({
       <Group label={t("ribbon.sortFilter")}>
         <RibbonLarge icon={<ArrowDownUp />} label={t("ribbon.sort")} disabled />
         <RibbonLarge
-          icon={<ListFilter />}
+          icon={<Funnel />}
           label={filterOn ? t("ribbon.clearFilter") : t("ribbon.filter")}
           pressed={filterOn}
           onClick={onToggleFilter}
