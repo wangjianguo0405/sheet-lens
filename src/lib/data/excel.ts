@@ -559,6 +559,8 @@ export interface SheetLayout {
   fontSizePx: number;
   /** Excel's View > Gridlines setting. */
   showGridLines: boolean;
+  /** Excel's View > Headings setting: row numbers and column letters. */
+  showHeadings: boolean;
   /** The zoom the sheet is left at, in percent (`<sheetView zoomScale>`). */
   zoomScale?: number;
   /** The first cell of the scrolling view, as `[row, col]`. */

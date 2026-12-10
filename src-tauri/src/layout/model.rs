@@ -509,6 +509,9 @@ pub struct SheetLayout {
     /// Excel's View > Gridlines setting. Most design documents turn it off, and
     /// then only the borders the author drew are visible.
     pub show_grid_lines: bool,
+    /// Excel's View > Headings setting: whether the row numbers and column
+    /// letters are drawn at all. Absent means the default, which is on.
+    pub show_headings: bool,
     /// The zoom the sheet is left at, in percent (`<sheetView zoomScale>`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub zoom_scale: Option<u16>,
@@ -908,6 +911,7 @@ impl SheetLayout {
             font_family: None,
             font_size_px: points_to_font_px(STOCK_FONT_PT),
             show_grid_lines: true,
+            show_headings: true,
             zoom_scale: None,
             view_top_left: None,
             frozen_rows: 0,

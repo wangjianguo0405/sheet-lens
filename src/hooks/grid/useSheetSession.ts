@@ -87,6 +87,7 @@ export function useSheetSession({
     setFontFamily,
     setFontSize,
     setShowGrid,
+    setShowHeadings,
     setHiddenOverride,
     setColOverrides,
     setRowOverrides,
@@ -119,12 +120,15 @@ export function useSheetSession({
         setBaseRowH(parsed.defaultRowHeightPx);
         setFontFamily(parsed.fontFamily);
         setFontSize(parsed.fontSizePx);
-        setShowGrid(parsed.showGridLines);
-        seeded.current = sheetIdentity(path, sheet);
         // What the reader has dragged or fitted since wins over the file's own
         // sizes, which are only where this sheet started. Same for what they
-        // hid: the sheet comes back as it was left, not as the file has it.
+        // hid and for the display switches: the sheet comes back as it was
+        // left, not as the file has it.
         const saved = views.get(path)?.get(sheet);
+        setShowGrid(saved?.showGrid ?? parsed.showGridLines);
+        // A layout dumped before the field existed reads as the default, on.
+        setShowHeadings(saved?.showHeadings ?? parsed.showHeadings ?? true);
+        seeded.current = sheetIdentity(path, sheet);
         setHiddenOverride(saved?.hidden ?? { rows: new Map(), cols: new Map() });
         // The file's own sizes, with the ones the reader changed on top. The
         // saved maps hold only their changes, so a workbook read again brings

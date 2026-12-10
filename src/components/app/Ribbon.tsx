@@ -210,6 +210,15 @@ interface RibbonProps {
   /** The grid's zoom, in percent. */
   zoom: number;
   onZoom: (zoom: number) => void;
+  /**
+   * Whether the sheet on screen shows Excel's gridlines and row/column
+   * headings. View > Show and Page Layout > Sheet Options are the same two
+   * switches, so both groups read and flip these.
+   */
+  showGrid: boolean;
+  onToggleGridLines: () => void;
+  showHeadings: boolean;
+  onToggleHeadings: () => void;
   /** Where a cell's right-click put the mini toolbar, or null when it is away. */
   miniToolbar: Point | null;
   onCloseMiniToolbar: () => void;
@@ -257,6 +266,10 @@ export function Ribbon({
   onView,
   zoom,
   onZoom,
+  showGrid,
+  onToggleGridLines,
+  showHeadings,
+  onToggleHeadings,
   miniToolbar,
   onCloseMiniToolbar,
 }: RibbonProps) {
@@ -751,10 +764,10 @@ export function Ribbon({
             {t("ribbon.checkPrint")}
           </span>
           <span className="text-[10px] leading-none">{t("ribbon.gridlines")}</span>
-          <RibbonCheck checked />
+          <RibbonCheck checked={showGrid} onClick={onToggleGridLines} />
           <RibbonCheck />
           <span className="text-[10px] leading-none">{t("ribbon.headings")}</span>
-          <RibbonCheck checked />
+          <RibbonCheck checked={showHeadings} onClick={onToggleHeadings} />
           <RibbonCheck />
           <span className="text-[10px] leading-none">{t("ribbon.rightToLeft")}</span>
           <RibbonCheck />
@@ -893,8 +906,16 @@ export function Ribbon({
       <Group label={t("ribbon.show")}>
         <div className="grid grid-cols-2 gap-x-4 gap-y-1">
           <RibbonCheck label={t("ribbon.ruler")} />
-          <RibbonCheck label={t("ribbon.headings")} checked />
-          <RibbonCheck label={t("ribbon.gridlines")} checked />
+          <RibbonCheck
+            label={t("ribbon.headings")}
+            checked={showHeadings}
+            onClick={onToggleHeadings}
+          />
+          <RibbonCheck
+            label={t("ribbon.gridlines")}
+            checked={showGrid}
+            onClick={onToggleGridLines}
+          />
           <RibbonCheck
             label={t("ribbon.focusCellShort")}
             checked={focusCell}

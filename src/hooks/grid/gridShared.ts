@@ -65,7 +65,9 @@ export interface SheetSessionSetters {
   setBaseRowH: Dispatch<SetStateAction<number>>;
   setFontFamily: Dispatch<SetStateAction<string | null>>;
   setFontSize: Dispatch<SetStateAction<number>>;
-  setShowGrid: Dispatch<SetStateAction<boolean>>;
+  /** Reports the display the sheet opens with; the app holds the switch. */
+  setShowGrid: (on: boolean) => void;
+  setShowHeadings: (on: boolean) => void;
   setHiddenOverride: Dispatch<SetStateAction<HiddenOverride>>;
   setColOverrides: Dispatch<SetStateAction<Map<number, number>>>;
   setRowOverrides: Dispatch<SetStateAction<Map<number, number>>>;

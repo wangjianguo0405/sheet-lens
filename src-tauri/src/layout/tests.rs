@@ -800,7 +800,26 @@ fn reads_the_gridline_visibility_setting() {
     let Some(shown) = sample("Summary") else { return };
     // No showGridLines attribute means Excel's default, which is on.
     assert!(shown.show_grid_lines);
-    assert!(!sample("History").unwrap().show_grid_lines);
+    let history = sample("History").unwrap();
+    assert!(!history.show_grid_lines);
+    // The same sheet hides its row and column headings, and the summary
+    // leaves that attribute out — Excel's default is to show them.
+    assert!(!history.show_headings);
+    assert!(shown.show_headings);
+}
+
+/// Headings hide the row numbers and column letters, and the attribute is
+/// left out when they are on.
+#[test]
+fn reads_the_headings_visibility_setting() {
+    let cache = Cache::default();
+    let hidden = br#"<worksheet><sheetViews><sheetView showRowColHeaders="0"/></sheetViews><sheetData/></worksheet>"#;
+    let layout = parse_sheet(&hidden[..], &cache.styles, &[]).expect("layout");
+    assert!(!layout.show_headings);
+
+    let shown = br#"<worksheet><sheetViews><sheetView/></sheetViews><sheetData/></worksheet>"#;
+    let layout = parse_sheet(&shown[..], &cache.styles, &[]).expect("layout");
+    assert!(layout.show_headings);
 }
 
 #[test]

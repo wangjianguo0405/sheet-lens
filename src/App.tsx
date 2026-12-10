@@ -6,7 +6,7 @@ import { EllipsisVertical } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { CanvasGrid } from "@/components/grid/CanvasGrid";
-import type { SheetViews } from "@/lib/model/sheetView";
+import type { SheetView, SheetViews } from "@/lib/model/sheetView";
 import type { CellPos } from "@/lib/data/excel";
 import type { Point } from "@/lib/core/geometry";
 import { AppDialogs } from "@/components/dialogs/AppDialogs";
@@ -135,6 +135,14 @@ export default function App() {
   const [splitLineX, setSplitLineX] = useState<number | null>(null);
   /** View scale as a percentage, the way Excel names it. */
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
+  /**
+   * Whether the sheet on screen shows its gridlines and its row and column
+   * headings — Excel's View > Show switches, repeated on the Page Layout tab.
+   * The grid seeds both from the file when a sheet arrives; these are what the
+   * ribbon flips.
+   */
+  const [showGrid, setShowGrid] = useState(true);
+  const [showHeadings, setShowHeadings] = useState(true);
   /** Where a cell's right-click put the mini toolbar, or null when it is away. */
   const [miniToolbar, setMiniToolbar] = useState<Point | null>(null);
   const closeMiniToolbar = useCallback(() => setMiniToolbar(null), []);
@@ -321,6 +329,43 @@ export default function App() {
     viewport,
     setExtent,
   });
+
+  /**
+   * Flips one of the sheet's display switches and files the choice under the
+   * sheet, the way its zoom is kept: leaving it and coming back finds it as it
+   * was left. The grid seeds both when a sheet arrives.
+   */
+  const applyDisplay = useCallback(
+    (which: "showGrid" | "showHeadings", on: boolean) => {
+      if (!active) return;
+      const bySheet = views.current.get(active.info.path) ?? new Map<string, SheetView>();
+      const z = zoom / 100;
+      // A sheet nobody has scrolled yet has no view of its own; where the
+      // viewport sits is what its view would say.
+      const view = bySheet.get(active.sheet) ?? {
+        top: viewport ? viewport.scrollTop / z : 0,
+        left: viewport ? viewport.scrollLeft / z : 0,
+      };
+      bySheet.set(
+        active.sheet,
+        which === "showGrid" ? { ...view, showGrid: on } : { ...view, showHeadings: on },
+      );
+      views.current.set(active.info.path, bySheet);
+    },
+    [active, zoom, viewport],
+  );
+
+  const toggleGridLines = useCallback(() => {
+    const next = !showGrid;
+    setShowGrid(next);
+    applyDisplay("showGrid", next);
+  }, [showGrid, applyDisplay]);
+
+  const toggleHeadings = useCallback(() => {
+    const next = !showHeadings;
+    setShowHeadings(next);
+    applyDisplay("showHeadings", next);
+  }, [showHeadings, applyDisplay]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -534,6 +579,10 @@ export default function App() {
                   onView={handleView}
                   zoom={zoom}
                   onZoom={setZoom}
+                  showGrid={showGrid}
+                  onToggleGridLines={toggleGridLines}
+                  showHeadings={showHeadings}
+                  onToggleHeadings={toggleHeadings}
                   miniToolbar={miniToolbar}
                   onCloseMiniToolbar={closeMiniToolbar}
                 />
@@ -613,6 +662,10 @@ export default function App() {
                         previewNote={notePreview}
                         zoom={zoom}
                         onZoom={setZoom}
+                        showGrid={showGrid}
+                        onShowGrid={setShowGrid}
+                        showHeadings={showHeadings}
+                        onShowHeadings={setShowHeadings}
                         hideHScroll={panels.tabs || splitOn}
                         tabsShown={panels.tabs}
                         splitBarHost={panels.tabs && splitOn ? splitBarHost : null}

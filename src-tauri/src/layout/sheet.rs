@@ -161,6 +161,9 @@ pub fn parse_sheet<R: BufRead>(
                         if let Some(value) = attr(&element, b"showGridLines") {
                             layout.show_grid_lines = value != "0" && value != "false";
                         }
+                        if let Some(value) = attr(&element, b"showRowColHeaders") {
+                            layout.show_headings = value != "0" && value != "false";
+                        }
                         // Where the sheet is left: Excel opens it at this zoom
                         // and scrolled to this cell, not at 100% and A1.
                         if let Some(value) = attr(&element, b"zoomScale").and_then(|v| v.parse::<u16>().ok()) {

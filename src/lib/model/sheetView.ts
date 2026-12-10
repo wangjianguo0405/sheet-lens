@@ -42,6 +42,17 @@ export interface SheetView extends ScrollPos {
    */
   zoom?: number;
   /**
+   * Whether the sheet shows its gridlines and its row and column headings.
+   *
+   * Excel's View > Gridlines and Headings switches, which the Page Layout tab
+   * repeats as Sheet Options. Session state like the sizes below: the file
+   * says where the sheet opens, and a switch the reader throws belongs to the
+   * sheet for as long as the workbook is open — leaving it and coming back
+   * finds it as it was left.
+   */
+  showGrid?: boolean;
+  showHeadings?: boolean;
+  /**
    * The column widths and row heights the reader has dragged or fitted here.
    *
    * The file's own sizes are only where a sheet starts; what has since been

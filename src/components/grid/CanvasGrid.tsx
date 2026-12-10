@@ -254,6 +254,16 @@ interface GridProps {
   zoom: number;
   onZoom: (percent: number) => void;
   /**
+   * Whether the sheet shows Excel's gridlines and row/column headings. The app
+   * holds both switches, because the ribbon's View > Show and Page Layout >
+   * Sheet Options groups are the same two; the grid seeds them from the file —
+   * or from where the sheet was left — and reports each arrival.
+   */
+  showGrid: boolean;
+  onShowGrid: (on: boolean) => void;
+  showHeadings: boolean;
+  onShowHeadings: (on: boolean) => void;
+  /**
    * Sits between the filter banner and the grid. Excel stacks them filter →
    * formula bar → cells, so the bar cannot live above the whole view.
    */
@@ -457,6 +467,10 @@ export function CanvasGrid({
   previewNote,
   zoom,
   onZoom,
+  showGrid,
+  onShowGrid,
+  showHeadings,
+  onShowHeadings,
   bar,
   hideHScroll,
   tabsShown = false,
@@ -637,7 +651,6 @@ export function CanvasGrid({
   const [layoutSheet, setLayoutSheet] = useState<string | null>(null);
   const [fontFamily, setFontFamily] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(12);
-  const [showGrid, setShowGrid] = useState(true);
   const [filters, setFilters] = useState<Map<number, string[]>>(() => new Map());
   const [visibleRows, setVisibleRows] = useState<number[] | null>(null);
   /**
@@ -917,10 +930,12 @@ export function CanvasGrid({
   };
 
   // The number band widens with the digits of the largest row on screen, the
-  // way Excel's does; the outline gutter sits beside it, not inside it.
+  // way Excel's does; the outline gutter sits beside it, not inside it. With
+  // headings off the whole band goes, gutter included — the sheet starts at
+  // the viewport's own top-left corner.
   const [rowHeaderW, setRowHeaderW] = useState(() => rowHeaderWidth(1));
-  const headerW = rowHeaderW + rowGutter;
-  const headerH = COL_HEADER_H + colGutter;
+  const headerW = showHeadings ? rowHeaderW + rowGutter : 0;
+  const headerH = showHeadings ? COL_HEADER_H + colGutter : 0;
 
   /**
    * Where the split bars sit, in canvas units, and zero for an axis that is
@@ -1965,7 +1980,8 @@ export function CanvasGrid({
     setBaseRowH,
     setFontFamily,
     setFontSize,
-    setShowGrid,
+    setShowGrid: onShowGrid,
+    setShowHeadings: onShowHeadings,
     setHiddenOverride,
     setColOverrides,
     setRowOverrides,
@@ -2100,6 +2116,7 @@ export function CanvasGrid({
     baseColW,
     baseRowH,
     showGrid,
+    showHeadings,
     fontFamily,
     fontSize,
     filters,
@@ -2322,6 +2339,7 @@ export function CanvasGrid({
       fontFamily,
       fontSize,
       showGrid,
+      showHeadings,
       focusCell,
       autoFilter,
       visibleRows,
@@ -2373,6 +2391,7 @@ export function CanvasGrid({
       fontFamily,
       fontSize,
       showGrid,
+      showHeadings,
       focusCell,
       autoFilter,
       visibleRows,

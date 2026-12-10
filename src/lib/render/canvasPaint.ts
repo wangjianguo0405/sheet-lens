@@ -1132,6 +1132,9 @@ function paintGutterBands(
   oy: number,
   rows: ShownRow[],
 ): void {
+  // With headings off there are no bands to paint, and the outline gutter
+  // goes with them — it sits in the same strip, beside the numbers.
+  if (!view.showHeadings) return;
   const muted = view.theme.muted;
   const grid = view.theme.gridline;
   const rowGutter = view.headerW - view.rowHeaderW;
@@ -1632,6 +1635,7 @@ function paintGutterLabels(
   oy: number,
   rows: ShownRow[],
 ): void {
+  if (!view.showHeadings) return;
   const stack = cellFontStack(null, view.workbookFontFamily);
   ctx.font = fontString(stack, GUTTER_FONT_PX, false);
   ctx.textAlign = "center";

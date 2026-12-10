@@ -125,6 +125,13 @@ export interface GridView {
   workbookFontSizePx: number;
   showGrid: boolean;
   /**
+   * Whether the gutter bands — row numbers, column letters and the outline
+   * gutter beside them — are drawn. Off is Excel's View > Headings cleared:
+   * the cells start at the viewport's top-left corner and `headerW`/`headerH`
+   * are both zero.
+   */
+  showHeadings: boolean;
+  /**
    * Whether the row and column of the cursor are washed. On by default, and
    * the reader's switch rather than the file's — see `lib/focusCell.ts`.
    */
@@ -261,6 +268,7 @@ export interface GridViewInput {
   fontFamily: string | null;
   fontSize: number;
   showGrid: boolean;
+  showHeadings: boolean;
   focusCell: boolean;
   autoFilter: GridView["autoFilter"];
   visibleRows: number[] | null;
@@ -320,6 +328,7 @@ export function buildGridView(input: GridViewInput): GridView | null {
     fontFamily,
     fontSize,
     showGrid,
+    showHeadings,
     focusCell,
     autoFilter,
     visibleRows,
@@ -653,7 +662,7 @@ export function buildGridView(input: GridViewInput): GridView | null {
     hiddenCols,
     headerW,
     headerH,
-    rowHeaderW: headerW - rowGutter,
+    rowHeaderW: showHeadings ? headerW - rowGutter : 0,
     outlineRows,
     outlineCols,
     ...range,
@@ -675,6 +684,7 @@ export function buildGridView(input: GridViewInput): GridView | null {
     workbookFontFamily: fontFamily,
     workbookFontSizePx: fontSize,
     showGrid,
+    showHeadings,
     focusCell,
     focusAt,
     selection: selectionRef.current,
