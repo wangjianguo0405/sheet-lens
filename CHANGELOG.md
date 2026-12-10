@@ -12,6 +12,17 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.49] - 2026-12-10
+
+### Improved
+
+- The ribbon is rebuilt after Excel's own: command tabs across the top — Home, Insert, Draw, Page Layout, Formulas, Data, Review, View — with icon-and-label buttons grouped under their names. Commands the viewer cannot run yet keep their place, greyed, ready to light up as they land, and the strip folds itself down as the window narrows instead of hiding commands. It does not animate.
+- The start page's search is kept when a workbook is opened from it and closed again.
+
+### Fixed
+
+- A picture anchored to a single cell was stretched when the sheet's used range was narrower than the picture; it now draws at exactly the size the file gives it, as Excel does
+
 ## [1.0.48] - 2026-12-10
 
 ### Improved
