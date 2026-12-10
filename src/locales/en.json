@@ -345,7 +345,9 @@
     "viewList": "List",
     "viewSmall": "Small icons",
     "viewMedium": "Medium icons",
-    "viewLarge": "Large icons"
+    "viewLarge": "Large icons",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",

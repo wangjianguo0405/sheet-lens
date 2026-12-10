@@ -342,7 +342,9 @@
     "viewList": "一覧",
     "viewSmall": "小さいアイコン",
     "viewMedium": "中アイコン",
-    "viewLarge": "大アイコン"
+    "viewLarge": "大アイコン",
+    "collapseSidebar": "サイドバーを折りたたむ",
+    "expandSidebar": "サイドバーを展開"
   },
   "shortcuts": {
     "title": "キーボードショートカット",

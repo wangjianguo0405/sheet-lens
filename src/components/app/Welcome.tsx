@@ -12,8 +12,11 @@ import {
   FileSpreadsheet,
   Folder,
   FolderOpen,
+  FolderTree,
   Grid2x2,
   List,
+  PanelLeftClose,
+  PanelLeftOpen,
   RotateCw,
   Rows3,
   Search,
@@ -61,6 +64,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { copyText } from "@/lib/ui/clipboard";
 import { fileInfo, type FileInfo } from "@/lib/data/fileInfo";
 import {
@@ -93,6 +97,7 @@ import {
   type HomeView,
   type HomeViewMenu,
 } from "@/lib/ui/homeView";
+import { readHomeSidebarCollapsed, storeHomeSidebarCollapsed } from "@/lib/ui/homeSidebar";
 import { readWelcomeSpot, storeWelcomeSpot } from "@/lib/ui/welcomeSpot";
 import { cn } from "@/lib/ui/utils";
 
@@ -622,6 +627,29 @@ export function Welcome({
   /** How the list is drawn: the details table, a compact list, or icons. */
   const [view, setView] = useState<HomeView>(readHomeView);
   useEffect(() => storeHomeView(view), [view]);
+  /** Whether the sidebar is folded away to its icon rail. */
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readHomeSidebarCollapsed);
+  useEffect(() => storeHomeSidebarCollapsed(sidebarCollapsed), [sidebarCollapsed]);
+  /**
+   * The rail's file-tree flyout: the icon opens the tree beside itself, like a
+   * submenu, rather than unfolding the whole sidebar.
+   */
+  const [treeOpen, setTreeOpen] = useState(false);
+  const treeClose = useRef<number | null>(null);
+  const openTree = () => {
+    if (treeClose.current !== null) window.clearTimeout(treeClose.current);
+    setTreeOpen(true);
+  };
+  const scheduleTreeClose = () => {
+    if (treeClose.current !== null) window.clearTimeout(treeClose.current);
+    treeClose.current = window.setTimeout(() => setTreeOpen(false), 220);
+  };
+  useEffect(
+    () => () => {
+      if (treeClose.current !== null) window.clearTimeout(treeClose.current);
+    },
+    [],
+  );
   /** What that folder holds — its folders and workbooks — newest read wins. */
   const [entries, setEntries] = useState<DirEntry[]>([]);
   /** Bumped to read the folder again, which the row menu's Refresh does. */
@@ -896,81 +924,191 @@ export function Welcome({
 
   return (
     <div className="flex h-full w-full">
-      <aside
-        className="flex shrink-0 flex-col border-r border-border bg-sidebar"
-        style={{ width: sidebarWidth }}
-      >
-        <div className="flex items-center gap-2 px-3 py-2.5">
-          <FileSpreadsheet className="size-4 text-muted-foreground/70" />
-          <span className="text-sm font-semibold">SheetLens</span>
-        </div>
-        <nav className="flex flex-col gap-0.5 px-2 pb-2">
-          <SideItem
-            active={folder === null && list === "recent"}
-            icon={<Clock className="size-3.5" />}
-            label={t("welcome.recent")}
-            count={recentFiles.length}
-            onClick={() => {
-              setFolder(null);
-              setList("recent");
-            }}
-          />
-          <SideItem
-            active={folder === null && list === "pinned"}
-            icon={<Star className="size-3.5" />}
-            label={t("welcome.favorites")}
-            count={pinnedFiles.length}
-            onClick={() => {
-              setFolder(null);
-              setList("pinned");
-            }}
-          />
-        </nav>
-        {treeShown && (
-          <div className="flex min-h-0 flex-1 flex-col border-t border-border pt-1">
-            <FileTree
-              currentPath={null}
-              onOpenFile={onOpenRecent}
-              onSelectFolder={selectFolder}
-              selectedPath={folder}
-              hideFiles
-            />
+      {sidebarCollapsed ? (
+        <aside className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar py-2">
+          <Hint label={t("welcome.expandSidebar")}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 w-7 p-0"
+              aria-label={t("welcome.expandSidebar")}
+              onClick={() => setSidebarCollapsed(false)}
+            >
+              <PanelLeftOpen className="size-3.5" />
+            </Button>
+          </Hint>
+          <span aria-hidden className="my-1 h-px w-6 shrink-0 bg-border" />
+          <Hint label={t("welcome.recent")}>
+            <Button
+              size="sm"
+              variant={folder === null && list === "recent" ? "secondary" : "ghost"}
+              className="h-8 w-8 p-0"
+              aria-label={t("welcome.recent")}
+              onClick={() => {
+                setFolder(null);
+                setList("recent");
+              }}
+            >
+              <Clock className="size-4" />
+            </Button>
+          </Hint>
+          <Hint label={t("welcome.favorites")}>
+            <Button
+              size="sm"
+              variant={folder === null && list === "pinned" ? "secondary" : "ghost"}
+              className="h-8 w-8 p-0"
+              aria-label={t("welcome.favorites")}
+              onClick={() => {
+                setFolder(null);
+                setList("pinned");
+              }}
+            >
+              <Star className="size-4" />
+            </Button>
+          </Hint>
+          <Popover open={treeOpen} onOpenChange={setTreeOpen}>
+            <Hint label={t("tree.title")}>
+              <PopoverTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 w-8 p-0"
+                  aria-label={t("tree.title")}
+                  aria-pressed={treeOpen}
+                  onPointerEnter={openTree}
+                  onPointerLeave={scheduleTreeClose}
+                >
+                  <FolderTree className="size-4" />
+                </Button>
+              </PopoverTrigger>
+            </Hint>
+            <PopoverContent
+              side="right"
+              align="start"
+              sideOffset={8}
+              className="h-[min(28rem,70vh)] w-72 p-0"
+              onOpenAutoFocus={(event) => event.preventDefault()}
+              onPointerEnter={openTree}
+              onPointerLeave={scheduleTreeClose}
+            >
+              <div className="flex h-full min-h-0 flex-col p-2">
+                <FileTree
+                  currentPath={null}
+                  onOpenFile={onOpenRecent}
+                  onSelectFolder={(path) => {
+                    selectFolder(path);
+                    setTreeOpen(false);
+                  }}
+                  selectedPath={folder}
+                  hideFiles
+                />
+              </div>
+            </PopoverContent>
+          </Popover>
+          <div className="mt-auto">
+            <Hint label={t("settings.title")}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 w-8 p-0"
+                aria-label={t("settings.title")}
+                onClick={onOpenSettings}
+              >
+                <Settings className="size-4" />
+              </Button>
+            </Hint>
           </div>
-        )}
-        {/* The foot of the column: the app's own row, opening the settings —
+        </aside>
+      ) : (
+        <aside
+          className="flex shrink-0 flex-col border-r border-border bg-sidebar"
+          style={{ width: sidebarWidth }}
+        >
+          <div className="flex items-center gap-2 px-3 py-2.5">
+            <FileSpreadsheet className="size-4 text-muted-foreground/70" />
+            <span className="text-sm font-semibold">SheetLens</span>
+            <Hint label={t("welcome.collapseSidebar")}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="mt-0 ml-auto h-6 w-6 p-0"
+                aria-label={t("welcome.collapseSidebar")}
+                onClick={() => setSidebarCollapsed(true)}
+              >
+                <PanelLeftClose className="size-3.5" />
+              </Button>
+            </Hint>
+          </div>
+          <nav className="flex flex-col gap-0.5 px-2 pb-2">
+            <SideItem
+              active={folder === null && list === "recent"}
+              icon={<Clock className="size-3.5" />}
+              label={t("welcome.recent")}
+              count={recentFiles.length}
+              onClick={() => {
+                setFolder(null);
+                setList("recent");
+              }}
+            />
+            <SideItem
+              active={folder === null && list === "pinned"}
+              icon={<Star className="size-3.5" />}
+              label={t("welcome.favorites")}
+              count={pinnedFiles.length}
+              onClick={() => {
+                setFolder(null);
+                setList("pinned");
+              }}
+            />
+          </nav>
+          {treeShown && (
+            <div className="flex min-h-0 flex-1 flex-col border-t border-border pt-1">
+              <FileTree
+                currentPath={null}
+                onOpenFile={onOpenRecent}
+                onSelectFolder={selectFolder}
+                selectedPath={folder}
+                hideFiles
+              />
+            </div>
+          )}
+          {/* The foot of the column: the app's own row, opening the settings —
             the way WPS keeps its account strip at the foot of its sidebar. */}
-        <div className="mt-auto border-t border-border p-2">
-          <button
-            type="button"
-            aria-label={t("settings.title")}
-            onClick={onOpenSettings}
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-          >
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#107C41] text-white">
-              <FileSpreadsheet className="size-3" />
-            </span>
-            <span className="min-w-0 flex-1 truncate font-medium">SheetLens</span>
-            <span className="relative shrink-0">
-              <Settings className="size-3.5 opacity-60" />
-              {/* A waiting release says so here, where the settings page is
+          <div className="mt-auto border-t border-border p-2">
+            <button
+              type="button"
+              aria-label={t("settings.title")}
+              onClick={onOpenSettings}
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+            >
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#107C41] text-white">
+                <FileSpreadsheet className="size-3" />
+              </span>
+              <span className="min-w-0 flex-1 truncate font-medium">SheetLens</span>
+              <span className="relative shrink-0">
+                <Settings className="size-3.5 opacity-60" />
+                {/* A waiting release says so here, where the settings page is
                   reached — the update check lives on its About page. */}
-              {updateAvailable && (
-                <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-[#107C41]" />
-              )}
-            </span>
-          </button>
-        </div>
-      </aside>
+                {updateAvailable && (
+                  <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-[#107C41]" />
+                )}
+              </span>
+            </button>
+          </div>
+        </aside>
+      )}
 
-      <Hint label={t("app.dragToResize")}>
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={t("app.resizeFileTree")}
-          onPointerDown={onStartSidebarResize}
-          className="w-1 shrink-0 cursor-col-resize transition-colors hover:bg-[#107C41]/40"
-        />
-      </Hint>
+      {!sidebarCollapsed && (
+        <Hint label={t("app.dragToResize")}>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t("app.resizeFileTree")}
+            onPointerDown={onStartSidebarResize}
+            className="w-1 shrink-0 cursor-col-resize transition-colors hover:bg-[#107C41]/40"
+          />
+        </Hint>
+      )}
 
       <main className="flex min-w-0 flex-1 flex-col p-6">
         <div className="flex items-center gap-2">
