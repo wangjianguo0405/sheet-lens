@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { CanvasGrid } from "@/components/grid/CanvasGrid";
 import type { SheetView, SheetViews } from "@/lib/model/sheetView";
-import type { CellPos } from "@/lib/data/excel";
+import type { CellPos, PageSetup } from "@/lib/data/excel";
 import type { Point } from "@/lib/core/geometry";
 import { AppDialogs } from "@/components/dialogs/AppDialogs";
 import { AppMenu } from "@/components/app/AppMenu";
@@ -143,6 +143,8 @@ export default function App() {
    */
   const [showGrid, setShowGrid] = useState(true);
   const [showHeadings, setShowHeadings] = useState(true);
+  /** The page setup of the sheet on screen, for the Scale to Fit group. */
+  const [pageSetup, setPageSetup] = useState<PageSetup | null>(null);
   /** Where a cell's right-click put the mini toolbar, or null when it is away. */
   const [miniToolbar, setMiniToolbar] = useState<Point | null>(null);
   const closeMiniToolbar = useCallback(() => setMiniToolbar(null), []);
@@ -579,6 +581,7 @@ export default function App() {
                   onView={handleView}
                   zoom={zoom}
                   onZoom={setZoom}
+                  pageSetup={pageSetup}
                   showGrid={showGrid}
                   onToggleGridLines={toggleGridLines}
                   showHeadings={showHeadings}
@@ -656,6 +659,7 @@ export default function App() {
                         onEdit={recordGridEdit}
                         onDetail={setDetail}
                         onExtent={handleExtent}
+                        onPageSetup={setPageSetup}
                         onFiltered={setFiltered}
                         onSheetStep={handleSheetStep}
                         reveal={reveal}

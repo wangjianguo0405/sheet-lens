@@ -55,6 +55,8 @@ import {
   MessageSquare,
   MessageSquarePlus,
   MousePointer2,
+  MoveHorizontal,
+  MoveVertical,
   Omega,
   Paintbrush,
   Palette,
@@ -70,6 +72,7 @@ import {
   RotateCw,
   Rows3,
   Ruler,
+  Scaling,
   Scissors,
   Scan,
   Search,
@@ -108,6 +111,7 @@ import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/shared/Hint";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import type { ActiveCellStyle, CellFormat } from "@/lib/model/formats";
+import type { PageSetup } from "@/lib/data/excel";
 import type { ViewMode } from "@/lib/core/viewMode";
 import type { Point } from "@/lib/core/geometry";
 import { listFonts } from "@/lib/data/fonts";
@@ -210,6 +214,8 @@ interface RibbonProps {
   /** The grid's zoom, in percent. */
   zoom: number;
   onZoom: (zoom: number) => void;
+  /** The page setup of the sheet on screen, for the Scale to Fit group. */
+  pageSetup: PageSetup | null;
   /**
    * Whether the sheet on screen shows Excel's gridlines and row/column
    * headings. View > Show and Page Layout > Sheet Options are the same two
@@ -266,6 +272,7 @@ export function Ribbon({
   onView,
   zoom,
   onZoom,
+  pageSetup,
   showGrid,
   onToggleGridLines,
   showHeadings,
@@ -279,6 +286,21 @@ export function Ribbon({
   const family = activeStyle?.family ?? null;
   const horizontal = style?.horizontal ?? null;
   const vertical = style?.vertical ?? "bottom";
+  /**
+   * Scale to Fit's three values, as the sheet on screen has them: a width or
+   * height is a page count only while fit-to-page is on, and the percentage is
+   * the paper scale the file carries.
+   */
+  const fitPages = (count: number) => t("ribbon.pageCount", { count });
+  const widthValue =
+    pageSetup?.fitToPage && pageSetup.fitToWidth > 0
+      ? fitPages(pageSetup.fitToWidth)
+      : t("ribbon.automatic");
+  const heightValue =
+    pageSetup?.fitToPage && pageSetup.fitToHeight > 0
+      ? fitPages(pageSetup.fitToHeight)
+      : t("ribbon.automatic");
+  const scaleValue = `${pageSetup?.scale ?? 100}%`;
   /**
    * What the machine actually has, asked for once. The built-in list stands
    * until the answer arrives, and for good if there is none.
@@ -751,27 +773,42 @@ export function Ribbon({
         <RibbonLarge icon={<ListOrdered />} label={t("ribbon.printTitles")} disabled />
       </Group>
       <Group label={t("ribbon.scaleToFit")}>
-        <RibbonField label={t("ribbon.width")} value={t("ribbon.automatic")} />
-        <RibbonField label={t("ribbon.height")} value={t("ribbon.automatic")} />
+        <div className="grid grid-cols-[1rem_auto_auto] items-center gap-x-1.5 gap-y-0.5">
+          <RibbonField icon={<MoveHorizontal />} label={t("ribbon.width")} value={widthValue} />
+          <RibbonField icon={<MoveVertical />} label={t("ribbon.height")} value={heightValue} />
+          <RibbonField
+            icon={<Scaling />}
+            label={t("ribbon.scalePercent")}
+            value={scaleValue}
+            spinner
+          />
+        </div>
       </Group>
       <Group label={t("ribbon.sheetOptions")}>
-        <div className="grid grid-cols-[auto_auto_auto] items-center gap-x-2 gap-y-1">
-          <span />
-          <span className="text-center text-[9px] leading-none text-muted-foreground/70">
-            {t("ribbon.checkView")}
-          </span>
-          <span className="text-center text-[9px] leading-none text-muted-foreground/70">
-            {t("ribbon.checkPrint")}
-          </span>
-          <span className="text-[10px] leading-none">{t("ribbon.gridlines")}</span>
-          <RibbonCheck checked={showGrid} onClick={onToggleGridLines} />
-          <RibbonCheck />
-          <span className="text-[10px] leading-none">{t("ribbon.headings")}</span>
-          <RibbonCheck checked={showHeadings} onClick={onToggleHeadings} />
-          <RibbonCheck />
-          <span className="text-[10px] leading-none">{t("ribbon.rightToLeft")}</span>
-          <RibbonCheck />
-          <span />
+        <div className="flex items-stretch gap-2">
+          <div className="flex flex-col items-start gap-1">
+            <span className="text-[10px] leading-none text-muted-foreground/80">
+              {t("ribbon.gridlines")}
+            </span>
+            <RibbonCheck
+              label={t("ribbon.checkView")}
+              checked={showGrid}
+              onClick={onToggleGridLines}
+            />
+            <RibbonCheck label={t("ribbon.checkPrint")} />
+          </div>
+          <div className="w-px bg-border" />
+          <div className="flex flex-col items-start gap-1">
+            <span className="text-[10px] leading-none text-muted-foreground/80">
+              {t("ribbon.headings")}
+            </span>
+            <RibbonCheck
+              label={t("ribbon.checkView")}
+              checked={showHeadings}
+              onClick={onToggleHeadings}
+            />
+            <RibbonCheck label={t("ribbon.checkPrint")} />
+          </div>
         </div>
       </Group>
     </>

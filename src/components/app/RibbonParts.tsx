@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, ChevronDown, PaintBucket } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, PaintBucket } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -333,12 +333,39 @@ export function RibbonCombo({
   );
 }
 
-/** A labeled box, as page layout's width and height show their values. */
-export function RibbonField({ label, value }: { label: string; value: string }) {
+/**
+ * A row of page layout's Scale to Fit group: the pictogram, the label, and the
+ * box the value sits in. Written as `contents` so the rows of one group share
+ * one grid — the labels differ in length and the boxes still line up, as
+ * Excel's do.
+ */
+export function RibbonField({
+  icon,
+  label,
+  value,
+  spinner = false,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  spinner?: boolean;
+}) {
   return (
-    <div className="flex flex-col items-start gap-0.5">
-      <span className="text-[10px] leading-none text-muted-foreground/80">{label}</span>
-      <RibbonCombo text={value} title={label} disabled />
+    <div className="contents">
+      <span aria-hidden className="text-muted-foreground/70 [&>svg]:size-4">
+        {icon}
+      </span>
+      <span className="text-[11px] leading-none whitespace-nowrap text-muted-foreground/80">
+        {label}:
+      </span>
+      <span className="flex h-6 w-[86px] items-center justify-between gap-1 rounded-[2px] border border-input px-1.5 text-[11px] opacity-50">
+        <span className="truncate">{value}</span>
+        {spinner ? (
+          <ChevronsUpDown className="size-3 shrink-0 opacity-60" />
+        ) : (
+          <ChevronDown className="size-3 shrink-0 opacity-60" />
+        )}
+      </span>
     </div>
   );
 }

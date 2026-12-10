@@ -57,6 +57,7 @@ import {
   type CellStyle,
   type MergeRect,
   type NoteCell,
+  type PageSetup,
   type RichRun,
   type SheetInfo,
   type SheetLayout,
@@ -225,6 +226,8 @@ interface GridProps {
   onDetail?: (cell: Cell | null) => void;
   /** The extent actually on screen, which can exceed calamine's range. */
   onExtent?: (rows: number, cols: number) => void;
+  /** The sheet's page setup, for the ribbon's Scale to Fit group. */
+  onPageSetup?: (setup: PageSetup | null) => void;
   /**
    * How many rows the sheet's filter is hiding, or null when it is hiding none.
    * The status bar says it, which is where Excel says it too.
@@ -460,6 +463,7 @@ export function CanvasGrid({
   onSearchValue,
   onDetail,
   onExtent,
+  onPageSetup,
   onFiltered,
   onSheetStep,
   onEdit,
@@ -2479,6 +2483,10 @@ export function CanvasGrid({
     const sheetCols = Math.max(sheet.cols, layout?.cols ?? 0);
     onExtent?.(sheetRows, sheetCols);
   }, [onExtent, sheet.rows, sheet.cols, layout]);
+
+  useEffect(() => {
+    onPageSetup?.(layout?.pageSetup ?? null);
+  }, [onPageSetup, layout]);
 
   // --- hit testing ---
   /**
