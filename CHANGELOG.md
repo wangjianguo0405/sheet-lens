@@ -12,6 +12,16 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.47] - 2026-12-10
+
+### Improved
+
+- The top toolbar is folded into one menu button at the head of the tab strip (File, View, Help), so the tab strip is the window's first row and the sheet gets the room back; the tabs now look like a browser's — a pinned Home tab first, the active tab a white card with rounded feet, the workbook's own mark, and a close button always in reach
+- Undo and redo moved into an Edit group at the head of the ribbon
+- The start page remembers the folder picked in its tree, so opening a workbook and coming back stays there, and the open dialog starts in that folder — or in the folder of the workbook opened last
+- Settings moved to the foot of the start page's sidebar: the language, the automatic update check, the version and the project's address; a new Updates page lists what changed in each version and checks by hand
+- A waiting release marks the settings entry with a dot
+
 ## [1.0.46] - 2026-12-09
 
 ### Fixed
