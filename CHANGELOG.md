@@ -12,6 +12,24 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.50] - 2026-12-10
+
+### Added
+
+- Zoom to Selection on the View tab fits the selection to the window: a block by both of its sides, whole rows by their height and whole columns by their width, and a merged cell by the whole merged region.
+- The start page opens a workbook or a folder on a double click, as Explorer does; a single click only selects the row. Back and Forward buttons walk the folders visited, and the mouse's own side buttons do the same.
+- The start page's file list draws as details, a compact list or icons: Ctrl+wheel over it steps a size at a time — details and the list at three sizes each, then small, medium and large icons — and the button beside the count picks a view outright. The choice is remembered.
+- The start page's sidebar folds to an icon rail: Recent and Favorites switch the list without unfolding it, and the file tree opens beside its icon the way a submenu does.
+
+### Improved
+
+- The ribbon follows Excel more closely. Sheet Options is two stacks of View and Print boxes for gridlines and headings; Scale to Fit shows the file's own scale and page counts; the Outline group gains Excel's carets and the Show/Hide Detail rows; the clipboard's Paste and Copy take Excel's carets and Paste follows the length of its word; the Editing group is three small rows beside two large menus, and Borders wears its dashed-cell glyph.
+- The View tab's Gridlines and Headings switches now work, reading the sheet's own settings, and the same switches on Page Layout stay in step. Filtering takes Excel's funnel, the page-break button a divider icon of its own, and Page Break Preview its own icon too.
+
+### Fixed
+
+- Zoom to Selection measured a merged cell as a single cell, which pinned the zoom at 400% on a merged region; it now fits the whole merge.
+
 ## [1.0.49] - 2026-12-10
 
 ### Improved
