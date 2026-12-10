@@ -350,12 +350,15 @@ export function RibbonSmall({
   title,
   onClick,
   disabled = false,
+  caret = false,
 }: {
   icon: ReactNode;
   label: string;
   title?: string;
   onClick?: () => void;
   disabled?: boolean;
+  /** The row opens a menu, as Excel's Copy does — draw its caret. */
+  caret?: boolean;
 }) {
   return (
     <Hint label={title ?? label}>
@@ -365,12 +368,13 @@ export function RibbonSmall({
         data-ribbon-button
         disabled={disabled}
         onClick={onClick}
-        className="h-6 justify-start gap-1.5 rounded-[2px] px-1.5 text-xs font-normal [&_svg]:size-[15px]!"
+        className="flex h-6 items-center justify-start gap-1.5 rounded-[2px] px-1.5 text-xs font-normal [&_svg]:size-[15px]!"
       >
         {icon}
-        <span data-ribbon-label className="whitespace-nowrap">
+        <span data-ribbon-label className="flex-1 text-left whitespace-nowrap">
           {label}
         </span>
+        {caret ? <ChevronDown className="size-3 shrink-0 opacity-60" /> : null}
       </Button>
     </Hint>
   );
@@ -648,6 +652,38 @@ export function FillColorSplit({
           <ColorPalette variant="dropdown" current={color} onPick={onPick} />
         </DropdownMenuContent>
       </DropdownMenu>
+    </div>
+  );
+}
+
+/**
+ * The borders control: the cell with its dashed rule and the caret beside it,
+ * both greyed until borders have a command — the place Excel gives them.
+ */
+export function BordersSplit({ title }: { title: string }) {
+  return (
+    <div className="flex items-stretch">
+      <Hint label={title}>
+        <Button size="sm" variant="ghost" disabled className="h-7 rounded-r-none px-1.5">
+          <svg
+            viewBox="0 0 24 24"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeDasharray="2.2 2.2"
+            aria-hidden
+          >
+            <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
+            <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+          </svg>
+        </Button>
+      </Hint>
+      <Hint label={title}>
+        <Button size="sm" variant="ghost" disabled className="h-7 rounded-l-none px-0.5">
+          <ChevronDown className="size-3" />
+        </Button>
+      </Hint>
     </div>
   );
 }

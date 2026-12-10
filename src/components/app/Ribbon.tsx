@@ -9,7 +9,7 @@ import {
   AlignRight,
   AlignStartVertical,
   ArrowDown,
-  ArrowDownToLine,
+  ArrowDownAZ,
   ArrowDownUp,
   ArrowLeft,
   ArrowRight,
@@ -37,7 +37,6 @@ import {
   FileText,
   FunctionSquare,
   Funnel,
-  Grid2x2,
   Grid2x2Plus,
   Grid2x2X,
   Highlighter,
@@ -88,6 +87,7 @@ import {
   Sparkles,
   SpellCheck,
   SplitSquareHorizontal,
+  SquareArrowDown,
   SquareCheck,
   SquareDashed,
   Strikethrough,
@@ -121,6 +121,7 @@ import { listFonts } from "@/lib/data/fonts";
 import { cn } from "@/lib/ui/utils";
 import {
   FONT_FAMILIES,
+  BordersSplit,
   FillColorSplit,
   FontColorSplit,
   FontFamilySelect,
@@ -461,16 +462,16 @@ export function Ribbon({
             aria-label={t("ribbon.paste")}
             data-ribbon-large
             disabled
-            className="relative flex h-[58px] w-16 flex-col items-center justify-center gap-1 rounded-[3px] px-2 pr-4 text-xs leading-none font-normal"
+            className="relative flex h-[58px] min-w-[56px] flex-col items-center justify-center gap-1 rounded-[3px] px-2 pb-2.5 text-xs leading-none font-normal"
           >
             <ClipboardPaste className="size-[26px]" />
             <span className="whitespace-nowrap">{t("ribbon.paste")}</span>
-            <ChevronDown className="absolute right-0.5 bottom-0.5 size-2.5 opacity-60" />
+            <ChevronDown className="absolute bottom-0 left-1/2 size-3 -translate-x-1/2 opacity-60" />
           </Button>
         </Hint>
         <div className="flex flex-col justify-center gap-0.5">
           <RibbonSmall icon={<Scissors />} label={t("ribbon.cut")} disabled />
-          <RibbonSmall icon={<Copy />} label={t("ribbon.copy")} disabled />
+          <RibbonSmall icon={<Copy />} label={t("ribbon.copy")} disabled caret />
           <RibbonSmall icon={<Paintbrush />} label={t("ribbon.formatPainter")} disabled />
         </div>
       </Group>
@@ -530,9 +531,9 @@ export function Ribbon({
               <Superscript />
             </RibbonIcon>
 
-            <FontColorSplit color={fontColor} onPick={onFontColor} />
-            {tile(<Grid2x2 />, t("ribbon.borders"))}
+            <BordersSplit title={t("ribbon.borders")} />
             <FillColorSplit color={markColor} onPick={onMark} />
+            <FontColorSplit color={fontColor} onPick={onFontColor} />
           </div>
         </div>
       </Group>
@@ -658,36 +659,33 @@ export function Ribbon({
       </Group>
 
       <Group label={t("ribbon.editing")}>
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-0.5">
-            {tile(<Sigma />, t("ribbon.autoSum"))}
-            <RibbonMenuButton icon={<ArrowDownToLine />} label={t("ribbon.fill")} disabled />
-          </div>
-          <div className="flex items-center gap-0.5">
-            <RibbonMenuButton icon={<ArrowDownUp />} label={t("ribbon.sortFilter")}>
-              <DropdownMenuItem className="text-xs" icon={<ArrowUp />} disabled>
-                {t("ribbon.sortAsc")}
-              </DropdownMenuItem>
-              <DropdownMenuItem className="text-xs" icon={<ArrowDown />} disabled>
-                {t("ribbon.sortDesc")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-xs" icon={<Funnel />} onSelect={onToggleFilter}>
-                {filterOn ? t("ribbon.clearFilter") : t("ribbon.filter")}
-              </DropdownMenuItem>
-            </RibbonMenuButton>
-            <RibbonMenuButton icon={<Eraser />} label={t("ribbon.clear")} disabled />
-          </div>
+        <div className="grid gap-0.5">
+          <RibbonSmall icon={<Sigma />} label={t("ribbon.autoSum")} caret disabled />
+          <RibbonSmall icon={<SquareArrowDown />} label={t("ribbon.fill")} caret disabled />
+          <RibbonSmall icon={<Eraser />} label={t("ribbon.clear")} caret disabled />
         </div>
 
-        <RibbonMenuButton icon={<Search />} label={t("ribbon.findSelect")}>
+        <RibbonLargeMenu icon={<ArrowDownAZ />} label={t("ribbon.sortFilter")} caret>
+          <DropdownMenuItem className="text-xs" icon={<ArrowUp />} disabled>
+            {t("ribbon.sortAsc")}
+          </DropdownMenuItem>
+          <DropdownMenuItem className="text-xs" icon={<ArrowDown />} disabled>
+            {t("ribbon.sortDesc")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem className="text-xs" icon={<Funnel />} onSelect={onToggleFilter}>
+            {filterOn ? t("ribbon.clearFilter") : t("ribbon.filter")}
+          </DropdownMenuItem>
+        </RibbonLargeMenu>
+
+        <RibbonLargeMenu icon={<Search />} label={t("ribbon.findSelect")} caret>
           <DropdownMenuItem className="text-xs" icon={<Search />} onSelect={onFind}>
             {t("ribbon.find")}
           </DropdownMenuItem>
           <DropdownMenuItem className="text-xs" icon={<Crosshair />} onSelect={onGoTo}>
             {t("ribbon.goTo")}
           </DropdownMenuItem>
-        </RibbonMenuButton>
+        </RibbonLargeMenu>
       </Group>
     </>
   );
