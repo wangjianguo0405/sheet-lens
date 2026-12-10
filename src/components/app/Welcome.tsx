@@ -417,6 +417,13 @@ function FileRow({
 }
 
 /**
+ * The search text survives leaving the start page for a workbook and coming
+ * back. The page unmounts while a workbook is open, so its own state would go
+ * with it; the rows are derived from the query and the lists again.
+ */
+let lastQuery = "";
+
+/**
  * The start page: the lists and folder tree on the left, the workbooks on the
  * right as a table that can be searched, filtered by format, and sorted by the
  * order they were last opened in.
@@ -445,7 +452,11 @@ export function Welcome({
   const [list, setList] = useState<"recent" | "pinned">(spot.list);
   /** The tab above the table: everything, or only the workbooks. */
   const [category, setCategory] = useState<"all" | "sheet">("all");
-  const [query, setQuery] = useState("");
+  const [query, setQueryState] = useState(lastQuery);
+  const setQuery = (value: string) => {
+    lastQuery = value;
+    setQueryState(value);
+  };
   /** Size and modification time, by path; a missing file simply has none. */
   const [meta, setMeta] = useState<Record<string, FileInfo>>({});
   /** The folder the table is showing; null for the recent and pinned lists. */

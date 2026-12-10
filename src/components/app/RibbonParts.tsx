@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronDown, PaintBucket } from "lucide-react";
+import { Check, ChevronDown, PaintBucket } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -35,22 +35,360 @@ export const FONT_FAMILIES = [
 ];
 
 /**
- * One labelled block of the ribbon. The label sits under its controls the way
- * Excel's group names do, and a rule between groups is what tells one from the
- * next — without it a row of small icons reads as one undifferentiated strip.
+ * One block of the ribbon: its controls above, its name under them, the way
+ * Excel draws a group. `data-ribbon-group` is what the fit pass counts when it
+ * has to take labels away, and what draws the hairline to the next group.
  */
 export function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex shrink-0 flex-col justify-between gap-1 border-l border-border px-2 first:border-l-0 first:pl-0">
-      <div className="flex items-center gap-0.5">{children}</div>
-      <span className="text-center text-[9px] leading-none tracking-wide text-muted-foreground/80 uppercase">
+    <section
+      data-ribbon-group
+      aria-label={label}
+      className="flex shrink-0 flex-col items-center justify-between gap-1"
+    >
+      <div className="flex flex-1 items-center gap-0.5">{children}</div>
+      <span className="text-center text-[10px] leading-none whitespace-nowrap text-muted-foreground/80">
         {label}
       </span>
+    </section>
+  );
+}
+
+/**
+ * A command button: icon beside its label, the 12px row the Home tab uses.
+ * This viewer's commands are fewer than Excel's, and a command it cannot run
+ * keeps its place, greyed, so the strip reads the same and lights up a tile at
+ * a time as commands land.
+ */
+export function RibbonButton({
+  icon,
+  label,
+  title,
+  onClick,
+  disabled = false,
+  pressed,
+}: {
+  icon: ReactNode;
+  label?: string;
+  title?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  pressed?: boolean;
+}) {
+  return (
+    <Hint label={title ?? label ?? ""}>
+      <Button
+        size="sm"
+        variant={pressed ? "secondary" : "ghost"}
+        data-ribbon-button
+        aria-label={title ?? label}
+        aria-pressed={pressed}
+        disabled={disabled}
+        onClick={onClick}
+        className="h-7 min-w-0 justify-start gap-1.5 rounded-[3px] px-2 text-xs font-normal"
+      >
+        <span className="flex shrink-0 items-center [&_svg]:size-[15px]!">{icon}</span>
+        {label ? (
+          <span data-ribbon-label className="truncate">
+            {label}
+          </span>
+        ) : null}
+      </Button>
+    </Hint>
+  );
+}
+
+/** The tall button: a large glyph over its label, for the commands that lead a band. */
+export function RibbonLarge({
+  icon,
+  label,
+  title,
+  onClick,
+  disabled = false,
+  pressed,
+}: {
+  icon: ReactNode;
+  label: string;
+  title?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  pressed?: boolean;
+}) {
+  return (
+    <Hint label={title ?? label}>
+      <Button
+        size="sm"
+        variant={pressed ? "secondary" : "ghost"}
+        data-ribbon-large
+        aria-label={title ?? label}
+        aria-pressed={pressed}
+        disabled={disabled}
+        onClick={onClick}
+        className="flex h-auto! min-h-[58px] min-w-14 flex-col items-center justify-center gap-1 rounded-[3px] px-2 text-xs font-normal"
+      >
+        <span className="flex items-center justify-center [&_svg]:size-[26px]!">{icon}</span>
+        <span data-ribbon-label="large" className="flex h-9 w-11 items-center justify-center">
+          <span className="line-clamp-3 text-center text-[11px] leading-none whitespace-normal">
+            {label}
+          </span>
+        </span>
+      </Button>
+    </Hint>
+  );
+}
+
+/** The tall button with a menu behind it, for the commands that open a list. */
+export function RibbonLargeMenu({
+  icon,
+  label,
+  title,
+  disabled = false,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  title?: string;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
+  const face = (
+    <Button
+      size="sm"
+      variant="ghost"
+      data-ribbon-large
+      aria-label={title ?? label}
+      disabled={disabled}
+      className="relative flex h-auto! min-h-[58px] min-w-14 flex-col items-center justify-center gap-1 rounded-[3px] px-2 text-xs font-normal"
+    >
+      <span className="flex items-center justify-center [&_svg]:size-[26px]!">{icon}</span>
+      <span data-ribbon-label="large" className="flex h-9 w-11 items-center justify-center">
+        <span className="line-clamp-3 text-center text-[11px] leading-none whitespace-normal">
+          {label}
+        </span>
+      </span>
+      <ChevronDown className="absolute right-0.5 bottom-0.5 size-3 opacity-60" />
+    </Button>
+  );
+  if (disabled || !children) {
+    return <Hint label={title ?? label}>{face}</Hint>;
+  }
+  return (
+    <DropdownMenu>
+      <Hint label={title ?? label}>
+        <DropdownMenuTrigger asChild>{face}</DropdownMenuTrigger>
+      </Hint>
+      <DropdownMenuContent data-ribbon-menu align="start" className="min-w-44">
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The same row with a menu behind it, for the commands Excel gives a caret.
+ * A disabled one keeps the caret drawn but opens nothing.
+ */
+export function RibbonMenuButton({
+  icon,
+  label,
+  title,
+  disabled = false,
+  compact = false,
+  children,
+}: {
+  icon: ReactNode;
+  label?: string;
+  title?: string;
+  disabled?: boolean;
+  compact?: boolean;
+  children?: ReactNode;
+}) {
+  const face = (
+    <Button
+      size="sm"
+      variant="ghost"
+      data-ribbon-button
+      aria-label={title ?? label}
+      disabled={disabled}
+      className={cn(
+        "h-7 min-w-0 justify-start gap-1.5 rounded-[3px] px-2 text-xs font-normal",
+        compact && "h-5 gap-1 px-1.5 text-[10px] [&_svg]:size-3.5",
+      )}
+    >
+      <span className="flex shrink-0 items-center [&_svg]:size-[15px]!">{icon}</span>
+      {label ? (
+        <span data-ribbon-label className="truncate">
+          {label}
+        </span>
+      ) : null}
+      <ChevronDown className="size-3 shrink-0 opacity-60" />
+    </Button>
+  );
+  if (disabled || !children) {
+    return <Hint label={title ?? label ?? ""}>{face}</Hint>;
+  }
+  return (
+    <DropdownMenu>
+      <Hint label={title ?? label ?? ""}>
+        <DropdownMenuTrigger asChild>{face}</DropdownMenuTrigger>
+      </Hint>
+      <DropdownMenuContent data-ribbon-menu align="start" className="min-w-44">
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** An icon-only ribbon switch, the height of the rows beside it. */
+export function RibbonIcon({
+  pressed,
+  onClick,
+  title,
+  disabled = false,
+  children,
+}: {
+  pressed?: boolean;
+  onClick?: () => void;
+  title: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Hint label={title}>
+      <Button
+        size="sm"
+        variant={pressed ? "secondary" : "ghost"}
+        className="h-7 w-7 rounded-[3px] p-0 [&_svg]:size-[15px]!"
+        onClick={onClick}
+        disabled={disabled}
+        aria-pressed={pressed}
+        aria-label={title}
+      >
+        {children}
+      </Button>
+    </Hint>
+  );
+}
+
+/** A compact icon-and-word row, for the stack beside a large paste tile. */
+export function RibbonSmall({
+  icon,
+  label,
+  title,
+  onClick,
+  disabled = false,
+}: {
+  icon: ReactNode;
+  label: string;
+  title?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Hint label={title ?? label}>
+      <Button
+        size="sm"
+        variant="ghost"
+        data-ribbon-button
+        disabled={disabled}
+        onClick={onClick}
+        className="h-6 justify-start gap-1.5 rounded-[2px] px-1.5 text-xs font-normal [&_svg]:size-[15px]!"
+      >
+        {icon}
+        <span data-ribbon-label className="whitespace-nowrap">
+          {label}
+        </span>
+      </Button>
+    </Hint>
+  );
+}
+
+/** A ribbon combo box: the face Excel's font and number boxes wear. */
+export function RibbonCombo({
+  text,
+  title,
+  disabled = false,
+  className,
+}: {
+  text: string;
+  title: string;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <Hint label={title}>
+      <div
+        aria-label={title}
+        aria-disabled={disabled}
+        className={cn(
+          "flex h-7 min-w-14 items-center justify-between gap-1 rounded-[3px] border border-input px-2 text-xs",
+          disabled && "opacity-50",
+          className,
+        )}
+      >
+        <span className="truncate">{text}</span>
+        <ChevronDown className="size-3 shrink-0 opacity-60" />
+      </div>
+    </Hint>
+  );
+}
+
+/** A labeled box, as page layout's width and height show their values. */
+export function RibbonField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col items-start gap-0.5">
+      <span className="text-[10px] leading-none text-muted-foreground/80">{label}</span>
+      <RibbonCombo text={value} title={label} disabled />
     </div>
   );
 }
 
-/** A ribbon button that reads as pressed, for the toggles among them. */
+/** A check box in a ribbon group, drawn off until its command exists. */
+export function RibbonCheck({
+  label,
+  checked = false,
+  onClick,
+  disabled = false,
+}: {
+  label?: string;
+  checked?: boolean;
+  onClick?: () => void;
+  disabled?: boolean;
+}) {
+  const body = (
+    <>
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-3 items-center justify-center rounded-[2px] border border-input",
+          checked && "border-foreground/60 bg-foreground/60",
+          disabled && "opacity-50",
+        )}
+      >
+        {checked ? <Check className="size-2 text-background" /> : null}
+      </span>
+      {label ?? null}
+    </>
+  );
+  if (!onClick) {
+    return (
+      <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">{body}</span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      aria-pressed={checked}
+      className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
+    >
+      {body}
+    </button>
+  );
+}
+
+/** A ribbon button that reads as pressed, for the mini toolbar's toggles. */
 export function Toggle({
   pressed,
   onClick,
@@ -67,7 +405,7 @@ export function Toggle({
       <Button
         size="sm"
         variant={pressed ? "secondary" : "ghost"}
-        className="h-6 min-w-6 gap-1 px-1 text-[11px]"
+        className="h-7 min-w-7 gap-1 px-1 text-xs"
         onClick={onClick}
         aria-pressed={pressed}
         aria-label={title}
@@ -84,6 +422,7 @@ export function Toggle({
  * leaving the box, and the box then takes the size in force again.
  */
 export function SizeBox({ sizePx, onPick }: { sizePx: number; onPick: (sizePx: number) => void }) {
+  const { t } = useTranslation();
   const points = Math.round(((sizePx * 3) / 4) * 10) / 10;
   const [draft, setDraft] = useState(String(points));
   useEffect(() => setDraft(String(points)), [points]);
@@ -108,7 +447,8 @@ export function SizeBox({ sizePx, onPick }: { sizePx: number; onPick: (sizePx: n
           (event.target as HTMLInputElement).blur();
         }
       }}
-      className="h-6 w-11 rounded-sm border border-input bg-transparent px-1 text-[11px] tabular-nums outline-none focus-visible:border-ring"
+      aria-label={t("ribbon.fontSize")}
+      className="h-7 w-11 rounded-[3px] border border-input bg-transparent px-1.5 text-xs tabular-nums outline-none focus-visible:border-ring"
     />
   );
 }
@@ -137,8 +477,8 @@ export function FontFamilySelect({
             size="sm"
             variant="ghost"
             className={cn(
-              "h-6 justify-between gap-1 px-1.5 text-[11px] font-normal",
-              compact ? "max-w-24" : "max-w-32",
+              "h-7 justify-between gap-1 rounded-[3px] border border-input px-1.5 text-xs font-normal",
+              compact ? "max-w-24" : "min-w-36 max-w-52",
             )}
           >
             <span className="truncate">{family ?? t("ribbon.defaultFont")}</span>
@@ -146,7 +486,11 @@ export function FontFamilySelect({
           </Button>
         </DropdownMenuTrigger>
       </Hint>
-      <DropdownMenuContent align="start" className="max-h-80 min-w-44 overflow-y-auto">
+      <DropdownMenuContent
+        data-ribbon-menu
+        align="start"
+        className="max-h-80 min-w-44 overflow-y-auto"
+      >
         <DropdownMenuRadioGroup value={family ?? ""} onValueChange={(value) => onPick(value)}>
           {fonts.map((name) => (
             <DropdownMenuRadioItem
@@ -179,11 +523,11 @@ export function FillColorSplit({
         <Button
           size="sm"
           variant="ghost"
-          className="h-6 rounded-r-none px-1.5"
+          className="h-7 rounded-r-none px-1.5"
           onClick={() => onPick(color)}
         >
           <span className="flex flex-col items-center justify-center">
-            <PaintBucket className="size-3.5" />
+            <PaintBucket className="size-4" />
             <span
               aria-hidden
               className="mt-px h-[3px] w-4 rounded-[1px] ring-1 ring-foreground/20 ring-inset"
@@ -195,12 +539,12 @@ export function FillColorSplit({
       <DropdownMenu>
         <Hint label={t("toolbar.fill")}>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="ghost" className="h-6 rounded-l-none px-0.5">
+            <Button size="sm" variant="ghost" className="h-7 rounded-l-none px-0.5">
               <ChevronDown className="size-3" />
             </Button>
           </DropdownMenuTrigger>
         </Hint>
-        <DropdownMenuContent align="start" className="min-w-[13.5rem]">
+        <DropdownMenuContent data-ribbon-menu align="start" className="min-w-[13.5rem]">
           <ColorPalette variant="dropdown" current={color} onPick={onPick} />
         </DropdownMenuContent>
       </DropdownMenu>
@@ -223,7 +567,7 @@ export function FontColorSplit({
         <Button
           size="sm"
           variant="ghost"
-          className="h-6 rounded-r-none px-1.5"
+          className="h-7 rounded-r-none px-1.5"
           // On the press rather than the click: the press is what would take the
           // focus, and with it the field's selection. Painting on it leaves the
           // field open and the stretch still selected.
@@ -234,7 +578,7 @@ export function FontColorSplit({
           aria-label={t("ribbon.fontColor")}
         >
           <span className="flex flex-col items-center justify-center">
-            <span className="text-[11px] leading-none font-semibold">A</span>
+            <span className="text-xs leading-none font-semibold">A</span>
             <span
               aria-hidden
               className="mt-px h-[3px] w-4 rounded-[1px] ring-1 ring-foreground/20 ring-inset"
@@ -249,14 +593,14 @@ export function FontColorSplit({
             <Button
               size="sm"
               variant="ghost"
-              className="h-6 rounded-l-none px-0.5"
+              className="h-7 rounded-l-none px-0.5"
               aria-label={t("ribbon.moreFontColors")}
             >
               <ChevronDown className="size-3" />
             </Button>
           </DropdownMenuTrigger>
         </Hint>
-        <DropdownMenuContent align="start" className="min-w-[13.5rem]">
+        <DropdownMenuContent data-ribbon-menu align="start" className="min-w-[13.5rem]">
           <ColorPalette
             variant="dropdown"
             current={color}

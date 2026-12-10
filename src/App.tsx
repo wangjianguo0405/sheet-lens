@@ -528,6 +528,12 @@ export default function App() {
                   onGroup={applyOutline}
                   focusCell={focusCell}
                   onToggleFocusCell={() => setFocusCell((on) => !on)}
+                  onFind={() => setSearchOpen(true)}
+                  onGoTo={() => setGotoOpen(true)}
+                  view={view}
+                  onView={handleView}
+                  zoom={zoom}
+                  onZoom={setZoom}
                   miniToolbar={miniToolbar}
                   onCloseMiniToolbar={closeMiniToolbar}
                 />

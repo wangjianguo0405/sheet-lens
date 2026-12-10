@@ -153,3 +153,77 @@ html.tab-dragging,
 html.tab-dragging * {
   cursor: grabbing !important;
 }
+
+/* ── Ribbon band ──────────────────────────────────────────────────────────
+ * The fit pass in Ribbon.tsx sets `data-tight` on the band and
+ * `data-icons-only` on the groups it has taken the labels from. The band's
+ * own metrics and the hairlines between groups live here so the two states
+ * can restyle them without a class for every control. */
+[data-ribbon-group] {
+  position: relative;
+  padding: 2px 8px;
+}
+[data-ribbon-group]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 0;
+  bottom: 2px;
+  width: 1px;
+  background: var(--border);
+}
+[data-ribbon-group]:last-child::after {
+  display: none;
+}
+[data-ribbon-body][data-tight] {
+  gap: 0;
+  padding-inline: 6px;
+}
+[data-ribbon-body][data-tight] > [data-ribbon-group] {
+  padding-inline: 5px;
+}
+[data-ribbon-body][data-tight] [data-ribbon-button] {
+  min-width: 0;
+  padding-inline: 5px;
+}
+[data-ribbon-body][data-tight] [data-ribbon-large] {
+  min-width: 0;
+  padding-inline: 5px;
+}
+/* Icons-only takes the words off the small rows; a large tile keeps its
+ * label, as the reference ribbon does — hiding it shrank the tile and pulled
+ * its icon off the line the other tiles' icons sit on. */
+[data-ribbon-group][data-icons-only] [data-ribbon-label]:not([data-ribbon-label="large"]) {
+  display: none;
+}
+[data-ribbon-group][data-icons-only] [data-ribbon-button] {
+  min-width: 0;
+  gap: 0;
+  padding-inline: 4px;
+}
+[data-ribbon-group][data-icons-only] [data-ribbon-large] {
+  min-width: 0;
+  padding-inline: 4px;
+}
+
+/* The ribbon's fit decides which labels stay; the band's own scrollbar is
+ * never drawn — during a fit it would appear and disappear between passes. */
+[data-ribbon-body] {
+  scrollbar-width: none;
+}
+[data-ribbon-body]::-webkit-scrollbar {
+  display: none;
+}
+
+/* No motion in the ribbon, by request: its buttons, tabs and the menus they
+ * open arrive at once. A hair of duration rather than none, so libraries that
+ * wait on animationend to unmount a closing panel still get their event. */
+[data-ribbon],
+[data-ribbon] *,
+[data-ribbon-menu],
+[data-ribbon-menu] * {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
