@@ -23,7 +23,7 @@ that group out.
 
 ### Improved
 
-- The ribbon follows Excel more closely. Sheet Options is two stacks of View and Print boxes for gridlines and headings; Scale to Fit shows the file's own scale and page counts; the Outline group gains Excel's carets and the Show/Hide Detail rows; the clipboard's Paste and Copy take Excel's carets and Paste follows the length of its word; the Editing group is three small rows beside two large menus, and Borders wears its dashed-cell glyph.
+- The ribbon follows Excel more closely. Sheet Options is two stacks of View and Print boxes for gridlines and headings, and the right-to-left row is gone as current Excel no longer offers it; Scale to Fit shows the file's own scale and page counts; the View tab's zoom button names itself as Excel's, with the current percentage in its tooltip; the Outline group gains Excel's carets and the Show/Hide Detail rows; the clipboard's Paste and Copy take Excel's carets and Paste follows the length of its word; the Editing group is three small rows beside two large menus, and Borders wears its dashed-cell glyph.
 - The View tab's Gridlines and Headings switches now work, reading the sheet's own settings, and the same switches on Page Layout stay in step. Filtering takes Excel's funnel, the page-break button a divider icon of its own, and Page Break Preview its own icon too.
 
 ### Fixed
