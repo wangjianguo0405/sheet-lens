@@ -15,6 +15,7 @@ import {
   ArrowRight,
   ArrowUp,
   BarChart3,
+  BetweenHorizontalStart,
   Bold,
   Bookmark,
   BookMarked,
@@ -775,7 +776,7 @@ export function Ribbon({
         <RibbonLarge icon={<RectangleHorizontal />} label={t("ribbon.orientation")} disabled />
         <RibbonLarge icon={<File />} label={t("ribbon.paperSize")} disabled />
         <RibbonLarge icon={<Printer />} label={t("ribbon.printArea")} disabled />
-        <RibbonLarge icon={<Scissors />} label={t("ribbon.breaks")} disabled />
+        <RibbonLarge icon={<BetweenHorizontalStart />} label={t("ribbon.breaks")} disabled />
         <RibbonLarge icon={<ListOrdered />} label={t("ribbon.printTitles")} disabled />
       </Group>
       <Group label={t("ribbon.scaleToFit")}>
