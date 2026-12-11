@@ -1,0 +1,357 @@
+import { invoke } from "@tauri-apps/api/core";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import {
+  AppWindow,
+  Copy,
+  Ellipsis,
+  FileSpreadsheet,
+  Folder,
+  FolderOpen,
+  RotateCw,
+  SquareArrowOutUpRight,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+
+import { OpenWithMenu } from "@/components/shared/OpenWithMenu";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Hint } from "@/components/shared/Hint";
+import { copyText } from "@/lib/ui/clipboard";
+import { readTreeRoots, relativeUnderRoots } from "@/lib/data/fileTree";
+import { folderName } from "@/lib/data/recent";
+import type { HomeColumns } from "@/lib/ui/homeColumns";
+import { cn } from "@/lib/ui/utils";
+
+/** The Excel green every live link on the page already uses. */
+const LINK = "text-[#107C41]";
+
+/** The table's columns: name, location, modified, size, actions. */
+export const GRID = "grid items-center gap-3";
+
+export function sizeLabel(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "—";
+  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  if (bytes >= 1_000) return `${(bytes / 1_000).toFixed(1)} KB`;
+  return `${bytes} B`;
+}
+
+export function dateLabel(
+  formatter: Intl.DateTimeFormat,
+  milliseconds: number | null | undefined,
+): string {
+  if (milliseconds === null || milliseconds === undefined) return "—";
+  return formatter.format(new Date(milliseconds));
+}
+
+/** A file or folder's glyph, at the size the view asks for. */
+export function FileGlyph({
+  dir,
+  missing,
+  size,
+}: {
+  dir: boolean;
+  missing: boolean;
+  size: number;
+}) {
+  return dir ? (
+    <Folder className="shrink-0 text-muted-foreground" size={size} aria-hidden />
+  ) : (
+    <FileSpreadsheet
+      className={cn("shrink-0", missing ? "text-muted-foreground" : LINK)}
+      size={size}
+      aria-hidden
+    />
+  );
+}
+
+/** A column heading, with the drag handle its right edge carries. */
+export function HeaderCell({
+  label,
+  column,
+  onStart,
+}: {
+  label: string;
+  column: keyof HomeColumns;
+  onStart: (column: keyof HomeColumns, event: ReactPointerEvent<HTMLDivElement>) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="relative flex min-w-0 items-center">
+      <span className="truncate">{label}</span>
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t("welcome.resizeColumn")}
+        title={t("welcome.resizeColumn")}
+        onPointerDown={(event) => onStart(column, event)}
+        className="absolute top-1/2 -right-1.5 h-3 w-1.5 -translate-y-1/2 cursor-col-resize rounded-full bg-border opacity-0 transition-opacity group-hover/header:opacity-100 hover:bg-[#107C41]/50"
+      />
+    </div>
+  );
+}
+
+/**
+ * One workbook in the table: what it is called, where it is, when it changed,
+ * how big it is, and the two things done to it from here — pin it or take it
+ * off the page. The name is the link; the folder gives way when the row runs
+ * out, since two workbooks of the same name are told apart by nothing else.
+ */
+export function FileRow({
+  path,
+  name,
+  dir,
+  missing,
+  pinned,
+  listed,
+  modified,
+  size,
+  gridStyle,
+  onOpen,
+  onEnter,
+  onToggle,
+  onForget,
+  onRefresh,
+  selected,
+  onSelect,
+  density,
+}: {
+  path: string;
+  name: string;
+  dir: boolean;
+  missing: boolean;
+  pinned: boolean;
+  /** A recent or pinned entry, which carries the quick remove and the menu. */
+  listed: boolean;
+  modified: string;
+  size: string;
+  /** The shared column widths, so the header and every row line up. */
+  gridStyle: CSSProperties;
+  onOpen: (path: string) => void;
+  /** A folder row opens into the page rather than into a tab. */
+  onEnter: (path: string) => void;
+  onToggle: (path: string) => void;
+  onForget: (path: string) => void;
+  /** Reads the folder the row sits in again; only while browsing one. */
+  onRefresh?: () => void;
+  /** The row a click last landed on; a double click opens it. */
+  selected: boolean;
+  onSelect: () => void;
+  /** The details size the Ctrl+wheel has climbed to. */
+  density: "small" | "medium" | "large";
+}) {
+  const { t } = useTranslation();
+  const spacing =
+    density === "small"
+      ? "py-1 text-[12px]"
+      : density === "large"
+        ? "py-2 text-[14px]"
+        : "py-1.5 text-[13px]";
+  const glyph = density === "small" ? 14 : density === "large" ? 18 : 16;
+  const pinLabel = t(pinned ? "welcome.unpin" : "welcome.pin", { name });
+  const removeLabel = t("toolbar.forget", { name });
+  const copy = (text: string) => {
+    void copyText(text).then((ok) =>
+      ok ? toast.success(t("toast.copied")) : toast.error(t("toast.copyFailed")),
+    );
+  };
+  const copyPath = () => copy(path);
+  const copyName = () => copy(name);
+  const copyRelative = () => copy(relativeUnderRoots(readTreeRoots(), path) ?? path);
+  const open = () => (dir ? onEnter(path) : onOpen(path));
+  const reveal = () => void revealItemInDir(path).catch(() => toast.error(t("toast.openFailed")));
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          className={cn(
+            GRID,
+            "group border-b border-border/60 px-3",
+            spacing,
+            selected ? "bg-accent/60" : "hover:bg-accent/40",
+          )}
+          style={gridStyle}
+          onClick={onSelect}
+          onDoubleClick={open}
+        >
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              // A keyboard activation is a click with no pointer behind it:
+              // Enter opens, a single mouse click only selects, as Explorer's do.
+              if (event.detail === 0) open();
+              else onSelect();
+            }}
+            title={missing ? t("toolbar.missing", { path }) : path}
+            className="flex min-w-0 items-center gap-2 text-left"
+          >
+            <FileGlyph dir={dir} missing={missing} size={glyph} />
+            <span
+              className={cn(
+                "truncate",
+                missing
+                  ? "text-muted-foreground"
+                  : dir
+                    ? "text-foreground group-hover:underline"
+                    : cn(LINK, "group-hover:underline"),
+              )}
+            >
+              {name}
+            </span>
+          </button>
+          <span className="truncate text-muted-foreground" title={dir ? path : folderName(path)}>
+            {dir ? t("welcome.folderLabel") : folderName(path) || "—"}
+          </span>
+          <span className="text-muted-foreground">{modified}</span>
+          <span className="text-muted-foreground">{size}</span>
+          <div className="flex items-center justify-end gap-1">
+            {!dir && (
+              <Hint label={pinLabel}>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onToggle(path);
+                  }}
+                  onDoubleClick={(event) => event.stopPropagation()}
+                  aria-label={pinLabel}
+                  className={cn(
+                    "rounded-sm p-1 text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground",
+                    pinned ? "opacity-100" : "opacity-0 group-hover:opacity-60",
+                  )}
+                >
+                  <Star className={cn("size-3", pinned && "fill-current text-[#107C41]")} />
+                </button>
+              </Hint>
+            )}
+            {!dir && listed && (
+              <Hint label={removeLabel}>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onForget(path);
+                  }}
+                  onDoubleClick={(event) => event.stopPropagation()}
+                  aria-label={removeLabel}
+                  className="rounded-sm p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-60"
+                >
+                  <Trash2 className="size-3" />
+                </button>
+              </Hint>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t("tree.more")}
+                  onClick={(event) => event.stopPropagation()}
+                  onDoubleClick={(event) => event.stopPropagation()}
+                  className="rounded-sm p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <Ellipsis className="size-3" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-40">
+                <DropdownMenuItem className="text-xs" onSelect={open}>
+                  {t("toolbar.open")}
+                </DropdownMenuItem>
+                <DropdownMenuItem className="text-xs" onSelect={reveal}>
+                  {t("tree.openLocation")}
+                </DropdownMenuItem>
+                <DropdownMenuItem className="text-xs" onSelect={copyPath}>
+                  {t("welcome.copyPath")}
+                </DropdownMenuItem>
+                {!dir && listed && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="text-xs" onSelect={() => onForget(path)}>
+                      {removeLabel}
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="min-w-40">
+        <ContextMenuItem
+          icon={dir ? <Folder className="size-3" /> : <FileSpreadsheet className="size-3" />}
+          onSelect={open}
+        >
+          {t("toolbar.open")}
+        </ContextMenuItem>
+        {!dir && (
+          <ContextMenuItem
+            icon={<SquareArrowOutUpRight className="size-3" />}
+            onSelect={() =>
+              void invoke("open_in_new_window", { path }).catch(() =>
+                toast.error(t("toast.openFailed")),
+              )
+            }
+          >
+            {t("tree.openInNewWindow")}
+          </ContextMenuItem>
+        )}
+        {onRefresh && (
+          <ContextMenuItem icon={<RotateCw className="size-3" />} onSelect={onRefresh}>
+            {t("tree.refresh")}
+          </ContextMenuItem>
+        )}
+        {!dir && (
+          <OpenWithMenu
+            t={t}
+            path={path}
+            trigger={t("tree.openWith")}
+            defaultLabel={t("tree.openWithDefault")}
+            icon={<AppWindow className="size-3" />}
+          />
+        )}
+        <ContextMenuSeparator />
+        <ContextMenuSub>
+          <ContextMenuSubTrigger icon={<Copy className="size-3" />}>
+            {t("tree.copy")}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="min-w-40">
+            {!dir && <ContextMenuItem onSelect={copyName}>{t("tree.copyName")}</ContextMenuItem>}
+            <ContextMenuItem onSelect={copyPath}>{t("tree.copyPath")}</ContextMenuItem>
+            <ContextMenuItem onSelect={copyRelative}>{t("tree.copyRelativePath")}</ContextMenuItem>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <ContextMenuItem icon={<FolderOpen className="size-3" />} onSelect={reveal}>
+          {t("tree.openLocation")}
+        </ContextMenuItem>
+        {!dir && listed && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem icon={<X className="size-3" />} onSelect={() => onForget(path)}>
+              {removeLabel}
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}

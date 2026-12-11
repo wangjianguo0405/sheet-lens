@@ -65,7 +65,12 @@ src/
 │   │   ├── SheetTabs.tsx             # 网格下方的 sheet 标签条
 │   │   ├── StatusBar.tsx             # 状态栏：选择尺寸、筛选计数、缩放控件等
 │   │   ├── Toolbar.tsx               # 顶部工具栏：打开、最近文件、语言、撤销/重做、更新
-│   │   ├── Welcome.tsx               # 起始页：最近文件、固定项、文件夹列
+│   │   ├── Welcome.tsx               # 起始页：状态编排、文件夹浏览与视图分发
+│   │   ├── WelcomeSidebar.tsx        # 起始页左栏：最近/固定列表、文件夹树、折叠成图标条
+│   │   ├── WelcomeToolbar.tsx        # 起始页顶部：搜索、打开、格式标签、计数与视图菜单
+│   │   ├── WelcomeCrumbs.tsx         # 起始页的返回/前进/上级按钮与面包屑
+│   │   ├── WelcomeViews.tsx          # 起始页的详情/列表/磁贴三种视图容器
+│   │   ├── WelcomeFileRow.tsx        # 详情视图的一行、列头与文件图标（含两种右键菜单）
 │   │   ├── MiniToolbar.tsx           # 单元格右键的浮动格式工具栏
 │   │   ├── RibbonParts.tsx           # 功能区的小部件：分组、开关、字号、字体、颜色
 │   │   ├── SheetTab.tsx              # 单个 sheet 标签与名称浮层
@@ -111,6 +116,8 @@ src/
 │   │   └── gridShared.ts             # 各钩子共用的分组类型：ViewportRefs、GridMetrics、SheetLookups 等
 │   └── app/                          # 窗口级（由 App 组合）
 │       ├── useWorkbooks.ts           # 打开/关闭工作簿，最近、固定、缺失文件列表，拖入与启动参数
+│       ├── useHomeEntries.ts         # 起始页：目录读取、大小/日期读数与行过滤
+│       ├── useHomeColumns.ts         # 起始页表格的列宽拖拽与持久化
 │       ├── useSheets.ts              # sheet 的切换、隐藏/取消隐藏、成组
 │       ├── useSessionEdits.ts        # 功能区的会话编辑动作：格式、标记、文字颜色、标签颜色、冻结、拆分、大纲、筛选
 │       ├── useUndo.ts                # 会话状态的撤销与重做
