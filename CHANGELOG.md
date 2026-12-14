@@ -12,6 +12,18 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.51] - 2026-12-14
+
+### Added
+
+- The start page's table sorts by its column heads: a click on Name, Location, Modified or Size sorts on it, a second turns it round, and the name is the order the page opens in. The arrow sits in the middle of its column, and the handles that widen a column stay in sight.
+- Increase Font Size and Decrease Font Size on the Home tab now work on the selection, stepping through Excel's own sizes — 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72.
+- Ctrl+Shift+E shows or hides the file tree beside an open workbook; the View menu and the shortcut list name it too.
+
+### Fixed
+
+- The start page's search looked only at the folder on screen. It now walks every folder below it, so a workbook in a subfolder is found too; a folder that cannot be read is passed over.
+
 ## [1.0.50] - 2026-12-10
 
 ### Added
