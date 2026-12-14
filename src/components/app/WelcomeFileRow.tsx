@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   AppWindow,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Ellipsis,
   FileSpreadsheet,
@@ -40,6 +42,7 @@ import { copyText } from "@/lib/ui/clipboard";
 import { readTreeRoots, relativeUnderRoots } from "@/lib/data/fileTree";
 import { folderName } from "@/lib/data/recent";
 import type { HomeColumns } from "@/lib/ui/homeColumns";
+import type { HomeSort, HomeSortKey } from "@/lib/ui/homeSort";
 import { cn } from "@/lib/ui/utils";
 
 /** The Excel green every live link on the page already uses. */
@@ -84,27 +87,58 @@ export function FileGlyph({
   );
 }
 
-/** A column heading, with the drag handle its right edge carries. */
+/**
+ * A column heading: clicking it sorts the table by that column, and clicking
+ * the sorted one again turns its arrow round, as Explorer's heads do. The name
+ * stays left-aligned and the arrow sits in the middle of the column, so the
+ * two never shove each other about. The drag handle on the right edge sizes
+ * the column instead.
+ */
 export function HeaderCell({
   label,
   column,
+  sort,
+  onSort,
   onStart,
 }: {
   label: string;
-  column: keyof HomeColumns;
+  column: HomeSortKey;
+  sort: HomeSort;
+  onSort: (column: HomeSortKey) => void;
   onStart: (column: keyof HomeColumns, event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
   const { t } = useTranslation();
+  const active = sort.key === column;
   return (
-    <div className="relative flex min-w-0 items-center">
-      <span className="truncate">{label}</span>
+    <div
+      role="columnheader"
+      aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}
+      className="relative flex min-w-0 items-center"
+    >
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-0.5 pr-3 text-left hover:text-foreground"
+      >
+        {/* A long name stops before the middle, where the arrow sits. */}
+        <span className={cn("truncate", active && "max-w-[calc(50%_-_0.5rem)]")}>{label}</span>
+      </button>
+      {active && (
+        <span className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2">
+          {sort.desc ? (
+            <ChevronDown className="size-3" aria-hidden />
+          ) : (
+            <ChevronUp className="size-3" aria-hidden />
+          )}
+        </span>
+      )}
       <div
         role="separator"
         aria-orientation="vertical"
         aria-label={t("welcome.resizeColumn")}
         title={t("welcome.resizeColumn")}
         onPointerDown={(event) => onStart(column, event)}
-        className="absolute top-1/2 -right-1.5 h-3 w-1.5 -translate-y-1/2 cursor-col-resize rounded-full bg-border opacity-0 transition-opacity group-hover/header:opacity-100 hover:bg-[#107C41]/50"
+        className="absolute top-1/2 -right-1.5 h-3 w-1.5 -translate-y-1/2 cursor-col-resize rounded-full bg-border hover:bg-[#107C41]/50"
       />
     </div>
   );

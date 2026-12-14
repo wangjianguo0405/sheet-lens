@@ -11,6 +11,7 @@ import { useHomeEntries, type TableRow } from "@/hooks/app/useHomeEntries";
 import { readPinnedFiles, pinFile, unpinFile } from "@/lib/data/recent";
 import { HOME_VIEWS, readHomeView, storeHomeView, type HomeView } from "@/lib/ui/homeView";
 import { readHomeSidebarCollapsed, storeHomeSidebarCollapsed } from "@/lib/ui/homeSidebar";
+import { nextHomeSort, readHomeSort, storeHomeSort } from "@/lib/ui/homeSort";
 import { readWelcomeSpot, storeWelcomeSpot } from "@/lib/ui/welcomeSpot";
 
 interface WelcomeProps {
@@ -45,8 +46,8 @@ let lastQuery = "";
 
 /**
  * The start page: the lists and folder tree on the left, the workbooks on the
- * right as a table that can be searched, filtered by format, and sorted by the
- * order they were last opened in.
+ * right as a table that can be searched, filtered by format, and sorted by a
+ * column head — the name's from the first frame, as Explorer's own table is.
  */
 export function Welcome({
   onOpen,
@@ -92,6 +93,9 @@ export function Welcome({
   /** How the list is drawn: the details table, a compact list, or icons. */
   const [view, setView] = useState<HomeView>(readHomeView);
   useEffect(() => storeHomeView(view), [view]);
+  /** The column whose head was last clicked, and which way its arrow points. */
+  const [sort, setSort] = useState(readHomeSort);
+  useEffect(() => storeHomeSort(sort), [sort]);
   /** Whether the sidebar is folded away to its icon rail. */
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readHomeSidebarCollapsed);
   useEffect(() => storeHomeSidebarCollapsed(sidebarCollapsed), [sidebarCollapsed]);
@@ -113,6 +117,7 @@ export function Welcome({
     category,
     query,
     list,
+    sort,
     recentFiles,
     pinnedFiles,
     missingFiles,
@@ -284,6 +289,8 @@ export function Welcome({
               meta={meta}
               gridStyle={gridStyle}
               startColumnDrag={startColumnDrag}
+              sort={sort}
+              onSort={(key) => setSort((current) => nextHomeSort(current, key))}
               density={rowSize}
               selected={selected}
               onSelect={setSelected}

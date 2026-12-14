@@ -12,6 +12,7 @@ import {
 import type { TableRow } from "@/hooks/app/useHomeEntries";
 import type { FileInfo } from "@/lib/data/fileInfo";
 import type { HomeColumns } from "@/lib/ui/homeColumns";
+import type { HomeSort, HomeSortKey } from "@/lib/ui/homeSort";
 import { cn } from "@/lib/ui/utils";
 
 /** The details table: its column heads, then one row per file or folder. */
@@ -20,6 +21,8 @@ export function DetailsView({
   meta,
   gridStyle,
   startColumnDrag,
+  sort,
+  onSort,
   density,
   selected,
   onSelect,
@@ -33,6 +36,8 @@ export function DetailsView({
   meta: Record<string, FileInfo>;
   gridStyle: CSSProperties;
   startColumnDrag: (column: keyof HomeColumns, event: ReactPointerEvent<HTMLDivElement>) => void;
+  sort: HomeSort;
+  onSort: (column: HomeSortKey) => void;
   density: "small" | "medium" | "large";
   selected: string | null;
   onSelect: (path: string) => void;
@@ -54,14 +59,38 @@ export function DetailsView({
       <div
         className={cn(
           GRID,
-          "group/header sticky top-0 z-10 border-b border-border bg-background px-3 py-1.5 text-[10px] tracking-wide text-muted-foreground uppercase",
+          "sticky top-0 z-10 border-b border-border bg-background px-3 py-1.5 text-xs tracking-wide text-muted-foreground uppercase",
         )}
         style={gridStyle}
       >
-        <HeaderCell label={t("welcome.name")} column="name" onStart={startColumnDrag} />
-        <HeaderCell label={t("welcome.location")} column="location" onStart={startColumnDrag} />
-        <HeaderCell label={t("welcome.modified")} column="modified" onStart={startColumnDrag} />
-        <HeaderCell label={t("welcome.size")} column="size" onStart={startColumnDrag} />
+        <HeaderCell
+          label={t("welcome.name")}
+          column="name"
+          sort={sort}
+          onSort={onSort}
+          onStart={startColumnDrag}
+        />
+        <HeaderCell
+          label={t("welcome.location")}
+          column="location"
+          sort={sort}
+          onSort={onSort}
+          onStart={startColumnDrag}
+        />
+        <HeaderCell
+          label={t("welcome.modified")}
+          column="modified"
+          sort={sort}
+          onSort={onSort}
+          onStart={startColumnDrag}
+        />
+        <HeaderCell
+          label={t("welcome.size")}
+          column="size"
+          sort={sort}
+          onSort={onSort}
+          onStart={startColumnDrag}
+        />
         <span />
       </div>
 

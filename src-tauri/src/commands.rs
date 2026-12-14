@@ -440,6 +440,79 @@ pub fn walk_workbooks(
     }
 }
 
+/// Finds folders and workbooks by name anywhere below one folder, for the
+/// start page's search box. The table itself lists a level at a time, so a
+/// filter of that list would never reach a workbook in a subfolder; this walks
+/// instead, with the same budgets and the same dot-folders left alone as the
+/// tree's search.
+#[tauri::command(async)]
+pub fn search_directory(path: String, query: String) -> Vec<DirEntry> {
+    let needle = query.trim().to_lowercase();
+    let mut out = Vec::new();
+    if needle.is_empty() {
+        return out;
+    }
+    let mut budget = MAX_SEARCH_DIRS;
+    walk_entries(std::path::Path::new(&path), &needle, 0, &mut budget, &mut out);
+    // Folders first, then the workbooks, each run by name as the table lists
+    // them; the path settles two rows of the same name in different folders.
+    out.sort_by(|a, b| {
+        b.dir
+            .cmp(&a.dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.path.to_lowercase().cmp(&b.path.to_lowercase()))
+    });
+    out
+}
+
+fn walk_entries(dir: &std::path::Path, needle: &str, depth: usize, budget: &mut usize, out: &mut Vec<DirEntry>) {
+    if *budget == 0 || depth > MAX_SEARCH_DEPTH || out.len() >= MAX_SEARCH_RESULTS {
+        return;
+    }
+    *budget -= 1;
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        // A folder this account cannot read is passed over, as in the tree's
+        // search: one refusal is not the whole answer.
+        return;
+    };
+    for entry in entries.flatten() {
+        if *budget == 0 || out.len() >= MAX_SEARCH_RESULTS {
+            return;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        let path = entry.path();
+        if meta.is_dir() {
+            if name.to_lowercase().contains(needle) {
+                out.push(DirEntry {
+                    name,
+                    path: path.to_string_lossy().into_owned(),
+                    dir: true,
+                });
+            }
+            walk_entries(&path, needle, depth + 1, budget, out);
+            continue;
+        }
+        let workbook = std::path::Path::new(&name)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| WORKBOOK_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()));
+        if !workbook || !name.to_lowercase().contains(needle) {
+            continue;
+        }
+        out.push(DirEntry {
+            name,
+            path: path.to_string_lossy().into_owned(),
+            dir: false,
+        });
+    }
+}
+
 /// One embedded image, as the renderer needs it: the type its bytes are, and
 /// the bytes themselves.
 #[derive(Serialize)]
@@ -616,6 +689,7 @@ pub fn run() {
             list_directory,
             file_info,
             search_tree,
+            search_directory,
             startup_file,
             window_file,
             open_in_new_window,

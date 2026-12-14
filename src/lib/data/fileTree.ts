@@ -22,6 +22,11 @@ export function listDirectory(path: string): Promise<DirEntry[]> {
   return invoke<DirEntry[]>("list_directory", { path });
 }
 
+/** Folders and workbooks by name anywhere below one folder, for the start page's search box. */
+export function searchDirectory(path: string, query: string): Promise<DirEntry[]> {
+  return invoke<DirEntry[]>("search_directory", { path, query });
+}
+
 /** One workbook a folder search found. */
 export interface FoundFile {
   name: string;

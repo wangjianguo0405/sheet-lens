@@ -112,6 +112,49 @@ fn search_tree_with_no_query_finds_nothing() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The start page's search reaches below the folder it starts in — matching
+/// folders at any depth and the workbooks in them — rather than filtering the
+/// one level the table lists. Folders come first, then the workbooks by name.
+#[test]
+fn search_directory_walks_below_the_folder_for_folders_and_workbooks() {
+    let dir = scratch("search-directory");
+    std::fs::create_dir_all(dir.join("Costs").join("Deep")).unwrap();
+    std::fs::create_dir(dir.join(".svn")).unwrap();
+    std::fs::write(dir.join("Cost Summary.xlsx"), b"").unwrap();
+    std::fs::write(dir.join("Costs").join("Cost Detail.xlsx"), b"").unwrap();
+    std::fs::write(dir.join("Costs").join("Deep").join("cost final.ods"), b"").unwrap();
+    std::fs::write(dir.join("Costs").join("Deep").join("notes.txt"), b"").unwrap();
+    std::fs::write(dir.join(".svn").join("cost base.xlsx"), b"").unwrap();
+
+    let found = search_directory(dir.to_string_lossy().into_owned(), "COST".to_owned());
+    let listed: Vec<(&str, bool)> = found.iter().map(|e| (e.name.as_str(), e.dir)).collect();
+    assert_eq!(
+        listed,
+        vec![
+            ("Costs", true),
+            ("Cost Detail.xlsx", false),
+            ("cost final.ods", false),
+            ("Cost Summary.xlsx", false),
+        ]
+    );
+    // Each hit names the file it is, and one from the deepest folder carries
+    // the whole path it is opened by.
+    assert!(found.iter().all(|e| e.path.ends_with(&e.name)));
+    assert!(found
+        .iter()
+        .any(|e| e.name == "cost final.ods" && e.path.contains("Deep")));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Nothing typed is no walk at all.
+#[test]
+fn search_directory_with_no_query_finds_nothing() {
+    let dir = scratch("search-directory-empty");
+    std::fs::write(dir.join("a.xlsx"), b"").unwrap();
+    assert!(search_directory(dir.to_string_lossy().into_owned(), "  ".to_owned()).is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A shell open command names its program quoted, or bare before its
 /// arguments; a command that starts something other than an absolute program
 /// is not one this menu can hand a workbook to.
