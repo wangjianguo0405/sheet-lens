@@ -17,6 +17,7 @@ pnpm install
 pnpm dev                 # Vite 开发，热重载
 pnpm build               # tsc + vite build
 pnpm tauri dev           # Tauri 开发（热重载）
+pnpm tauri:dev           # Tauri 开发，用独立标识符，可与已打开的 SheetLens 并存
 pnpm tauri build --no-bundle  # 便携 exe，输出到 src-tauri/target/release
 ```
 

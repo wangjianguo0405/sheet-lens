@@ -17,6 +17,7 @@ pnpm install
 pnpm dev                 # Vite dev server, hot reload
 pnpm build               # tsc + vite build
 pnpm tauri dev           # Tauri dev (hot reload)
+pnpm tauri:dev           # Tauri dev under the dev identifier — runs beside an open SheetLens
 pnpm tauri build --no-bundle  # portable exe, written to src-tauri/target/release
 ```
 
