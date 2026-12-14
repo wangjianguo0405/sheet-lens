@@ -105,6 +105,25 @@ export function formatKey(sheet: string, row: number, col: number): string {
   return `${sheet}\u0000${row}:${col}`;
 }
 
+/**
+ * The sizes, in points, Excel's two A buttons step through. A cell drawn at a
+ * size the list does not carry lands on its neighbours, and the ends hold —
+ * the buttons never take a font below the smallest or above the largest the
+ * list names.
+ */
+const FONT_SIZE_STEPS = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
+
+/** The size one step up (`1`) or down (`-1`) from `sizePx`, still in pixels. */
+export function stepFontSizePx(sizePx: number, direction: 1 | -1): number {
+  // Points, as the size box shows them, so the steps land on whole sizes.
+  const points = (sizePx * 3) / 4;
+  const next =
+    direction > 0
+      ? FONT_SIZE_STEPS.find((size) => size > points + 0.001)
+      : [...FONT_SIZE_STEPS].reverse().find((size) => size < points - 0.001);
+  return next === undefined ? sizePx : (next * 4) / 3;
+}
+
 /** The cells an area covers, stopping at the data as the marks do. */
 export function areaRect(area: Area, bounds: Extent): CellRect {
   const clampRows = (rows: number, row: number) =>

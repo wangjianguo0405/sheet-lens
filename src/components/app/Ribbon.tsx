@@ -113,7 +113,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/shared/Hint";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import type { ActiveCellStyle, CellFormat } from "@/lib/model/formats";
+import { stepFontSizePx, type ActiveCellStyle, type CellFormat } from "@/lib/model/formats";
 import type { PageSetup } from "@/lib/data/excel";
 import type { ViewMode } from "@/lib/core/viewMode";
 import type { Point } from "@/lib/core/geometry";
@@ -486,12 +486,18 @@ export function Ribbon({
             />
             <SizeBox sizePx={activeStyle?.sizePx ?? 12} onPick={(sizePx) => onFormat({ sizePx })} />
 
-            <RibbonIcon title={t("ribbon.increaseFont")} disabled>
+            <RibbonIcon
+              title={t("ribbon.increaseFont")}
+              onClick={() => onFormat({ sizePx: stepFontSizePx(activeStyle?.sizePx ?? 12, 1) })}
+            >
               <span className="flex items-baseline text-[11px] font-semibold">
                 A<ArrowUp className="size-2.5" />
               </span>
             </RibbonIcon>
-            <RibbonIcon title={t("ribbon.decreaseFont")} disabled>
+            <RibbonIcon
+              title={t("ribbon.decreaseFont")}
+              onClick={() => onFormat({ sizePx: stepFontSizePx(activeStyle?.sizePx ?? 12, -1) })}
+            >
               <span className="flex items-baseline text-[11px] font-semibold">
                 A<ArrowDown className="size-2.5" />
               </span>
