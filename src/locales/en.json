@@ -361,6 +361,7 @@
     "reload": "Reload the workbook",
     "undoRedo": "Undo / redo",
     "workbook": "Previous or next workbook",
+    "fileTree": "Show or hide the file tree",
     "selectAll": "Select the whole sheet",
     "rowColumn": "Select the whole row or column",
     "copy": "Copy what is selected",

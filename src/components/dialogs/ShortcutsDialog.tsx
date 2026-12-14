@@ -53,6 +53,7 @@ export function ShortcutsDialog({
     { keys: ["Ctrl+R"], label: t("shortcuts.reload") },
     { keys: ["Ctrl+Z", "Ctrl+Y"], label: t("shortcuts.undoRedo") },
     { keys: ["Ctrl+Tab", "Ctrl+Shift+Tab"], label: t("shortcuts.workbook") },
+    { keys: ["Ctrl+Shift+E"], label: t("shortcuts.fileTree") },
     { keys: ["Ctrl+F"], label: t("shortcuts.search") },
     { keys: ["Ctrl+G", "F5"], label: t("shortcuts.goTo") },
     { keys: ["Ctrl+A"], label: t("shortcuts.selectAll") },

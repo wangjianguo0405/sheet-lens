@@ -215,6 +215,7 @@ export function AppMenu({
             >
               <FolderTree />
               {t("toolbar.fileTree")}
+              <DropdownMenuShortcut>Ctrl+Shift+E</DropdownMenuShortcut>
             </DropdownMenuCheckboxItem>
             <DropdownMenuCheckboxItem
               className="text-xs"

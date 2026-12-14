@@ -358,6 +358,7 @@
     "reload": "重新加载工作簿",
     "undoRedo": "撤销 / 重做",
     "workbook": "上一个 / 下一个工作簿",
+    "fileTree": "显示 / 隐藏文件树",
     "selectAll": "全选工作表",
     "rowColumn": "选中整行 / 整列",
     "copy": "复制选中内容",

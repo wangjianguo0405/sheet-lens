@@ -17,6 +17,8 @@ export interface ShortcutActions {
   reloadTab: (path: string) => void | Promise<void>;
   undo: () => void;
   redo: () => void;
+  /** Shows or hides the reader's folder tree beside the workbook. */
+  toggleFileTree: () => void;
   setGotoOpen: (open: boolean) => void;
   setSearchOpen: (open: boolean) => void;
   /** Clears the value the panel was asked to look for. */
@@ -55,6 +57,7 @@ export function useShortcuts(actions: ShortcutActions) {
         reloadTab,
         undo,
         redo,
+        toggleFileTree,
         setGotoOpen,
         setSearchOpen,
         setSearchSeed,
@@ -120,6 +123,12 @@ export function useShortcuts(actions: ShortcutActions) {
           if (!activePath) return;
           event.preventDefault();
           void toggleFilter();
+        } else if (key === "e") {
+          // The folder tree is only drawn beside an open workbook; on the
+          // start page the key has nothing of its own to switch.
+          if (!activePath) return;
+          event.preventDefault();
+          toggleFileTree();
         }
         return;
       }

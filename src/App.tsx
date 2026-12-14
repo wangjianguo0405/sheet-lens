@@ -453,6 +453,7 @@ export default function App() {
     reloadTab,
     undo,
     redo,
+    toggleFileTree: () => setTreeShown((shown) => !shown),
     setGotoOpen,
     setSearchOpen,
     setSearchSeed,
