@@ -2854,9 +2854,13 @@ export function CanvasGrid({
    * heights rather than of React state — and the touched sets stay the thing
    * that tells the reader's sizes from the file's.
    */
-  const resizeColumn = useCallback((index: number, width: number) => {
-    touchedCols.current.add(index);
-    setColOverrides((prev) => new Map(prev).set(index, width));
+  const resizeColumns = useCallback((indices: number[], width: number) => {
+    for (const col of indices) touchedCols.current.add(col);
+    setColOverrides((prev) => {
+      const map = new Map(prev);
+      for (const col of indices) map.set(col, width);
+      return map;
+    });
   }, []);
   const resizeRows = useCallback((indices: number[], height: number) => {
     for (const row of indices) touchedRows.current.add(row);
@@ -2864,6 +2868,15 @@ export function CanvasGrid({
       const map = new Map(prev);
       for (const row of indices) map.set(row, height);
       return map;
+    });
+  }, []);
+  /** Hides or shows lines dragged to zero width (or dragged back out of it). */
+  const setLinesHidden = useCallback((kind: "col" | "row", indices: number[], hidden: boolean) => {
+    const key = kind === "col" ? "cols" : "rows";
+    setHiddenOverride((prev) => {
+      const map = new Map(prev[key]);
+      for (const index of indices) map.set(index, hidden);
+      return { ...prev, [key]: map };
     });
   }, []);
 
@@ -2901,6 +2914,8 @@ export function CanvasGrid({
     sheetColCount: sheetColsGuess,
     sheetKey: sheetIdentity(path, sheet.name),
     minRowH,
+    hiddenCols,
+    hiddenRows,
     selection,
     selectCommands,
     mergeAt,
@@ -2916,7 +2931,14 @@ export function CanvasGrid({
     clearHover,
     schedule,
     onEdit,
-    editors: { resizeColumn, resizeRows, openEditor, autofitColumn, autofitRows },
+    editors: {
+      resizeColumns,
+      resizeRows,
+      setLinesHidden,
+      openEditor,
+      autofitColumn,
+      autofitRows,
+    },
   });
 
   /**

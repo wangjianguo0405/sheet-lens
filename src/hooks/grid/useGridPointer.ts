@@ -43,15 +43,34 @@ type DragAnchor =
   | { kind: "row"; row: number; dragged: boolean }
   | { kind: "column"; col: number; dragged: boolean };
 
+interface LineState {
+  hidden: boolean;
+  /** The width or height this gesture last wrote; meaningless while hidden. */
+  width: number;
+}
+
 interface ResizeDrag {
   kind: "col" | "row";
   index: number;
-  /** The rows the grip acts on: a run when the selection covers it, else one. */
-  rows: number[];
   start: number;
+  /** The width or height the grabbed line started with. */
   size: number;
   /** Whether the gesture has already handed the undo stack its step. */
   recorded: boolean;
+  /**
+   * `cascade`: a single line dragged past zero hides and carries on through the
+   * lines before it, the way Excel does; `group`: a selected run widens or
+   * narrows together; `reveal`: a hidden line is pulled back out of its border.
+   */
+  mode: "cascade" | "group" | "reveal";
+  /** The selected run a `group` drag sizes together. */
+  group: number[];
+  /** Lines hidden before the gesture began; a cascade steps over them. */
+  hiddenStart: ReadonlySet<number>;
+  /** Each touched line's size before the drag, so dragging back undoes it. */
+  originals: Map<number, number>;
+  /** What the gesture last wrote, per line, so unchanged writes are skipped. */
+  applied: Map<number, LineState>;
 }
 
 export interface UseGridPointerOptions {
@@ -68,6 +87,9 @@ export interface UseGridPointerOptions {
   /** Tells one sheet from another, so a switch cancels a grip mid-drag. */
   sheetKey: string;
   minRowH: number;
+  /** The rows and columns hidden when the gesture starts, for drag reveal/hide. */
+  hiddenCols: ReadonlySet<number>;
+  hiddenRows: ReadonlySet<number>;
   selection: Selection;
   selectCommands: SelectCommands;
   mergeAt: (row: number, col: number) => MergeRect | null;
@@ -87,8 +109,9 @@ export interface UseGridPointerOptions {
   onEdit?: () => void;
   /** The grip's own writes and the fits, so a pointer drag speaks of widths and heights. */
   editors: {
-    resizeColumn: (index: number, width: number) => void;
+    resizeColumns: (indices: number[], width: number) => void;
     resizeRows: (indices: number[], height: number) => void;
+    setLinesHidden: (kind: "col" | "row", indices: number[], hidden: boolean) => void;
     openEditor: (row: number, col: number) => void;
     autofitColumn: (index: number) => void;
     autofitRows: (indices: number[]) => void;
@@ -120,6 +143,8 @@ export function useGridPointer({
   sheetColCount,
   sheetKey,
   minRowH,
+  hiddenCols,
+  hiddenRows,
   selection,
   selectCommands: { onSelect, select, rangeWithMerges },
   mergeAt,
@@ -133,7 +158,7 @@ export function useGridPointer({
   pressOutline,
   schedule,
   onEdit,
-  editors: { resizeColumn, resizeRows, openEditor, autofitColumn, autofitRows },
+  editors: { resizeColumns, resizeRows, setLinesHidden, openEditor, autofitColumn, autofitRows },
   updateHover,
   clearHover,
 }: UseGridPointerOptions) {
@@ -516,6 +541,23 @@ export function useGridPointer({
     drag.current = null;
   }, [sheetKey]);
 
+  /** Whether a line is hidden or filtered out of a cascade drag. */
+  const skippedInCascade = useCallback(
+    (kind: "col" | "row", index: number, hiddenStart: ReadonlySet<number>) =>
+      hiddenStart.has(index) || (kind === "row" && displayOfRow(index) < 0),
+    [displayOfRow],
+  );
+
+  /** A line's width or height as it stands, in the sheet's own pixels. */
+  const lineSize = useCallback(
+    (kind: "col" | "row", index: number): number => {
+      if (kind === "col") return spanAt(colOffsets, index);
+      const display = displayOfRow(index);
+      return display < 0 ? 0 : spanAt(rowOffsets, display);
+    },
+    [colOffsets, rowOffsets, displayOfRow],
+  );
+
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
       const active = drag.current;
@@ -529,12 +571,80 @@ export function useGridPointer({
       const moved =
         (active.kind === "col" ? event.clientX - active.start : event.clientY - active.start) /
         zoomRef.current;
-      if (active.kind === "col") {
-        const next = Math.max(MIN_COL_W, Math.min(MAX_COL_W, Math.round(active.size + moved)));
-        resizeColumn(active.index, next);
+      const clamp = (size: number) =>
+        active.kind === "col"
+          ? Math.max(MIN_COL_W, Math.min(MAX_COL_W, Math.round(size)))
+          : Math.max(minRowH, Math.round(size));
+
+      /**
+       * The state every touched line should be in for this pointer position,
+       * worked out from the sizes at the gesture's start rather than from what
+       * the last move wrote — so dragging back right or down puts the lines
+       * back instead of drifting.
+       */
+      const desired = new Map<number, LineState>();
+      for (const [line, original] of active.originals) {
+        desired.set(line, { hidden: active.hiddenStart.has(line), width: original });
+      }
+      if (active.mode === "reveal") {
+        const width =
+          active.kind === "col"
+            ? Math.max(1, Math.min(MAX_COL_W, Math.round(moved)))
+            : Math.max(1, Math.round(moved));
+        desired.set(
+          active.index,
+          moved > 0 ? { hidden: false, width } : { hidden: true, width: 0 },
+        );
+      } else if (active.mode === "group") {
+        const next = active.size + moved;
+        if (next <= 0) {
+          for (const line of active.group) desired.set(line, { hidden: true, width: 0 });
+        } else {
+          const width = clamp(next);
+          for (const line of active.group) desired.set(line, { hidden: false, width });
+        }
+      } else if (moved >= 0) {
+        desired.set(active.index, { hidden: false, width: clamp(active.size + moved) });
       } else {
-        const next = Math.max(minRowH, Math.round(active.size + moved));
-        resizeRows(active.rows, next);
+        // Dragging past zero hides the grabbed line and carries on into the
+        // line before it, hiding each until the drag's distance is used up.
+        let remaining = -moved;
+        for (let line = active.index; line >= 0 && remaining > 0; line -= 1) {
+          if (skippedInCascade(active.kind, line, active.hiddenStart)) continue;
+          let original = active.originals.get(line);
+          if (original === undefined) {
+            original = lineSize(active.kind, line);
+            active.originals.set(line, original);
+            active.applied.set(line, { hidden: false, width: original });
+          }
+          if (remaining >= original) {
+            desired.set(line, { hidden: true, width: 0 });
+            remaining -= original;
+            continue;
+          }
+          desired.set(line, { hidden: false, width: clamp(original - remaining) });
+          break;
+        }
+      }
+
+      for (const [line, want] of desired) {
+        let current = active.applied.get(line);
+        if (!current) {
+          current = {
+            hidden: active.hiddenStart.has(line),
+            width: active.originals.get(line) ?? 0,
+          };
+          active.applied.set(line, current);
+        }
+        if (want.hidden !== current.hidden) {
+          setLinesHidden(active.kind, [line], want.hidden);
+          current.hidden = want.hidden;
+        }
+        if (!want.hidden && want.width !== current.width) {
+          if (active.kind === "col") resizeColumns([line], want.width);
+          else resizeRows([line], want.width);
+          current.width = want.width;
+        }
       }
     };
     const onUp = () => {
@@ -546,7 +656,16 @@ export function useGridPointer({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-  }, [minRowH, onEdit, resizeColumn, resizeRows, zoomRef]);
+  }, [
+    lineSize,
+    minRowH,
+    onEdit,
+    resizeColumns,
+    resizeRows,
+    setLinesHidden,
+    skippedInCascade,
+    zoomRef,
+  ]);
 
   /** The boundary a pointer is within grabbing distance of, or null. */
   const resizeTargetAt = useCallback(
@@ -612,24 +731,62 @@ export function useGridPointer({
     return Array.from({ length: selection.rows }, (_, offset) => selection.row + offset);
   };
 
+  /**
+   * Which columns a grip on one of them acts on. A run the selection already
+   * covers is resized whole, as rows are — the same way Excel treats a
+   * selected run of columns — and a column outside it stands alone.
+   */
+  const colsForResize = (col: number): number[] => {
+    const covers =
+      selection.kind === "column" && col >= selection.col && col < selection.col + selection.cols;
+    if (!covers) return [col];
+    return Array.from({ length: selection.cols }, (_, offset) => selection.col + offset);
+  };
+
   const handlePointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     const target = resizeTargetAt(event.clientX, event.clientY);
     if (!target) return;
     event.preventDefault();
     event.stopPropagation();
+    const hiddenStart = new Set(target.kind === "col" ? hiddenCols : hiddenRows);
+    const hidden = hiddenStart.has(target.index);
+    const size = lineSize(target.kind, target.index);
+    const group = target.kind === "row" ? rowsForResize(target.index) : colsForResize(target.index);
+    const visibleGroup =
+      hidden || group.length < 2
+        ? []
+        : group.filter((line) => !skippedInCascade(target.kind, line, hiddenStart));
+    const mode: ResizeDrag["mode"] = hidden
+      ? "reveal"
+      : visibleGroup.length > 1
+        ? "group"
+        : "cascade";
+    const originals = new Map<number, number>();
+    const applied = new Map<number, LineState>();
+    const lines = mode === "group" ? visibleGroup : [target.index];
+    for (const line of lines) {
+      const original = line === target.index ? size : lineSize(target.kind, line);
+      originals.set(line, original);
+      applied.set(line, { hidden: hiddenStart.has(line), width: original });
+    }
     drag.current = {
       kind: target.kind,
       index: target.index,
-      rows: target.kind === "row" ? rowsForResize(target.index) : [target.index],
       start: target.kind === "col" ? event.clientX : event.clientY,
-      size:
-        target.kind === "col"
-          ? spanAt(colOffsets, target.index)
-          : spanAt(rowOffsets, displayOfRow(target.index)),
+      size,
       recorded: false,
+      mode,
+      group: mode === "group" ? visibleGroup : [],
+      hiddenStart,
+      originals,
+      applied,
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // A synthetic pointer has no active id to capture, which is not an error here.
+    }
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
