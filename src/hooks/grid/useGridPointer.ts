@@ -9,14 +9,7 @@ import {
 
 import type { MergeRect } from "@/lib/data/excel";
 import type { Point, ScrollPos } from "@/lib/core/geometry";
-import {
-  MAX_COL_W,
-  MIN_COL_W,
-  RESIZE_HANDLE,
-  indexAt,
-  spanAt,
-  type Hit,
-} from "@/lib/core/gridMetrics";
+import { MAX_COL_W, RESIZE_HANDLE, indexAt, spanAt, type Hit } from "@/lib/core/gridMetrics";
 import type { PaneId } from "@/lib/core/gridSplit";
 import { SPLIT_BAR } from "@/lib/core/gridSplit";
 import type { PaintLayers } from "@/lib/render/gridView";
@@ -52,6 +45,8 @@ interface LineState {
 interface ResizeDrag {
   kind: "col" | "row";
   index: number;
+  /** The grabbed border's client position when the gesture began. */
+  edge: number;
   start: number;
   /** The width or height the grabbed line started with. */
   size: number;
@@ -71,6 +66,22 @@ interface ResizeDrag {
   originals: Map<number, number>;
   /** What the gesture last wrote, per line, so unchanged writes are skipped. */
   applied: Map<number, LineState>;
+}
+
+export interface ResizeGuide {
+  kind: "col" | "row";
+  /** The dragged line's target width or height, in sheet pixels. */
+  size: number;
+  /** The viewport's box in client pixels, which the rule spans. */
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  /** The rule's position across its axis, in client pixels. */
+  at: number;
+  /** Where the tooltip sits beside the pointer, in client pixels. */
+  x: number;
+  y: number;
 }
 
 export interface UseGridPointerOptions {
@@ -107,6 +118,8 @@ export interface UseGridPointerOptions {
   pressOutline: (clientX: number, clientY: number) => boolean;
   schedule: (layers: PaintLayers) => void;
   onEdit?: () => void;
+  /** The rule and width readout shown while a gutter border is being dragged. */
+  onResizeGuide?: (guide: ResizeGuide | null) => void;
   /** The grip's own writes and the fits, so a pointer drag speaks of widths and heights. */
   editors: {
     resizeColumns: (indices: number[], width: number) => void;
@@ -158,6 +171,7 @@ export function useGridPointer({
   pressOutline,
   schedule,
   onEdit,
+  onResizeGuide,
   editors: { resizeColumns, resizeRows, setLinesHidden, openEditor, autofitColumn, autofitRows },
   updateHover,
   clearHover,
@@ -539,7 +553,8 @@ export function useGridPointer({
   // A sheet switch puts a grip that was being dragged away with the sheet.
   useEffect(() => {
     drag.current = null;
-  }, [sheetKey]);
+    onResizeGuide?.(null);
+  }, [sheetKey, onResizeGuide]);
 
   /** Whether a line is hidden or filtered out of a cascade drag. */
   const skippedInCascade = useCallback(
@@ -573,7 +588,7 @@ export function useGridPointer({
         zoomRef.current;
       const clamp = (size: number) =>
         active.kind === "col"
-          ? Math.max(MIN_COL_W, Math.min(MAX_COL_W, Math.round(size)))
+          ? Math.max(1, Math.min(MAX_COL_W, Math.round(size)))
           : Math.max(minRowH, Math.round(size));
 
       /**
@@ -627,6 +642,38 @@ export function useGridPointer({
         }
       }
 
+      if (onResizeGuide) {
+        const rect = viewportRef.current?.getBoundingClientRect();
+        if (rect) {
+          const target = desired.get(active.index);
+          const size = target && !target.hidden ? target.width : 0;
+          let delta: number;
+          if (active.mode === "reveal") {
+            delta = target && !target.hidden ? target.width : 0;
+          } else if (!target || target.hidden) {
+            delta = active.mode === "group" ? Math.min(0, moved) : moved;
+          } else {
+            delta = target.width - active.size;
+          }
+          const at = active.edge + delta * zoomRef.current;
+          onResizeGuide({
+            kind: active.kind,
+            size,
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            at: Math.round(
+              active.kind === "col"
+                ? Math.max(rect.left, Math.min(rect.right, at))
+                : Math.max(rect.top, Math.min(rect.bottom, at)),
+            ),
+            x: Math.round(event.clientX + 12),
+            y: Math.round(event.clientY + 12),
+          });
+        }
+      }
+
       for (const [line, want] of desired) {
         let current = active.applied.get(line);
         if (!current) {
@@ -648,22 +695,28 @@ export function useGridPointer({
       }
     };
     const onUp = () => {
+      if (!drag.current) return;
       drag.current = null;
+      onResizeGuide?.(null);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
   }, [
     lineSize,
     minRowH,
     onEdit,
+    onResizeGuide,
     resizeColumns,
     resizeRows,
     setLinesHidden,
     skippedInCascade,
+    viewportRef,
     zoomRef,
   ]);
 
@@ -770,9 +823,28 @@ export function useGridPointer({
       originals.set(line, original);
       applied.set(line, { hidden: hiddenStart.has(line), width: original });
     }
+    const el = viewportRef.current;
+    const rect = el?.getBoundingClientRect();
+    const z = zoomRef.current;
+    const display = target.kind === "row" ? displayOfRow(target.index) : -1;
+    const sheetEdge =
+      target.kind === "col"
+        ? (colOffsets[target.index + 1] ?? colOffsets[target.index] ?? 0)
+        : display >= 0
+          ? (rowOffsets[display + 1] ?? rowOffsets[display] ?? 0)
+          : 0;
+    const edge =
+      rect && el
+        ? target.kind === "col"
+          ? rect.left + (headerW + sheetEdge) * z - el.scrollLeft
+          : rect.top + (headerH + sheetEdge) * z - el.scrollTop
+        : target.kind === "col"
+          ? event.clientX
+          : event.clientY;
     drag.current = {
       kind: target.kind,
       index: target.index,
+      edge,
       start: target.kind === "col" ? event.clientX : event.clientY,
       size,
       recorded: false,

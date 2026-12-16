@@ -16,7 +16,7 @@ import { closeWorkbook, openWorkbook } from "@/lib/data/excel";
 import { setWorkbookTheme } from "@/lib/model/palette";
 import { initialView } from "@/lib/core/viewMode";
 import { savedCursor } from "@/lib/model/selection";
-import { isHidden, type Tab } from "@/lib/model/tabs";
+import type { Tab } from "@/lib/model/tabs";
 import {
   fileName,
   folderKey,
@@ -319,40 +319,42 @@ export function useWorkbooks({ setError, views, forgetHistoryRef }: UseWorkbooks
    * Reads a workbook again from disk, for the file that changed underneath us —
    * Excel had it open, or something else wrote it.
    *
-   * Only what the tab *remembered about the file* is thrown away: the sheets
-   * that no longer exist, and a cursor or a current sheet that points at one.
-   * What the reader put there themselves — the marks, the tab colours, the
-   * sheets they hid, the widths they dragged, where each sheet was left scrolled
-   * — is theirs, and survives the file being read again.
+   * Reading it again starts the tab over: everything the session laid over the
+   * workbook — sheet sizes, hidden lines, shapes, filters, marks, colours, the
+   * current sheet and cursor — comes from the file as it now stands, as if the
+   * tab had been closed and opened again in the same place.
    */
   const reloadTab = useCallback(
     async (path: string) => {
       try {
         const info = await openWorkbook(path);
+        views.current?.delete(path);
+        forgetHistoryRef.current(path);
         setTabs((prev) =>
           prev.map((tab) => {
             if (tab.info.path !== path) return tab;
-            const names = new Set(info.sheets.map((sheet) => sheet.name));
-            const cursors = Object.fromEntries(
-              Object.entries(tab.cursors).filter(([name]) => names.has(name)),
-            );
-            // The sheet showing is kept unless the file has taken it away or now
-            // hides it — either way there is no tab for it to be current on.
-            const here = info.sheets.find((sheet) => sheet.name === tab.sheet);
-            const sheet =
-              here && !isHidden(tab, here)
-                ? here.name
-                : (info.sheets.find((one) => !isHidden(tab, one))?.name ??
-                  info.sheets[0]?.name ??
-                  "");
+            // Excel opens on the tab the file was saved with, not on the first
+            // one; a hidden sheet cannot be current, so it is skipped.
+            const opening =
+              info.sheets.find((sheet) => sheet.selected && !sheet.hidden) ??
+              info.sheets.find((sheet) => !sheet.hidden) ??
+              info.sheets[0];
+            const cursor = savedCursor(opening?.selection);
             return {
-              ...tab,
               info,
-              cursors,
-              sheet,
-              // Which view the workbook opens in is read from the file, so a file
-              // that has changed its print areas changes its answer too.
-              defaultView: initialView(info, here),
+              sheet: opening?.name ?? "",
+              cursors: cursor && opening ? { [opening.name]: cursor } : {},
+              marks: new Map(),
+              formats: new Map(),
+              textColors: new Map(),
+              frozen: {},
+              filterPane: {},
+              sessionOutline: {},
+              splitAt: {},
+              tabColors: new Map(),
+              sheetHidden: new Map(),
+              defaultView: initialView(info, opening),
+              views: {},
               revision: tab.revision + 1,
             };
           }),
@@ -362,7 +364,7 @@ export function useWorkbooks({ setError, views, forgetHistoryRef }: UseWorkbooks
         setError(`${path} — ${String(reason)}`);
       }
     },
-    [setError],
+    [setError, views, forgetHistoryRef],
   );
 
   /**

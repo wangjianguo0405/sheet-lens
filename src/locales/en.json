@@ -498,6 +498,8 @@
     "resizeColumn": "Resize column {{column}}",
     "resizeColumnHint": "Drag to resize, double-click to fit",
     "resizeRow": "Resize row {{row}}",
+    "resizeColumnWidth": "Width: {{chars}} ({{px}} pixels)",
+    "resizeRowHeight": "Height: {{points}} ({{px}} pixels)",
     "copy": "Copy (&C)",
     "copyReference": "Copy reference (&R)",
     "showNote": "Show note (&N)",

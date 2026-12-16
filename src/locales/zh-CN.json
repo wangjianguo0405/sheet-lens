@@ -493,6 +493,8 @@
     "resizeColumn": "调整列 {{column}} 的宽度",
     "resizeColumnHint": "拖动调整宽度，双击自适应",
     "resizeRow": "调整第 {{row}} 行的高度",
+    "resizeColumnWidth": "宽度: {{chars}} ({{px}} 像素)",
+    "resizeRowHeight": "高度: {{points}} ({{px}} 像素)",
     "copy": "复制(&C)",
     "copyReference": "复制引用(&R)",
     "showNote": "显示批注(&N)",

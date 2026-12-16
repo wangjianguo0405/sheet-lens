@@ -17,7 +17,6 @@ import {
   CELL_PAD_RIGHT,
   LINE_HEIGHT,
   MAX_COL_W,
-  MIN_COL_W,
   estimateWidth,
   spanAt,
 } from "@/lib/core/gridMetrics";
@@ -36,6 +35,8 @@ export interface UseGridSizingOptions {
   lookups: Pick<SheetLookups, "styleAt" | "mergeAt">;
   /** The workbook's own default row height, the floor of every fit. */
   baseRowH: number;
+  /** The sheet's default column width, which an empty column fits to. */
+  baseColW: number;
   layout: SheetLayout | null;
   layoutSheet: string | null;
   /** The workbook+sheet whose sizes are in state; null until they are seeded. */
@@ -71,6 +72,7 @@ export function useGridSizing({
   fontSize,
   cols,
   lookups: { styleAt, mergeAt },
+  baseColW,
   baseRowH,
   layout,
   layoutSheet,
@@ -95,7 +97,8 @@ export function useGridSizing({
   /** Sizes a column to the widest text currently loaded for it. */
   const autofitColumn = (index: number) => {
     onEdit?.();
-    let widest = MIN_COL_W;
+    let widest = 0;
+    let found = false;
     const mine = blockPrefix(path, sheet);
     for (const [key, block] of cache.current) {
       if (!key.startsWith(mine)) continue;
@@ -105,11 +108,17 @@ export function useGridSizing({
       const local = index - blockColStart;
       for (const row of block) {
         const text = row[local]?.text;
-        if (text) widest = Math.max(widest, estimateWidth(text));
+        if (text) {
+          found = true;
+          widest = Math.max(widest, estimateWidth(text));
+        }
       }
     }
+    // Excel's AutoFit leaves an empty column at the sheet's default width
+    // rather than collapsing it.
+    const width = found ? Math.ceil(widest) : baseColW;
     touchedCols.current.add(index);
-    setColOverrides((prev) => new Map(prev).set(index, Math.min(MAX_COL_W, Math.ceil(widest))));
+    setColOverrides((prev) => new Map(prev).set(index, Math.min(MAX_COL_W, width)));
   };
 
   /**

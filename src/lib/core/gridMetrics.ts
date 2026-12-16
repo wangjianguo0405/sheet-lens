@@ -36,7 +36,6 @@ export interface Extent {
 export const FALLBACK_COL_W = 96;
 export const FALLBACK_ROW_H = 24;
 export const FALLBACK_FONT_PX = 12;
-export const MIN_COL_W = 40;
 /** Excel's own default row height; also the floor for manual resizing. */
 export const MIN_ROW_H = 20;
 export const MAX_COL_W = 640;
@@ -370,6 +369,11 @@ export function measureContext(): CanvasRenderingContext2D | null {
  */
 export function charsToPx(chars: number, mdw: number): number {
   return Math.floor(((chars * 256 + Math.floor(128 / mdw)) / 256) * mdw);
+}
+
+/** The character width Excel's tooltip names for a pixel width. */
+export function pxToChars(px: number, mdw: number): number {
+  return Math.max(0, (px + 0.5) / mdw - Math.floor(128 / mdw) / 256);
 }
 
 /** The workbook font's maximum digit width, measured rather than assumed. */

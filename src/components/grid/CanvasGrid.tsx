@@ -16,7 +16,7 @@ import { ShapeLayer, type ShapeDebugFacts } from "@/components/grid/ShapeLayer";
 import { debugFactsOf } from "@/components/grid/GridDebugFacts";
 import { useGridWheel } from "@/hooks/grid/useGridWheel";
 import { useGridKeys } from "@/hooks/grid/useGridKeys";
-import { useGridPointer } from "@/hooks/grid/useGridPointer";
+import { useGridPointer, type ResizeGuide } from "@/hooks/grid/useGridPointer";
 import { useGridHover, type GridNoteTip } from "@/hooks/grid/useGridHover";
 import { useCellBlocks } from "@/hooks/grid/useCellBlocks";
 import { useGridPaint, type GridLayers, type PaintReadout } from "@/hooks/grid/useGridPaint";
@@ -72,7 +72,9 @@ import {
   PRINT_AREA_LINE,
   rowHeaderWidth,
   cellKey,
+  digitWidthPx,
   indexAt,
+  pxToChars,
   spanAt,
   styleOfColumn,
   styleOfRow,
@@ -673,6 +675,8 @@ export function CanvasGrid({
   const [voidCols, setVoidCols] = useState(VOID_MIN_COLS);
   /** The hover readout, and the cell it belongs to so a move within it is free. */
   const [tip, setTip] = useState<({ text: string } & Point) | null>(null);
+  /** The rule and width readout shown while a column or row border is dragged. */
+  const [resizeGuide, setResizeGuide] = useState<ResizeGuide | null>(null);
   /**
    * The note under the pointer, in screen coordinates, placed beside its cell
    * as Excel shows it. `noteTipRef` mirrors it so the pointer can be tested
@@ -1605,6 +1609,12 @@ export function CanvasGrid({
       return usedRowsTotal;
     },
     [displayOfRow, displayRowCount, rows, sheetRowsGuess, usedRowsTotal],
+  );
+
+  const shapeColHidden = useCallback((col: number) => hiddenCols.has(col), [hiddenCols]);
+  const shapeRowHidden = useCallback(
+    (row: number) => hiddenRows.has(row) || displayOfRow(row) < 0,
+    [hiddenRows, displayOfRow],
   );
 
   const styleAt = useCallback(
@@ -2792,6 +2802,7 @@ export function CanvasGrid({
     fontSize,
     cols,
     lookups,
+    baseColW,
     baseRowH,
     layout,
     layoutSheet,
@@ -2931,6 +2942,7 @@ export function CanvasGrid({
     clearHover,
     schedule,
     onEdit,
+    onResizeGuide: setResizeGuide,
     editors: {
       resizeColumns,
       resizeRows,
@@ -3335,6 +3347,8 @@ export function CanvasGrid({
                   shapes={layout.drawings}
                   colX={shapeColX}
                   rowY={shapeRowY}
+                  colHidden={shapeColHidden}
+                  rowHidden={shapeRowHidden}
                   // The layer is clipped to the sheet's own extent, not to the
                   // scroller. An `<svg>` hides what falls outside it, which is
                   // what keeps a picture wider than the sheet's last column — or
@@ -3371,6 +3385,45 @@ export function CanvasGrid({
               )}
             </div>
           ))}
+
+        {resizeGuide && (
+          <>
+            <div
+              className="pointer-events-none fixed z-40 bg-black"
+              style={
+                resizeGuide.kind === "col"
+                  ? {
+                      left: resizeGuide.at,
+                      top: resizeGuide.top,
+                      width: 1,
+                      height: resizeGuide.bottom - resizeGuide.top,
+                    }
+                  : {
+                      left: resizeGuide.left,
+                      top: resizeGuide.at,
+                      width: resizeGuide.right - resizeGuide.left,
+                      height: 1,
+                    }
+              }
+            />
+            <div
+              className="pointer-events-none fixed z-50 border border-black bg-[#ffffe1] px-1.5 py-1 text-[11px] leading-[1.25] whitespace-nowrap text-black"
+              style={{ left: resizeGuide.x, top: resizeGuide.y }}
+            >
+              {resizeGuide.kind === "col"
+                ? t("grid.resizeColumnWidth", {
+                    chars: pxToChars(resizeGuide.size, digitWidthPx(fontFamily, fontSize)).toFixed(
+                      2,
+                    ),
+                    px: resizeGuide.size,
+                  })
+                : t("grid.resizeRowHeight", {
+                    points: (resizeGuide.size * 0.75).toFixed(2),
+                    px: resizeGuide.size,
+                  })}
+            </div>
+          </>
+        )}
 
         {tip && (
           <div

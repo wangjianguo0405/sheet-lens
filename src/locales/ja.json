@@ -493,6 +493,8 @@
     "resizeColumn": "列 {{column}} の幅を変更",
     "resizeColumnHint": "ドラッグで幅を変更、ダブルクリックで自動調整",
     "resizeRow": "行 {{row}} の高さを変更",
+    "resizeColumnWidth": "幅: {{chars}} ({{px}} ピクセル)",
+    "resizeRowHeight": "高さ: {{points}} ({{px}} ピクセル)",
     "copy": "コピー(&C)",
     "copyReference": "参照をコピー(&R)",
     "showNote": "コメントを表示(&N)",

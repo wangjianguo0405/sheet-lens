@@ -468,6 +468,7 @@ export function useGridEditing({
       const sheetY = rows.offsets[display] ?? 0;
       const w = spanAt(cols.offsets, at.col);
       const h = spanAt(rows.offsets, display);
+      if (w <= 0 || h <= 0) return false;
       const screenX = (headerW + sheetX) * z - (at.col < freeze.cols ? 0 : el.scrollLeft);
       const screenY = (headerH + sheetY) * z - (display < freeze.rows ? 0 : el.scrollTop);
       const size = Math.min(16, Math.max(9, h - 2)) * z;

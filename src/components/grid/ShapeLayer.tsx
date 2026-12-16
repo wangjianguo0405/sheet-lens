@@ -29,6 +29,14 @@ export interface ShapeLayerProps {
   /** Pixel position of a sheet row's top edge. A filtered-out row takes its place
    * from the next visible one, so a shape shrinks rather than disappearing. */
   rowY: (row: number) => number;
+  /**
+   * Whether a column or row takes no space — hidden by the file, by the reader
+   * or by a filter. An anchor offset inside it collapses to zero, the way Excel
+   * does, so a shape lying wholly inside hidden lines disappears instead of
+   * keeping the difference between its two offsets.
+   */
+  colHidden: (col: number) => boolean;
+  rowHidden: (row: number) => boolean;
   /** The data area's size, which the layer is clipped to. */
   width: number;
   height: number;
@@ -76,6 +84,8 @@ export const ShapeLayer = memo(function ShapeLayer({
   shapes,
   colX,
   rowY,
+  colHidden,
+  rowHidden,
   width,
   height,
   path,
@@ -161,28 +171,30 @@ export const ShapeLayer = memo(function ShapeLayer({
    * in the `<defs>` above the shapes, so the box has to be known there too —
    * computed once here rather than twice.
    */
+  const anchorX = (col: number, off: number) => colX(col) + (colHidden(col) ? 0 : off);
+  const anchorY = (row: number, off: number) => rowY(row) + (rowHidden(row) ? 0 : off);
   const boxes = shapes.map((shape) => {
     const group = shape.group;
     // A sized anchor states its own box, and Excel draws exactly that however
     // wide the columns under it are. Only a two-cell anchor — or a shape inside
     // a group, which the group's frame places — takes its box from the cells.
     const size = group ? null : shape.size;
-    const gLeft = group ? colX(group.fromCol) + group.fromX : 0;
-    const gTop = group ? rowY(group.fromRow) + group.fromY : 0;
-    const gWidth = group ? Math.max(0, colX(group.toCol) + group.toX - gLeft) : 0;
-    const gHeight = group ? Math.max(0, rowY(group.toRow) + group.toY - gTop) : 0;
-    const x = group ? gLeft + group.fx * gWidth : colX(shape.fromCol) + shape.fromX;
-    const y = group ? gTop + group.fy * gHeight : rowY(shape.fromRow) + shape.fromY;
+    const gLeft = group ? anchorX(group.fromCol, group.fromX) : 0;
+    const gTop = group ? anchorY(group.fromRow, group.fromY) : 0;
+    const gWidth = group ? Math.max(0, anchorX(group.toCol, group.toX) - gLeft) : 0;
+    const gHeight = group ? Math.max(0, anchorY(group.toRow, group.toY) - gTop) : 0;
+    const x = group ? gLeft + group.fx * gWidth : anchorX(shape.fromCol, shape.fromX);
+    const y = group ? gTop + group.fy * gHeight : anchorY(shape.fromRow, shape.fromY);
     const w = group
       ? group.fw * gWidth
       : size
         ? size[0]
-        : Math.max(0, colX(shape.toCol) + shape.toX - x);
+        : Math.max(0, anchorX(shape.toCol, shape.toX) - x);
     const h = group
       ? group.fh * gHeight
       : size
         ? size[1]
-        : Math.max(0, rowY(shape.toRow) + shape.toY - y);
+        : Math.max(0, anchorY(shape.toRow, shape.toY) - y);
     return { x, y, w, h, gWidth, gHeight };
   });
 
@@ -420,11 +432,11 @@ export const ShapeLayer = memo(function ShapeLayer({
             `${index + 1}. ${shape.kind}  box ${w.toFixed(1)}×${h.toFixed(1)} @ (${x.toFixed(1)}, ${y.toFixed(1)})`,
             group
               ? `   in group: anchor ${group.fromCol}+${group.fromX.toFixed(1)},${group.fromRow}+${group.fromY.toFixed(1)} · ${gWidth.toFixed(1)}×${gHeight.toFixed(1)} · at ${group.fx.toFixed(3)},${group.fy.toFixed(3)} · ${group.fw.toFixed(3)}×${group.fh.toFixed(3)}`
-              : `   x: col ${shape.fromCol} + ${shape.fromX.toFixed(1)} = ${x.toFixed(1)} → col ${shape.toCol} + ${shape.toX.toFixed(1)} = ${(colX(shape.toCol) + shape.toX).toFixed(1)}`,
+              : `   x: col ${shape.fromCol} + ${shape.fromX.toFixed(1)} = ${x.toFixed(1)} → col ${shape.toCol} + ${shape.toX.toFixed(1)} = ${anchorX(shape.toCol, shape.toX).toFixed(1)}`,
           ];
           if (!group) {
             lines.push(
-              `   y: row ${shape.fromRow} + ${shape.fromY.toFixed(1)} = ${y.toFixed(1)} → row ${shape.toRow} + ${shape.toY.toFixed(1)} = ${(rowY(shape.toRow) + shape.toY).toFixed(1)}`,
+              `   y: row ${shape.fromRow} + ${shape.fromY.toFixed(1)} = ${y.toFixed(1)} → row ${shape.toRow} + ${shape.toY.toFixed(1)} = ${anchorY(shape.toRow, shape.toY).toFixed(1)}`,
             );
           }
           if (shape.text) {

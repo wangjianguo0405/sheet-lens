@@ -381,10 +381,11 @@ export function useGridPaint({
 
         const headerDisplay = view.autoFilter ? view.displayOfRow(view.autoFilter.row) : -1;
         const filterHeaderH = headerDisplay >= 0 ? spanAt(view.rows.offsets, headerDisplay) : 0;
+        const headerHidden = view.autoFilter !== null && view.hiddenRows.has(view.autoFilter.row);
         for (const [col, slot] of filterSlots.current) {
           // A split gives every pane its own button; this layer knows only
           // where the scroller's pane has put them, so it keeps out of the way.
-          if (splitLayout || headerDisplay < 0) {
+          if (splitLayout || headerDisplay < 0 || headerHidden || view.hiddenCols.has(col)) {
             slot.style.display = "none";
             continue;
           }
@@ -413,7 +414,13 @@ export function useGridPaint({
         if (prompt) {
           const info = promptInfoRef.current;
           const display = info ? view.displayOfRow(info.row) : -1;
-          if (!info || display < 0 || splitLayout) {
+          if (
+            !info ||
+            display < 0 ||
+            splitLayout ||
+            view.hiddenRows.has(info.row) ||
+            view.hiddenCols.has(info.col)
+          ) {
             prompt.style.display = "none";
           } else {
             const x =
@@ -445,12 +452,12 @@ export function useGridPaint({
           // row number would put the field over whatever cell now stands there
           // — a row above the edit having been hidden moves it up.
           const display = row < 0 ? -1 : view.displayOfRow(row);
-          if (!at || display < 0) {
-            // No cell open, or a row the filter has taken out of the view:
+          const col = at ? (merge?.col ?? at.col) : -1;
+          if (!at || display < 0 || view.hiddenRows.has(row) || view.hiddenCols.has(col)) {
+            // No cell open, or the cell's row or column is not on screen:
             // either way there is nothing for the field to sit on.
             field.style.display = "none";
           } else {
-            const col = merge?.col ?? at.col;
             const style = view.styleAt(at.row, at.col);
             let w = 0;
             for (let c = col; c < col + (merge?.cols ?? 1); c += 1) {
