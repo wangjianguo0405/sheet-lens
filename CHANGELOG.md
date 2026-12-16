@@ -12,6 +12,18 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.53] - 2026-12-16
+
+### Improved
+
+- Dragging a column or row border now shows a guide line across the sheet and its width or height, and columns can be narrowed down to a single pixel before hiding, as in Excel. Double-clicking a column border to fit no longer stops at a fixed minimum width, and an empty column returns to the sheet's default width.
+- Reload now reads the workbook from disk afresh and resets the session's changes — column widths and row heights, hidden lines, moved shapes, filters, marks, colours, freeze, split, scroll and zoom — back to what the file says.
+
+### Fixed
+
+- Hiding columns or rows no longer leaves their filter buttons, validation prompts or an open cell field behind; they disappear with the row or column.
+- Shapes anchored to hidden rows or columns now shrink or disappear the way Excel's do, instead of leaving a small strip on screen.
+
 ## [1.0.52] - 2026-12-16
 
 ### Added
