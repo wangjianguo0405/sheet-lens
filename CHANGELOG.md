@@ -12,6 +12,12 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.52] - 2026-12-16
+
+### Added
+
+- Dragging a column's border on the column header past the column's left edge hides it, and dragging on hides the columns before it one after another — dragging AA's edge left to O hides O through AA. Dragging back brings them out again. A selected run of columns widens, narrows and hides together, and rows work the same way on the row header. Dragging the border of hidden columns or rows outward pulls the hidden one back out to the width dragged.
+
 ## [1.0.51] - 2026-12-14
 
 ### Added
