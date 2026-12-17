@@ -76,6 +76,12 @@ interface FileTreeProps {
   clickExpands?: boolean;
   /** Draw folders only; the page beside it lists the files. */
   hideFiles?: boolean;
+  /**
+   * Told each folder that was just read again — the header's refresh or a
+   * row's — so a page beside the tree showing that folder can read it again
+   * too.
+   */
+  onRefreshed?: (path: string) => void;
 }
 
 /**
@@ -98,6 +104,7 @@ export function FileTree({
   selectedPath = null,
   clickExpands = false,
   hideFiles = false,
+  onRefreshed,
 }: FileTreeProps) {
   const { t } = useTranslation();
   const [roots, setRoots] = useState<string[]>(readTreeRoots);
@@ -139,10 +146,14 @@ export function FileTree({
   const ready = useRef(new Set<string>());
   /** The workbook still to be brought into sight, once its rows exist. */
   const [reveal, setReveal] = useState<string | null>(null);
+  /** Read through a ref so `load` keeps its identity while a refresh is announced. */
+  const onRefreshedRef = useRef(onRefreshed);
+  onRefreshedRef.current = onRefreshed;
 
   const load = useCallback((path: string, keep = false): Promise<ReadResult> => {
     const running = inflight.current.get(path);
     if (running) return running;
+    if (keep) onRefreshedRef.current?.(path);
     setNodes((prev) => {
       // A refresh leaves the listing it is replacing on screen until the new
       // one arrives: folding the rows away for a frame takes the reader's

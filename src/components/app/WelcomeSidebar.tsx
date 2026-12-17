@@ -68,6 +68,7 @@ export function WelcomeSidebar({
   recentCount,
   pinnedCount,
   updateAvailable,
+  onTreeRefresh,
 }: {
   collapsed: boolean;
   onCollapse: () => void;
@@ -88,6 +89,8 @@ export function WelcomeSidebar({
   pinnedCount: number;
   /** Whether an update is available, downloading or downloaded; the mark says so. */
   updateAvailable: boolean;
+  /** A folder the tree just read again, so the table can read it again too. */
+  onTreeRefresh?: (path: string) => void;
 }) {
   const { t } = useTranslation();
   const [treeOpen, setTreeOpen] = useState(false);
@@ -179,6 +182,7 @@ export function WelcomeSidebar({
                 }}
                 selectedPath={folder}
                 hideFiles
+                onRefreshed={onTreeRefresh}
               />
             </div>
           </PopoverContent>
@@ -255,6 +259,7 @@ export function WelcomeSidebar({
             onSelectFolder={onSelectFolder}
             selectedPath={folder}
             hideFiles
+            onRefreshed={onTreeRefresh}
           />
         </div>
       )}

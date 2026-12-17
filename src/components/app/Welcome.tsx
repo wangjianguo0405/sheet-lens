@@ -8,7 +8,8 @@ import { DetailsView, ListView, TilesView } from "@/components/app/WelcomeViews"
 import { Hint } from "@/components/shared/Hint";
 import { useHomeColumns } from "@/hooks/app/useHomeColumns";
 import { useHomeEntries, type TableRow } from "@/hooks/app/useHomeEntries";
-import { readPinnedFiles, pinFile, unpinFile } from "@/lib/data/recent";
+import { folderKey, readPinnedFiles, pinFile, unpinFile } from "@/lib/data/recent";
+import { underFolder } from "@/components/sidebar/FileTreeModel";
 import { HOME_VIEWS, readHomeView, storeHomeView, type HomeView } from "@/lib/ui/homeView";
 import { readHomeSidebarCollapsed, storeHomeSidebarCollapsed } from "@/lib/ui/homeSidebar";
 import { nextHomeSort, readHomeSort, storeHomeSort } from "@/lib/ui/homeSort";
@@ -128,6 +129,19 @@ export function Welcome({
 
   const togglePinned = (path: string) =>
     setPinnedFiles(pinned.has(path) ? unpinFile(path) : pinFile(path));
+
+  /**
+   * A refresh in the sidebar's tree reads the folder again for the tree; when
+   * the table is showing that folder — or one below it, which the same refresh
+   * reaches — the table reads it again too, rather than staying on the old
+   * rows beside a tree that already shows the change.
+   */
+  const refreshTreeFolder = (path: string) => {
+    if (!folder) return;
+    const key = folderKey(path);
+    const shown = folderKey(folder);
+    if (shown === key || underFolder(key, shown)) refresh();
+  };
 
   /** Opens a row: a folder into the page, a workbook into a tab. */
   const openRow = (row: TableRow) => {
@@ -250,6 +264,7 @@ export function Welcome({
         recentCount={recentFiles.length}
         pinnedCount={pinnedFiles.length}
         updateAvailable={updateAvailable}
+        onTreeRefresh={refreshTreeFolder}
       />
 
       {!sidebarCollapsed && (
