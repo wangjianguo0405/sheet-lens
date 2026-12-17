@@ -12,6 +12,12 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.54] - 2026-12-17
+
+### Added
+
+- SheetLens can update itself in the background: with the single Auto-update switch on, it checks at startup and periodically, downloads a verified new release into a local cache, and keeps it across restarts. Installing still asks first. Update management in Settings is now the one update screen, showing checking, download progress, Cancel, Download update and Restart and update; a waiting or downloaded release is marked on the start page sidebar and opens Update management directly, and release entries mark NEW and the running version Current. The separate update dialog is gone.
+
 ## [1.0.53] - 2026-12-16
 
 ### Improved
