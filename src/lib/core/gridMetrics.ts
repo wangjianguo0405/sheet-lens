@@ -36,8 +36,6 @@ export interface Extent {
 export const FALLBACK_COL_W = 96;
 export const FALLBACK_ROW_H = 24;
 export const FALLBACK_FONT_PX = 12;
-/** Excel's own default row height; also the floor for manual resizing. */
-export const MIN_ROW_H = 20;
 export const MAX_COL_W = 640;
 
 /**

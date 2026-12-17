@@ -97,7 +97,6 @@ export interface UseGridPointerOptions {
   sheetColCount: number;
   /** Tells one sheet from another, so a switch cancels a grip mid-drag. */
   sheetKey: string;
-  minRowH: number;
   /** The rows and columns hidden when the gesture starts, for drag reveal/hide. */
   hiddenCols: ReadonlySet<number>;
   hiddenRows: ReadonlySet<number>;
@@ -155,7 +154,6 @@ export function useGridPointer({
   sheetRowCount,
   sheetColCount,
   sheetKey,
-  minRowH,
   hiddenCols,
   hiddenRows,
   selection,
@@ -589,7 +587,7 @@ export function useGridPointer({
       const clamp = (size: number) =>
         active.kind === "col"
           ? Math.max(1, Math.min(MAX_COL_W, Math.round(size)))
-          : Math.max(minRowH, Math.round(size));
+          : Math.max(1, Math.round(size));
 
       /**
        * The state every touched line should be in for this pointer position,
@@ -709,7 +707,6 @@ export function useGridPointer({
     };
   }, [
     lineSize,
-    minRowH,
     onEdit,
     onResizeGuide,
     resizeColumns,

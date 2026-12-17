@@ -67,7 +67,6 @@ import {
   CJK_FALLBACK,
   COL_HEADER_H,
   LINE_HEIGHT,
-  MIN_ROW_H,
   PRINT_AREA_INK,
   PRINT_AREA_LINE,
   rowHeaderWidth,
@@ -1254,8 +1253,6 @@ export function CanvasGrid({
     const next = rowHeaderWidth(sheetRowOf(last) + 1);
     setRowHeaderW((current) => (current === next ? current : next));
   }, [headerH, rows, rowCount, sheetRowOf]);
-
-  const minRowH = Math.max(MIN_ROW_H, Math.ceil(fontSize * LINE_HEIGHT));
 
   /**
    * Where the pages fall, for Page Break Preview.
@@ -2924,7 +2921,6 @@ export function CanvasGrid({
     sheetRowCount: sheetRowsGuess,
     sheetColCount: sheetColsGuess,
     sheetKey: sheetIdentity(path, sheet.name),
-    minRowH,
     hiddenCols,
     hiddenRows,
     selection,
