@@ -12,6 +12,16 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.55] - 2026-12-17
+
+### Fixed
+
+- Zooming the sheet no longer thickens borders or gridlines: cell borders, gridlines, the selection outline and the copy marquee keep their screen width at every zoom, and dashed borders keep their dash pattern too.
+- Dragging across the formula bar's value no longer highlights the cell reference in the name box.
+- Selecting text in a cell's edit box by dragging no longer makes the field scroll or jump the selection to the end when the pointer leaves the cell; the selection stays within the visible text and follows the pointer back inside.
+- Refreshing a folder from the start page's file tree now refreshes the table as well when it is showing that folder or one below it.
+- Row heights can be dragged down to a single pixel before hiding, the way column widths already could, instead of stopping at a minimum and vanishing.
+
 ## [1.0.54] - 2026-12-17
 
 ### Added
