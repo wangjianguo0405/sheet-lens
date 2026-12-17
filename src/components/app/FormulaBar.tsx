@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { MouseEvent } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -60,6 +61,48 @@ export function FormulaBar({ reference, value, onGo }: FormulaBarProps) {
    * open bar has a scrollbar to line up with.
    */
   const chevronRight = expanded && barWidth > 0 ? { right: barWidth } : undefined;
+
+  /**
+   * Keeps a drag-selection inside the value span. Dragging left past the text
+   * otherwise carries the browser's own selection into the name box and paints
+   * the reference there as selected too; whenever the drag's focus leaves the
+   * span, it is pulled back to the text's near end. The browser fires
+   * `selectionchange` once per drag update, so the selection only ever rests at
+   * the edge instead of sitting where the pointer went.
+   */
+  const holdSelection = (event: MouseEvent<HTMLSpanElement>) => {
+    if (event.button !== 0) return;
+    const span = valueRef.current;
+    if (!span) return;
+    const onSelect = () => {
+      const selection = window.getSelection();
+      const anchor = selection?.anchorNode;
+      if (!selection || !anchor || !selection.rangeCount) return;
+      if (!span.contains(anchor)) return;
+      const focus = selection.focusNode;
+      if (focus && span.contains(focus)) return;
+      const text = span.firstChild;
+      if (!text) return;
+      // Forward when the anchor is still the range's start; backward otherwise.
+      const range = selection.getRangeAt(0);
+      const forward =
+        range.startContainer === anchor && range.startOffset === selection.anchorOffset;
+      selection.setBaseAndExtent(
+        anchor,
+        selection.anchorOffset,
+        text,
+        forward ? (text.textContent?.length ?? 0) : 0,
+      );
+    };
+    const release = () => {
+      document.removeEventListener("selectionchange", onSelect);
+      window.removeEventListener("mouseup", release);
+      window.removeEventListener("blur", release);
+    };
+    document.addEventListener("selectionchange", onSelect);
+    window.addEventListener("mouseup", release);
+    window.addEventListener("blur", release);
+  };
 
   /**
    * The chevron sits over the value rather than in a row of its own: a row
@@ -158,6 +201,7 @@ export function FormulaBar({ reference, value, onGo }: FormulaBarProps) {
         <div className="flex min-w-0 flex-1 items-start">
           <span
             ref={valueRef}
+            onMouseDown={holdSelection}
             className={cn(
               "min-w-0 flex-1 pl-2",
               expanded
