@@ -147,10 +147,18 @@ function strokeEdge(
   y: number,
   length: number,
   fallback: string,
+  zoom: number,
   phase = 0,
 ): void {
   const color = edge.color ?? fallback;
-  const w = Math.max(1, edge.width);
+  /**
+   * Excel keeps a border's thickness and dash rhythm in screen pixels however
+   * far the sheet is zoomed — only the cell grows (measured at 400%: thin 1px,
+   * dashed still 3 on / 1 off, double still 1+1+1). The canvas transform
+   * scales by the zoom, so divide it back out; `phase` stays in sheet pixels.
+   */
+  const ink = Math.max(1, edge.width);
+  const w = ink / zoom;
 
   if (edge.line === "solid") {
     if (orientation === "h") line(ctx, x, y, length, w, color);
@@ -159,8 +167,9 @@ function strokeEdge(
   }
   if (edge.line === "double") {
     // Two strokes of a third the width, with a third of a gap between them.
-    const part = Math.max(1, w / 3);
-    const offset = w - part;
+    const partInk = Math.max(1, ink / 3);
+    const part = partInk / zoom;
+    const offset = (ink - partInk) / zoom;
     if (orientation === "h") {
       line(ctx, x, y, length, part, color);
       line(ctx, x, y + offset, length, part, color);
@@ -175,18 +184,31 @@ function strokeEdge(
   ctx.strokeStyle = color;
   ctx.lineWidth = w;
   ctx.lineCap = "butt";
-  ctx.setLineDash(borderDash(edge.line));
-  // Each cell strokes its own side; without carrying the pattern's phase from
-  // the sheet's origin, every cell restarts it and two dashes that meet at a
-  // cell edge read as one double-width dot.
-  ctx.lineDashOffset = -phase;
+  ctx.setLineDash(borderDash(edge.line).map((n) => n / zoom));
+  /**
+   * Snap the stroke to the device pixel grid, as `fill` does for solid rules:
+   * a 1px rule sitting on half a device pixel renders as two faint rows instead
+   * of one crisp one once the zoom is fractional (85%, 125%).
+   */
+  const scale = ctx.getTransform().a || 1;
+  const snap = (v: number) => Math.round(v * scale) / scale;
   ctx.beginPath();
   if (orientation === "h") {
-    ctx.moveTo(x, y + w / 2);
-    ctx.lineTo(x + length, y + w / 2);
+    const x0 = snap(x);
+    const y0 = snap(y) + w / 2;
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(snap(x + length), y0);
+    // Each cell strokes its own side; without carrying the pattern's phase from
+    // the sheet's origin, every cell restarts it and two dashes that meet at a
+    // cell edge read as one double-width dot. The anchor is snapped to a device
+    // pixel so the dashes themselves stay crisp at a fractional zoom.
+    ctx.lineDashOffset = snap(x - phase) - x0;
   } else {
-    ctx.moveTo(x + w / 2, y);
-    ctx.lineTo(x + w / 2, y + length);
+    const y0 = snap(y);
+    const x0 = snap(x) + w / 2;
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0, snap(y + length));
+    ctx.lineDashOffset = snap(y - phase) - y0;
   }
   ctx.stroke();
   ctx.restore();
@@ -209,16 +231,20 @@ function paintDiagonal(
   w: number,
   h: number,
   fallback: string,
+  zoom: number,
 ): void {
   if (!edge || (!up && !down) || w <= 0 || h <= 0) return;
   const color = edge.color ?? fallback;
-  const width = Math.max(1, edge.width);
+  const ink = Math.max(1, edge.width);
+  // Screen pixels like the straight edges — the zoom transform is undone here.
+  const s = 1 / zoom;
+  const width = ink * s;
   // The cell's own pixels: a line drawn on x+w would land on the neighbour's
   // edge, where Excel's diagonal never reaches.
   const x1 = x;
   const y1 = y;
-  const x2 = x + w - 1;
-  const y2 = y + h - 1;
+  const x2 = x + w - s;
+  const y2 = y + h - s;
 
   ctx.save();
   ctx.beginPath();
@@ -228,10 +254,11 @@ function paintDiagonal(
   // A double diagonal has no CSS twin; two thin strokes to either side of the
   // line is the same construction `strokeEdge` uses.
   const double = edge.line === "double";
-  ctx.lineWidth = double ? Math.max(1, width / 3) : width;
+  ctx.lineWidth = double ? Math.max(1, ink / 3) * s : width;
   ctx.lineCap = "butt";
-  ctx.setLineDash(double ? [] : borderDash(edge.line));
-  const offsets = double ? [-width / 3, width / 3] : [0];
+  ctx.setLineDash(double ? [] : borderDash(edge.line).map((n) => n * s));
+  const off = (ink / 3) * s;
+  const offsets = double ? [-off, off] : [0];
   const segment = (ax: number, ay: number, bx: number, by: number, off: number) => {
     const length = Math.hypot(bx - ax, by - ay) || 1;
     const nx = (-(by - ay) / length) * off;
@@ -281,10 +308,10 @@ function paintEdges(
   // window text colour — black. A producer that writes `<left style="thin"/>`
   // with no `<color>` child is leaving it out, not asking for a faint rule.
   const fallback = view.theme.foreground;
-  if (edges.top) strokeEdge(ctx, edges.top, "h", x, y, w, fallback, origin.x);
-  if (edges.bottom) strokeEdge(ctx, edges.bottom, "h", x, y + h, w, fallback, origin.x);
-  if (edges.left) strokeEdge(ctx, edges.left, "v", x, y, h, fallback, origin.y);
-  if (edges.right) strokeEdge(ctx, edges.right, "v", x + w, y, h, fallback, origin.y);
+  if (edges.top) strokeEdge(ctx, edges.top, "h", x, y, w, fallback, view.zoom, origin.x);
+  if (edges.bottom) strokeEdge(ctx, edges.bottom, "h", x, y + h, w, fallback, view.zoom, origin.x);
+  if (edges.left) strokeEdge(ctx, edges.left, "v", x, y, h, fallback, view.zoom, origin.y);
+  if (edges.right) strokeEdge(ctx, edges.right, "v", x + w, y, h, fallback, view.zoom, origin.y);
 }
 
 /**
@@ -305,13 +332,16 @@ function ring(
   w: number,
   h: number,
   color: string,
+  zoom: number,
 ): void {
   if (w <= 0 || h <= 0) return;
-  const t = RING_W;
-  fill(ctx, x, y, w + 1, t, color);
-  fill(ctx, x, y + h - t + 1, w + 1, t, color);
-  fill(ctx, x, y, t, h + 1, color);
-  fill(ctx, x + w - t + 1, y, t, h + 1, color);
+  // Screen pixels like the borders: one screen pixel in view space is 1/zoom.
+  const s = 1 / zoom;
+  const t = RING_W * s;
+  fill(ctx, x, y, w + s, t, color);
+  fill(ctx, x, y + h - t + s, w + s, t, color);
+  fill(ctx, x, y, t, h + s, color);
+  fill(ctx, x + w - t + s, y, t, h + s, color);
 }
 
 /** A 1px frame, four filled edges — the outline buttons' border, which is a
@@ -362,24 +392,26 @@ function marquee(
   h: number,
   phase: number,
   casing: string,
+  zoom: number,
 ): void {
   if (w <= 0 || h <= 0) return;
   // The same box `ring` fills, struck as one centred path instead of four
   // rectangles: a stroke spreads half its width either side of the path, so the
   // path is inset half a width from the box's outer edge and the dashes land on
   // exactly the pixels the selection's own rule covers.
-  const t = RING_W;
+  const s = 1 / zoom;
+  const t = RING_W * s;
   const px = x + t / 2;
   const py = y + t / 2;
-  const pw = w + 1 - t;
-  const ph = h + 1 - t;
+  const pw = w + s - t;
+  const ph = h + s - t;
   ctx.save();
   ctx.lineWidth = t;
   ctx.strokeStyle = casing;
   ctx.strokeRect(px, py, pw, ph);
   ctx.strokeStyle = ACCENT_INK;
-  ctx.setLineDash([4, 3]);
-  ctx.lineDashOffset = -phase;
+  ctx.setLineDash([4 * s, 3 * s]);
+  ctx.lineDashOffset = -phase * s;
   ctx.strokeRect(px, py, pw, ph);
   ctx.restore();
 }
@@ -683,6 +715,8 @@ function paintSpanSurface(
 
   const lastRow = rect.row + rect.rows - 1;
   const lastCol = rect.col + rect.cols - 1;
+  // A gridline is one screen pixel wide at any zoom, like the borders.
+  const hair = 1 / view.zoom;
 
   // Gridlines sit under fills: a region carrying one loses its own rules, and
   // so does an edge whose neighbour is filled. They are drawn per boundary
@@ -710,10 +744,10 @@ function paintSpanSurface(
       const cw = spanAt(view.cols.offsets, c);
       if (view.showGrid && !filled) {
         if (c === lastCol && !edges.right && !columnFilled(view, lastCol + 1, rect.row, lastRow)) {
-          line(ctx, cx + cw - 1, cy, 1, ch, view.theme.gridline);
+          line(ctx, cx + cw - hair, cy, hair, ch, view.theme.gridline);
         }
         if (r === lastRow && !edges.bottom && !rowFilled(view, lastRow + 1, rect.col, lastCol)) {
-          line(ctx, cx, cy + ch - 1, cw, 1, view.theme.gridline);
+          line(ctx, cx, cy + ch - hair, cw, hair, view.theme.gridline);
         }
       }
       paintEdges(ctx, view, edges, cx, cy, cw, ch, {
@@ -736,6 +770,7 @@ function paintSpanSurface(
       w,
       h,
       view.theme.foreground,
+      view.zoom,
     );
     // The region is one cell, so a note on its anchor carries its mark in the
     // region's top-right corner — not the anchor cell's, which would sit in
@@ -858,11 +893,12 @@ function paintCellSurface(
     run ? { left: col > run.col, right: col < run.col + run.cols - 1 } : undefined,
   );
   if (view.showGrid) {
+    const hair = 1 / view.zoom;
     if (!edges.right && !own && !pattern && !hasFill(view, sheetRow, col + 1)) {
-      line(ctx, x + w - 1, y, 1, h, view.theme.gridline);
+      line(ctx, x + w - hair, y, hair, h, view.theme.gridline);
     }
     if (!edges.bottom && !own && !pattern && !hasFill(view, sheetRow + 1, col)) {
-      line(ctx, x, y + h - 1, w, 1, view.theme.gridline);
+      line(ctx, x, y + h - hair, w, hair, view.theme.gridline);
     }
   }
 
@@ -882,6 +918,7 @@ function paintCellSurface(
     w,
     h,
     view.theme.foreground,
+    view.zoom,
   );
 
   // A note's mark goes over the fill and the borders, in the corner Excel puts
@@ -1495,7 +1532,7 @@ export function paintOverlay(ctx: CanvasRenderingContext2D, view: GridView): voi
       const x = ox + view.cols.offsets[c];
       const w = spanAt(view.cols.offsets, c);
       if (active && active.row === sheetRow && active.col === c) {
-        ring(ctx, x, y, w, h, ACCENT_INK);
+        ring(ctx, x, y, w, h, ACCENT_INK, view.zoom);
       } else {
         fill(ctx, x, y, w, h, SELECTION_WASH);
       }
@@ -1522,7 +1559,7 @@ export function paintOverlay(ctx: CanvasRenderingContext2D, view: GridView): voi
       const at = view.displayOfRow(r);
       if (at >= 0) h += spanAt(view.rows.offsets, at);
     }
-    if (onlyCell) ring(ctx, x, y, w, h, ACCENT_INK);
+    if (onlyCell) ring(ctx, x, y, w, h, ACCENT_INK, view.zoom);
     else fill(ctx, x, y, w, h, SELECTION_WASH);
   }
 
@@ -1544,6 +1581,7 @@ export function paintOverlay(ctx: CanvasRenderingContext2D, view: GridView): voi
         view.cols.offsets[right + 1] - view.cols.offsets[area.col],
         view.rows.offsets[bottom + 1] - view.rows.offsets[top],
         ACCENT_INK,
+        view.zoom,
       );
     }
   }
@@ -1569,7 +1607,7 @@ export function paintOverlay(ctx: CanvasRenderingContext2D, view: GridView): voi
           const bx = x + w - 1;
           const by = y + h - size - 2;
           fill(ctx, bx, by, size, size, view.theme.background);
-          ring(ctx, bx, by, size, size, view.theme.border);
+          ring(ctx, bx, by, size, size, view.theme.border, view.zoom);
           const cx = bx + size / 2;
           const cy = by + size / 2;
           ctx.fillStyle = view.theme.mutedForeground;
@@ -1616,6 +1654,7 @@ export function paintOverlay(ctx: CanvasRenderingContext2D, view: GridView): voi
         view.rows.offsets[bottom + 1] - view.rows.offsets[top],
         view.ants,
         view.theme.background,
+        view.zoom,
       );
     }
   }
