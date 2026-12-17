@@ -1,7 +1,7 @@
 /**
- * Whether the app asks the update channel by itself: at startup and every few
- * hours after that. Off, the check only happens when asked for from the
- * settings page — a copy kept for reading need not talk to the network at all.
+ * Whether the app checks for updates by itself and downloads a newer release
+ * into its cache: at startup and every few hours after that. Off, checks only
+ * happen from Update management. Installing still always asks first.
  */
 const KEY = "sheetlens.autoUpdateCheck";
 

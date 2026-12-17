@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   ChevronDown,
+  Download,
   ExternalLink,
   History,
   Info,
@@ -10,7 +11,7 @@ import {
   SlidersHorizontal,
   Star,
 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 
 import { ReleaseNotes } from "@/components/shared/ReleaseNotes";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { listReleases, type ReleaseNote } from "@/lib/data/update";
+import type { AppUpdater } from "@/hooks/app/useAppUpdater";
+import { isNewerVersion, listReleases, type ReleaseNote } from "@/lib/data/update";
 import { LOCALES, setLocale, type Locale } from "@/lib/ui/i18n";
 import { cn } from "@/lib/ui/utils";
 
@@ -30,21 +32,18 @@ import { cn } from "@/lib/ui/utils";
 const GITHUB_URL = "https://github.com/wangjianguo0405/sheet-lens";
 const RELEASES_URL = `${GITHUB_URL}/releases`;
 
+export type SettingsSection = "general" | "changelog" | "about";
+
 interface SettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The running build, as the backend names it; null when it cannot say. */
-  version: string | null;
-  /** False for a build that cannot replace itself, which opens the releases page instead. */
-  canUpdate: boolean;
-  /** Whether the update channel is asked by itself, and the switch for it. */
+  /** The section to show when the page opens, from whichever button asked for it. */
+  initialSection?: SettingsSection;
+  updater: AppUpdater;
+  /** Whether updates are checked and downloaded automatically, and the switch for it. */
   autoUpdate: boolean;
   onToggleAutoUpdate: (on: boolean) => void;
-  /** Closes this page and opens the update dialog. */
-  onShowUpdate: () => void;
 }
-
-type Section = "general" | "changelog" | "about";
 
 /**
  * The app's own settings, opened from the menu: a column of sections on the
@@ -54,14 +53,31 @@ type Section = "general" | "changelog" | "about";
 export function SettingsDialog({
   open,
   onOpenChange,
-  version,
-  canUpdate,
+  initialSection = "general",
+  updater,
   autoUpdate,
   onToggleAutoUpdate,
-  onShowUpdate,
 }: SettingsDialogProps) {
   const { t, i18n } = useTranslation();
-  const [section, setSection] = useState<Section>("general");
+  const [section, setSection] = useState<SettingsSection>("general");
+  const version = updater.status?.version ?? null;
+  const canUpdate = Boolean(updater.status?.channel);
+  const {
+    release,
+    downloaded,
+    phase,
+    progress,
+    checked,
+    error,
+    checkUpdates,
+    downloadUpdate,
+    cancelDownload,
+    installUpdate,
+  } = updater;
+
+  useEffect(() => {
+    if (open) setSection(initialSection);
+  }, [open, initialSection]);
   /** The changelog, fetched once its page is first opened. */
   const [releases, setReleases] = useState<ReleaseNote[] | null>(null);
   const [releasesError, setReleasesError] = useState<string | null>(null);
@@ -85,7 +101,7 @@ export function SettingsDialog({
     if (open && section === "changelog" && releases === null && !loadingReleases) loadReleases();
   }, [open, section, releases, loadingReleases, loadReleases]);
 
-  const sections: { key: Section; icon: ReactNode }[] = [
+  const sections: { key: SettingsSection; icon: ReactNode }[] = [
     { key: "general", icon: <SlidersHorizontal className="size-3.5" /> },
     { key: "changelog", icon: <History className="size-3.5" /> },
     { key: "about", icon: <Info className="size-3.5" /> },
@@ -163,12 +179,21 @@ export function SettingsDialog({
                       size="sm"
                       variant="outline"
                       className="h-8 gap-1.5 text-sm"
+                      disabled={
+                        phase === "checking" || phase === "downloading" || phase === "installing"
+                      }
                       onClick={() => {
-                        if (canUpdate) onShowUpdate();
-                        else openReleasesPage();
+                        if (canUpdate) {
+                          void checkUpdates();
+                          loadReleases();
+                        } else {
+                          openReleasesPage();
+                        }
                       }}
                     >
-                      <RefreshCw className="size-3.5" />
+                      <RefreshCw
+                        className={cn("size-3.5", phase === "checking" && "animate-spin")}
+                      />
                       {t("toolbar.checkUpdates")}
                     </Button>
                     <Button
@@ -192,6 +217,95 @@ export function SettingsDialog({
                   </div>
                 </div>
 
+                {canUpdate && (
+                  <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
+                    {phase === "checking" ? (
+                      <p className="text-xs text-muted-foreground">{t("update.checking")}</p>
+                    ) : downloaded ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-xs">
+                            {phase === "installing"
+                              ? t("update.installing")
+                              : phase === "restarting"
+                                ? t("update.restarting")
+                                : t("update.downloaded", { version: downloaded.version })}
+                          </span>
+                          <Button
+                            size="sm"
+                            className="h-8 shrink-0 gap-1.5 text-xs"
+                            disabled={phase === "installing" || phase === "restarting"}
+                            onClick={() => void installUpdate()}
+                          >
+                            <Download className="size-3.5" />
+                            {t("update.restartInstall")}
+                          </Button>
+                        </div>
+                        {error && <p className="text-xs text-destructive">{error}</p>}
+                      </div>
+                    ) : phase === "downloading" ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-xs">
+                            {t("update.downloading", { version: release?.version ?? "" })}
+                            {progress !== null && ` ${progress}%`}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 shrink-0 text-xs"
+                            onClick={() => void cancelDownload()}
+                          >
+                            {t("update.cancel")}
+                          </Button>
+                        </div>
+                        {progress !== null && (
+                          <div
+                            role="progressbar"
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={progress}
+                            aria-label={t("update.progress")}
+                            className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                          >
+                            <div
+                              className="h-full bg-primary transition-[width] duration-150"
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ) : release ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-xs">
+                            <Trans
+                              i18nKey="update.available"
+                              values={{ version: release.version }}
+                              components={{ b: <span className="font-medium" /> }}
+                            />
+                          </span>
+                          <Button
+                            size="sm"
+                            className="h-8 shrink-0 gap-1.5 text-xs"
+                            onClick={() => void downloadUpdate()}
+                          >
+                            <Download className="size-3.5" />
+                            {t("update.download")}
+                          </Button>
+                        </div>
+                        {error && <p className="text-xs text-destructive">{error}</p>}
+                      </div>
+                    ) : error ? (
+                      <p className="text-xs text-destructive">{error}</p>
+                    ) : checked ? (
+                      <p className="text-xs text-muted-foreground">{t("update.latest")}</p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">{t("update.notChecked")}</p>
+                    )}
+                  </div>
+                )}
+
                 <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
                   {releasesError && <p className="text-xs text-destructive">{releasesError}</p>}
                   {!releases && !releasesError && (
@@ -199,6 +313,8 @@ export function SettingsDialog({
                   )}
                   {(releases ?? []).map((release, index) => {
                     const expanded = openedRelease === release.version;
+                    const isNew = version ? isNewerVersion(release.version, version) : index === 0;
+                    const isCurrent = version !== null && release.version === version;
                     return (
                       <div key={release.version} className="rounded-md border border-border">
                         <button
@@ -213,9 +329,14 @@ export function SettingsDialog({
                             )}
                           />
                           <span className="font-medium">{release.version}</span>
-                          {index === 0 && (
+                          {isNew && (
                             <span className="rounded-full bg-[#107C41] px-1.5 py-0.5 text-[10px] font-semibold text-white">
                               {t("settings.new")}
+                            </span>
+                          )}
+                          {isCurrent && (
+                            <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                              {t("settings.current")}
                             </span>
                           )}
                           {release.published && (

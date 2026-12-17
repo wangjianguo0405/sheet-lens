@@ -650,6 +650,7 @@ pub fn run() {
         .manage(StartupFile::default())
         .manage(WindowFiles::default())
         .manage(DragGhost::default())
+        .manage(update::UpdateState::default())
         .setup(|app| {
             if let Some(path) = launched_file(std::env::args_os()) {
                 *app.state::<StartupFile>().0.lock().unwrap() = Some(path);
@@ -703,6 +704,10 @@ pub fn run() {
             fonts::list_fonts,
             update::update_status,
             update::update_check,
+            update::update_download,
+            update::update_download_state,
+            update::update_downloaded,
+            update::update_discard,
             update::update_install,
             update::update_cancel,
             update::update_restart

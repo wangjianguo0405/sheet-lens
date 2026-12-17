@@ -33,7 +33,9 @@ interface WelcomeProps {
   onStartSidebarResize: (event: ReactPointerEvent<HTMLDivElement>) => void;
   /** Opens the settings page from the sidebar's foot, as WPS keeps its own. */
   onOpenSettings: () => void;
-  /** Whether a newer release is waiting; the settings mark says so. */
+  /** Opens the update management section from the sidebar's update mark. */
+  onOpenUpdates: () => void;
+  /** Whether a newer release is waiting; the update mark says so. */
   updateAvailable: boolean;
 }
 
@@ -61,6 +63,7 @@ export function Welcome({
   sidebarWidth,
   onStartSidebarResize,
   onOpenSettings,
+  onOpenUpdates,
   updateAvailable,
 }: WelcomeProps) {
   const { t } = useTranslation();
@@ -243,6 +246,7 @@ export function Welcome({
         treeShown={treeShown}
         width={sidebarWidth}
         onOpenSettings={onOpenSettings}
+        onOpenUpdates={onOpenUpdates}
         recentCount={recentFiles.length}
         pinnedCount={pinnedFiles.length}
         updateAvailable={updateAvailable}

@@ -1,5 +1,6 @@
 import {
   Clock,
+  Download,
   FileSpreadsheet,
   FolderTree,
   PanelLeftClose,
@@ -63,6 +64,7 @@ export function WelcomeSidebar({
   treeShown,
   width,
   onOpenSettings,
+  onOpenUpdates,
   recentCount,
   pinnedCount,
   updateAvailable,
@@ -81,9 +83,10 @@ export function WelcomeSidebar({
   treeShown: boolean;
   width: number;
   onOpenSettings: () => void;
+  onOpenUpdates: () => void;
   recentCount: number;
   pinnedCount: number;
-  /** Whether a newer release is waiting; the settings mark says so. */
+  /** Whether an update is available, downloading or downloaded; the mark says so. */
   updateAvailable: boolean;
 }) {
   const { t } = useTranslation();
@@ -180,7 +183,21 @@ export function WelcomeSidebar({
             </div>
           </PopoverContent>
         </Popover>
-        <div className="mt-auto">
+        <div className="mt-auto flex flex-col items-center gap-1">
+          {updateAvailable && (
+            <Hint label={t("toolbar.updateAvailable")}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="relative h-8 w-8 p-0 text-[#107C41]"
+                aria-label={t("toolbar.updateAvailable")}
+                onClick={onOpenUpdates}
+              >
+                <Download className="size-4" />
+                <span className="absolute top-1 right-1 size-1.5 rounded-full bg-[#107C41]" />
+              </Button>
+            </Hint>
+          )}
           <Hint label={t("settings.title")}>
             <Button
               size="sm"
@@ -243,26 +260,41 @@ export function WelcomeSidebar({
       )}
       {/* The foot of the column: the app's own row, opening the settings —
         the way WPS keeps its account strip at the foot of its sidebar. */}
-      <div className="mt-auto border-t border-border p-2">
+      <div className="mt-auto flex items-center gap-1 border-t border-border p-2">
         <button
           type="button"
           aria-label={t("settings.title")}
           onClick={onOpenSettings}
-          className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
         >
           <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#107C41] text-white">
             <FileSpreadsheet className="size-3" />
           </span>
           <span className="min-w-0 flex-1 truncate font-medium">SheetLens</span>
-          <span className="relative shrink-0">
-            <Settings className="size-3.5 opacity-60" />
-            {/* A waiting release says so here, where the settings page is
-              reached — the update check lives on its About page. */}
-            {updateAvailable && (
-              <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-[#107C41]" />
-            )}
-          </span>
         </button>
+        {updateAvailable && (
+          <Hint label={t("toolbar.updateAvailable")}>
+            <button
+              type="button"
+              aria-label={t("toolbar.updateAvailable")}
+              onClick={onOpenUpdates}
+              className="relative flex size-7 shrink-0 items-center justify-center rounded-sm text-[#107C41] hover:bg-accent/60"
+            >
+              <Download className="size-3.5" />
+              <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-[#107C41]" />
+            </button>
+          </Hint>
+        )}
+        <Hint label={t("settings.title")}>
+          <button
+            type="button"
+            aria-label={t("settings.title")}
+            onClick={onOpenSettings}
+            className="flex size-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+          >
+            <Settings className="size-3.5 opacity-60" />
+          </button>
+        </Hint>
       </div>
     </aside>
   );

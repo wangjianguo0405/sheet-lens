@@ -17,6 +17,32 @@ export interface Release {
   notes: string | null;
 }
 
+/** A verified download waiting in the cache for the reader to install it. */
+export interface DownloadedUpdate {
+  cache_id: string;
+  version: string;
+  portable: boolean;
+  release_notes: string | null;
+  downloaded_at: number;
+}
+
+export type UpdateDownloadState =
+  | { state: "idle" }
+  | {
+      state: "downloading";
+      attempt_id: string;
+      version: string;
+      progress: UpdateProgress | null;
+    }
+  | { state: "ready"; update: DownloadedUpdate };
+
+export interface UpdateProgress {
+  downloaded: number;
+  total: number;
+  attempt_id: string;
+  version: string;
+}
+
 export function updateStatus(): Promise<UpdateStatus> {
   return invoke<UpdateStatus>("update_status");
 }
@@ -59,6 +85,17 @@ export async function listReleases(): Promise<ReleaseNote[]> {
     }));
 }
 
+/** Whether `a` is a newer dotted version than `b`. */
+export function isNewerVersion(a: string, b: string): boolean {
+  const left = a.split(".").map((part) => Number(part) || 0);
+  const right = b.split(".").map((part) => Number(part) || 0);
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0);
+    if (difference !== 0) return difference > 0;
+  }
+  return false;
+}
+
 /**
  * Returns the newer release, or null when this build is already the latest.
  *
@@ -69,9 +106,30 @@ export function checkForUpdate(locale: string): Promise<Release | null> {
   return invoke<Release | null>("update_check", { locale });
 }
 
+/** Downloads and verifies `version` into the cache without installing it. */
+export function downloadUpdate(version: string, attemptId: string): Promise<DownloadedUpdate> {
+  return invoke<DownloadedUpdate>("update_download", { version, attemptId });
+}
+
+/** The state of the process-wide download, shared across windows. */
+export function getUpdateDownloadState(): Promise<UpdateDownloadState> {
+  return invoke<UpdateDownloadState>("update_download_state");
+}
+
+/** Restores a verified download left in the cache by an earlier run. */
+export function getDownloadedUpdate(): Promise<DownloadedUpdate | null> {
+  return invoke<DownloadedUpdate | null>("update_downloaded");
+}
+
+/** Throws away a cached download that is no longer wanted. */
+export function discardDownloadedUpdate(cacheId: string): Promise<void> {
+  return invoke<void>("update_discard", { cacheId });
+}
+
 /**
- * Downloads the release, checks it and stages the swap. Nothing changes on disk
- * until the app exits — `restartToApply` is what lets the swap happen.
+ * Installs the downloaded update from the cache. The portable channel stages
+ * the swap and waits for `restartToApply`; the installed channel starts the
+ * installer and exits this process.
  */
 export function installUpdate(): Promise<void> {
   return invoke<void>("update_install");
@@ -82,23 +140,15 @@ export function restartToApply(): Promise<void> {
   return invoke<void>("update_restart");
 }
 
-/**
- * Stops an install that is waiting on the network. Nothing is staged until the
- * download has finished, so a cancelled update leaves the folder untouched.
- */
-export function cancelUpdate(): Promise<void> {
-  return invoke<void>("update_cancel");
-}
-
-export interface UpdateProgress {
-  downloaded: number;
-  total: number;
+/** Stops the download started under `attemptId`. */
+export function cancelUpdate(attemptId: string): Promise<void> {
+  return invoke<void>("update_cancel", { attemptId });
 }
 
 /**
- * Download progress during `installUpdate`. Sent only when the server announced
- * a length, so a listener may legitimately hear nothing at all — read a missing
- * event as "unknown", never as "stalled".
+ * Download progress during `downloadUpdate`. Sent only when the server
+ * announced a length, so a listener may legitimately hear nothing at all — read
+ * a missing event as "unknown", never as "stalled".
  */
 export function onUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<UnlistenFn> {
   return listen<UpdateProgress>("update-progress", (event) => handler(event.payload));

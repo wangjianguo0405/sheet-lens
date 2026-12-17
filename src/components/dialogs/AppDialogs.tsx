@@ -1,10 +1,9 @@
 import { GoToDialog } from "@/components/dialogs/GoToDialog";
-import { SettingsDialog } from "@/components/dialogs/SettingsDialog";
+import { SettingsDialog, type SettingsSection } from "@/components/dialogs/SettingsDialog";
 import { ShortcutsDialog } from "@/components/dialogs/ShortcutsDialog";
 import { UnhideDialog, type UnhideAnchor } from "@/components/dialogs/UnhideDialog";
-import { UpdateDialog } from "@/components/dialogs/UpdateDialog";
 import type { Target } from "@/lib/core/column";
-import type { UpdateStatus } from "@/lib/data/update";
+import type { AppUpdater } from "@/hooks/app/useAppUpdater";
 
 export interface AppDialogsProps {
   gotoOpen: boolean;
@@ -20,14 +19,12 @@ export interface AppDialogsProps {
   unhideAt: UnhideAnchor | null;
   onUnhide: (names: string[]) => void;
 
-  updateOpen: boolean;
-  setUpdateOpen: (open: boolean) => void;
-  update: UpdateStatus | null;
-  setUpdateAvailable: (available: boolean) => void;
-
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
-  /** Whether the update channel is asked by itself, and the switch for it. */
+  /** The section the settings page opens on, from whichever button asked for it. */
+  settingsSection: SettingsSection;
+  updater: AppUpdater;
+  /** Whether updates are checked and downloaded automatically, and the switch for it. */
   autoUpdate: boolean;
   onToggleAutoUpdate: (on: boolean) => void;
 
@@ -37,8 +34,8 @@ export interface AppDialogsProps {
 
 /**
  * The window's own dialogs, mounted once and opened from wherever asks for
- * them: Go To, the sheet Unhide list, the update check, the settings page and
- * the keyboard shortcuts.
+ * them: Go To, the sheet Unhide list, the settings page and the keyboard
+ * shortcuts.
  */
 export function AppDialogs({
   gotoOpen,
@@ -51,12 +48,10 @@ export function AppDialogs({
   hiddenSheets,
   unhideAt,
   onUnhide,
-  updateOpen,
-  setUpdateOpen,
-  update,
-  setUpdateAvailable,
   settingsOpen,
   setSettingsOpen,
+  settingsSection,
+  updater,
   autoUpdate,
   onToggleAutoUpdate,
   shortcutsOpen,
@@ -80,24 +75,13 @@ export function AppDialogs({
         onUnhide={onUnhide}
       />
 
-      <UpdateDialog
-        open={updateOpen}
-        onOpenChange={setUpdateOpen}
-        status={update}
-        onAvailableChange={setUpdateAvailable}
-      />
-
       <SettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
-        version={update?.version ?? null}
-        canUpdate={Boolean(update?.channel)}
+        initialSection={settingsSection}
+        updater={updater}
         autoUpdate={autoUpdate}
         onToggleAutoUpdate={onToggleAutoUpdate}
-        onShowUpdate={() => {
-          setSettingsOpen(false);
-          setUpdateOpen(true);
-        }}
       />
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />

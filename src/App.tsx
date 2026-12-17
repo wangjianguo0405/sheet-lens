@@ -10,6 +10,7 @@ import type { SheetView, SheetViews } from "@/lib/model/sheetView";
 import type { CellPos, PageSetup } from "@/lib/data/excel";
 import type { Point } from "@/lib/core/geometry";
 import { AppDialogs } from "@/components/dialogs/AppDialogs";
+import type { SettingsSection } from "@/components/dialogs/SettingsDialog";
 import { AppMenu } from "@/components/app/AppMenu";
 import { FileTabs } from "@/components/app/FileTabs";
 import { FileTree } from "@/components/sidebar/FileTree";
@@ -28,7 +29,7 @@ import { ORIGIN, selectionRef, selectionSize } from "@/lib/model/selection";
 import { usePanels } from "@/hooks/app/usePanels";
 import { useSearchPanel } from "@/hooks/app/useSearchPanel";
 import { useGridNavigation } from "@/hooks/app/useGridNavigation";
-import { useUpdateCheck } from "@/hooks/app/useUpdateCheck";
+import { useAppUpdater } from "@/hooks/app/useAppUpdater";
 import { useGridReports } from "@/hooks/app/useGridReports";
 import { useSessionEdits } from "@/hooks/app/useSessionEdits";
 import { DEFAULT_ZOOM } from "@/lib/ui/zoom";
@@ -59,10 +60,7 @@ export default function App() {
     startSheetBarDrag,
   } = usePanels();
   const [autoUpdate, setAutoUpdate] = useState(readAutoUpdate);
-  const { update, updateAvailable, setUpdateAvailable, updateOpen, setUpdateOpen } = useUpdateCheck(
-    i18n.language,
-    autoUpdate,
-  );
+  const updater = useAppUpdater(i18n.language, autoUpdate);
   const {
     searchOpen,
     setSearchOpen,
@@ -76,6 +74,11 @@ export default function App() {
   const [gotoOpen, setGotoOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
+  const openSettings = useCallback((section: SettingsSection) => {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   /**
    * Where each sheet of each open workbook was left scrolled. It is the tabs
@@ -803,8 +806,9 @@ export default function App() {
                   treeShown={welcomeColumns.tree}
                   sidebarWidth={treeWidth}
                   onStartSidebarResize={(event) => startPanelDrag("fileTree", event)}
-                  onOpenSettings={() => setSettingsOpen(true)}
-                  updateAvailable={updateAvailable}
+                  onOpenSettings={() => openSettings("general")}
+                  onOpenUpdates={() => openSettings("changelog")}
+                  updateAvailable={updater.updateAvailable}
                 />
               </div>
             )}
@@ -835,12 +839,10 @@ export default function App() {
           hiddenSheets={hiddenNames}
           unhideAt={unhideAt}
           onUnhide={handleUnhideSheets}
-          updateOpen={updateOpen}
-          setUpdateOpen={setUpdateOpen}
-          update={update}
-          setUpdateAvailable={setUpdateAvailable}
           settingsOpen={settingsOpen}
           setSettingsOpen={setSettingsOpen}
+          settingsSection={settingsSection}
+          updater={updater}
           autoUpdate={autoUpdate}
           onToggleAutoUpdate={(on) => setAutoUpdate(storeAutoUpdate(on))}
           shortcutsOpen={shortcutsOpen}

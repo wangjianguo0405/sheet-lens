@@ -7,15 +7,15 @@
 //! module does what is left: validating the archive, and replacing the
 //! executable on disk, which Windows will not let a running process do itself.
 
+use std::fs;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::async_runtime::{channel as mpsc_channel, spawn, JoinHandle};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::UpdaterExt;
 
 /// The marker a portable build carries beside its executable. Its presence is
@@ -131,29 +131,306 @@ fn notes_history(raw: &serde_json::Value, locale: &str, current: &str) -> Option
 /// sent when the server announced a length — without one there is no
 /// percentage to draw, and the window falls back to its own wording.
 #[derive(Clone, Serialize)]
-struct Progress {
-    downloaded: u64,
-    total: u64,
+pub struct Progress {
+    pub downloaded: u64,
+    pub total: u64,
+    pub attempt_id: String,
+    pub version: String,
 }
 
 /// The event name the window listens on.
 const PROGRESS_EVENT: &str = "update-progress";
+/// The folder under the app's cache directory that holds a verified download.
+const CACHE_DIR: &str = "signed-update-v1";
+const CACHE_SCHEMA: u32 = 1;
+const MAX_CACHE_METADATA_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_CACHE_PACKAGE_BYTES: u64 = 512 * 1024 * 1024;
 
-/// Set by the window while it backs out of an install, and read once more just
-/// before the swap is staged, so a cancel that lands after the last chunk is
-/// still honoured.
-static CANCELLED: AtomicBool = AtomicBool::new(false);
+/// A downloaded update waiting to be installed. Serialized to the window and
+/// written beside the cached package, so it survives a restart.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct DownloadedUpdate {
+    pub cache_id: String,
+    pub version: String,
+    pub portable: bool,
+    pub release_notes: Option<String>,
+    pub downloaded_at: u64,
+}
 
-/// The install task that is running. The plugin's download has no cancellation
-/// of its own, so a cancel has to drop the whole future — that is what closes
-/// the connection it is waiting on.
-static INSTALL: OnceLock<Mutex<Option<JoinHandle<()>>>> = OnceLock::new();
+/// The package on disk and the facts needed to trust it again after a restart.
+#[derive(Clone, Serialize, Deserialize)]
+struct CacheRecord {
+    schema: u32,
+    package_kind: String,
+    package_length: u64,
+    package_sum: String,
+    info: DownloadedUpdate,
+    os: String,
+    arch: String,
+}
 
-fn install_task() -> &'static Mutex<Option<JoinHandle<()>>> {
-    INSTALL.get_or_init(|| Mutex::new(None))
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum UpdateDownloadState {
+    Idle,
+    Downloading {
+        attempt_id: String,
+        version: String,
+        progress: Option<Progress>,
+    },
+    Ready {
+        update: DownloadedUpdate,
+    },
+}
+
+enum PendingUpdate {
+    Idle,
+    Downloading {
+        attempt_id: String,
+        version: String,
+        progress: Option<Progress>,
+        task: Option<JoinHandle<()>>,
+    },
+    Ready(DownloadedUpdate),
+}
+
+/// The single download this process may have in flight, shared by its windows.
+#[derive(Default)]
+pub struct UpdateState {
+    pending: Mutex<PendingUpdate>,
+}
+
+impl Default for PendingUpdate {
+    fn default() -> Self {
+        Self::Idle
+    }
 }
 
 const CANCELLED_UPDATE: &str = "The update was cancelled.";
+
+fn is_active_attempt(app: &AppHandle, attempt_id: &str) -> bool {
+    app.state::<UpdateState>()
+        .pending
+        .lock()
+        .map(|pending| {
+            matches!(&*pending, PendingUpdate::Downloading { attempt_id: current, .. } if current == attempt_id)
+        })
+        .unwrap_or(false)
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn new_id() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    format!("{}-{nanos}", std::process::id())
+}
+
+fn digest(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn cache_root(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_cache_dir()
+        .map(|dir| dir.join(CACHE_DIR))
+        .map_err(|error| format!("Could not locate the update cache directory: {error}"))
+}
+
+fn package_kind(channel: Channel) -> &'static str {
+    match channel {
+        Channel::Portable => "portable",
+        Channel::Installed => "installed",
+    }
+}
+
+fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|error| format!("Could not create {}: {error}", path.display()))?;
+    file.write_all(bytes)
+        .and_then(|_| file.sync_all())
+        .map_err(|error| format!("Could not write {}: {error}", path.display()))
+}
+
+fn discard_ready(root: &Path) -> Result<(), String> {
+    let ready = root.join("ready");
+    match fs::symlink_metadata(&ready) {
+        Ok(metadata) if metadata.file_type().is_dir() => {
+            fs::remove_dir_all(&ready).map_err(|error| format!("Could not remove the old update cache: {error}"))
+        }
+        Ok(_) => fs::remove_file(&ready).map_err(|error| format!("Could not remove the old update cache: {error}")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("Could not inspect the update cache: {error}")),
+    }
+}
+
+/// The directory rename is what makes `ready` visible, so a half-written update
+/// is never read; a scanner holding the freshly written files can make Windows
+/// refuse the rename for a moment, hence the short retry.
+fn commit_cache(root: &Path, record: &CacheRecord, bytes: &[u8]) -> Result<(), String> {
+    fs::create_dir_all(root).map_err(|error| format!("Could not create the update cache: {error}"))?;
+    let staging = root.join(format!("partial-{}", new_id()));
+    fs::create_dir(&staging).map_err(|error| format!("Could not create the update cache staging folder: {error}"))?;
+    let result = (|| {
+        write_synced(&staging.join("package"), bytes)?;
+        let metadata = serde_json::to_vec(record).map_err(|error| error.to_string())?;
+        write_synced(&staging.join("metadata.json"), &metadata)?;
+        discard_ready(root)?;
+        let ready = root.join("ready");
+        let mut last_error = None;
+        for _ in 0..20 {
+            match fs::rename(&staging, &ready) {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    last_error = Some(error);
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            }
+        }
+        Err(format!(
+            "Could not finalize the update cache: {}",
+            last_error.map(|error| error.to_string()).unwrap_or_default()
+        ))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&staging);
+    }
+    result
+}
+
+fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
+    let metadata =
+        fs::symlink_metadata(path).map_err(|error| format!("Could not inspect {}: {error}", path.display()))?;
+    if !metadata.file_type().is_file() || metadata.len() > limit {
+        return Err(format!("Invalid cached update file: {}", path.display()));
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .map_err(|error| format!("Could not open {}: {error}", path.display()))?
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+    if bytes.len() as u64 > limit {
+        return Err(format!("Cached update file is too large: {}", path.display()));
+    }
+    Ok(bytes)
+}
+
+fn read_cache(root: &Path) -> Result<Option<(CacheRecord, Vec<u8>)>, String> {
+    let ready = root.join("ready");
+    let metadata = match fs::symlink_metadata(&ready) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("Could not inspect the update cache: {error}")),
+    };
+    if !metadata.file_type().is_dir() {
+        return Err("Invalid cached update directory.".into());
+    }
+    let record: CacheRecord =
+        serde_json::from_slice(&read_bounded(&ready.join("metadata.json"), MAX_CACHE_METADATA_BYTES)?)
+            .map_err(|error| error.to_string())?;
+    if record.schema != CACHE_SCHEMA {
+        return Err("Unsupported cached update schema.".into());
+    }
+    let bytes = read_bounded(&ready.join("package"), MAX_CACHE_PACKAGE_BYTES)?;
+    if record.package_length != bytes.len() as u64 || record.package_sum != digest(&bytes) {
+        return Err("Cached update package is corrupt.".into());
+    }
+    Ok(Some((record, bytes)))
+}
+
+fn validate_cache(app: &AppHandle, record: &CacheRecord, bytes: &[u8]) -> Result<(), String> {
+    let channel = channel().ok_or_else(|| "This copy of SheetLens has no update channel.".to_string())?;
+    if record.package_kind != package_kind(channel)
+        || record.info.portable != (channel == Channel::Portable)
+        || record.os != std::env::consts::OS
+        || record.arch != std::env::consts::ARCH
+    {
+        return Err("Cached update does not match this installation.".into());
+    }
+    let current = semver::Version::parse(&app.package_info().version.to_string())
+        .map_err(|error| format!("Could not read the installed version: {error}"))?;
+    let version = semver::Version::parse(&record.info.version)
+        .map_err(|_| "Cached update has an invalid version.".to_string())?;
+    if version <= current {
+        return Err("Cached update is not newer than this build.".into());
+    }
+    match channel {
+        Channel::Portable => {
+            extract_executable(bytes, &record.info.version)?;
+        }
+        Channel::Installed => {
+            if !bytes.starts_with(b"MZ") {
+                return Err("Cached update is not a Windows installer.".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn restore_cached(app: &AppHandle) -> Result<Option<DownloadedUpdate>, String> {
+    let root = cache_root(app)?;
+    if let Ok(entries) = fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with("partial-") {
+                let path = entry.path();
+                if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+                    let _ = fs::remove_dir_all(path);
+                } else {
+                    let _ = fs::remove_file(path);
+                }
+            }
+        }
+    }
+    let (record, bytes) = match read_cache(&root)? {
+        Some(found) => found,
+        None => return Ok(None),
+    };
+    if let Err(error) = validate_cache(app, &record, &bytes) {
+        eprintln!("[SheetLens updater] discarding invalid cache: {error}");
+        let _ = discard_ready(&root);
+        return Ok(None);
+    }
+    Ok(Some(record.info))
+}
+
+fn publish_progress(app: &AppHandle, attempt_id: &str, version: &str, downloaded: u64, total: u64) {
+    let progress = Progress {
+        downloaded,
+        total,
+        attempt_id: attempt_id.to_string(),
+        version: version.to_string(),
+    };
+    if let Ok(mut pending) = app.state::<UpdateState>().pending.lock() {
+        if let PendingUpdate::Downloading {
+            attempt_id: active,
+            progress: slot,
+            ..
+        } = &mut *pending
+        {
+            if active == attempt_id {
+                *slot = Some(progress.clone());
+            }
+        }
+    }
+    let _ = app.emit(PROGRESS_EVENT, progress);
+}
 
 /// The folder holding the running executable.
 fn exe_dir() -> Result<PathBuf, String> {
@@ -397,15 +674,6 @@ fn stage_and_launch(dir: &Path, executable: &[u8], exe_name: &str) -> Result<(),
     std::fs::write(&script, HELPER_SCRIPT_BODY)
         .map_err(|error| format!("Could not write the update helper: {error}"))?;
 
-    // A cancel that landed while the files were being written still wins: the
-    // helper has not been started yet, so removing them leaves the folder as
-    // it was.
-    if CANCELLED.load(Ordering::SeqCst) {
-        let _ = std::fs::remove_file(&staged);
-        let _ = std::fs::remove_file(&script);
-        return Err(CANCELLED_UPDATE.to_string());
-    }
-
     let spawned = Command::new(powershell())
         .args([
             "-NoLogo",
@@ -581,61 +849,167 @@ pub async fn update_check(app: AppHandle, locale: String) -> Result<Option<Relea
     }))
 }
 
-/// Runs the install as a task of its own, so `update_cancel` has something it
-/// can drop; the reply carries the result back to the window.
+/// Downloads the release into the cache without touching the installation.
+/// The plugin's `download` verifies the minisign signature; the archive's own
+/// manifest is checked too before the bytes are committed as `ready`.
 #[tauri::command]
-pub async fn update_install(app: AppHandle) -> Result<(), String> {
-    CANCELLED.store(false, Ordering::SeqCst);
+pub async fn update_download(
+    app: AppHandle,
+    state: State<'_, UpdateState>,
+    attempt_id: String,
+    version: String,
+) -> Result<DownloadedUpdate, String> {
+    if channel().is_none() {
+        return Err("This copy of SheetLens has no update channel.".to_string());
+    }
+    if attempt_id.is_empty() || attempt_id.len() > 128 {
+        return Err("Invalid download attempt identifier.".to_string());
+    }
+    {
+        let mut pending = state
+            .pending
+            .lock()
+            .map_err(|_| "Update state is unavailable.".to_string())?;
+        if !matches!(*pending, PendingUpdate::Idle) {
+            return Err("Another update task is already running.".to_string());
+        }
+        *pending = PendingUpdate::Downloading {
+            attempt_id: attempt_id.clone(),
+            version: version.clone(),
+            progress: None,
+            task: None,
+        };
+    }
     let (sender, mut receiver) = mpsc_channel(1);
+    let app_task = app.clone();
+    let attempt = attempt_id.clone();
+    let target = version.clone();
     let task = spawn(async move {
-        let result = install(app).await;
+        let result = download_package(&app_task, &attempt, &target).await;
+        let state = app_task.state::<UpdateState>();
+        if let Ok(mut pending) = state.pending.lock() {
+            if matches!(&*pending, PendingUpdate::Downloading { attempt_id: current, .. } if current == &attempt) {
+                *pending = match &result {
+                    Ok(info) => PendingUpdate::Ready(info.clone()),
+                    Err(_) => PendingUpdate::Idle,
+                };
+            }
+        }
         let _ = sender.send(result).await;
     });
-    if let Ok(mut slot) = install_task().lock() {
-        *slot = Some(task);
+    if let Ok(mut pending) = state.pending.lock() {
+        if let PendingUpdate::Downloading {
+            attempt_id: current,
+            task: slot,
+            ..
+        } = &mut *pending
+        {
+            if current == &attempt_id {
+                *slot = Some(task);
+            }
+        }
     }
     let result = receiver
         .recv()
         .await
         .unwrap_or_else(|| Err(CANCELLED_UPDATE.to_string()));
-    if let Ok(mut slot) = install_task().lock() {
-        *slot = None;
+    if result.is_err() {
+        if let Ok(mut pending) = state.pending.lock() {
+            if matches!(&*pending, PendingUpdate::Downloading { attempt_id: current, .. } if current == &attempt_id) {
+                *pending = PendingUpdate::Idle;
+            }
+        }
     }
     result
 }
 
-/// Stops an install that is waiting on the network. The swap is written only
-/// after the whole archive has arrived, so a cancel during the download leaves
-/// the folder untouched.
+/// The shared download state, so a second window can follow a download another
+/// window started.
 #[tauri::command]
-pub fn update_cancel() {
-    CANCELLED.store(true, Ordering::SeqCst);
-    if let Ok(slot) = install_task().lock() {
-        if let Some(task) = slot.as_ref() {
-            task.abort();
+pub fn update_download_state(state: State<'_, UpdateState>) -> Result<UpdateDownloadState, String> {
+    let pending = state
+        .pending
+        .lock()
+        .map_err(|_| "Update state is unavailable.".to_string())?;
+    Ok(match &*pending {
+        PendingUpdate::Idle => UpdateDownloadState::Idle,
+        PendingUpdate::Downloading {
+            attempt_id,
+            version,
+            progress,
+            ..
+        } => UpdateDownloadState::Downloading {
+            attempt_id: attempt_id.clone(),
+            version: version.clone(),
+            progress: progress.clone(),
+        },
+        PendingUpdate::Ready(info) => UpdateDownloadState::Ready { update: info.clone() },
+    })
+}
+
+/// Restores a verified download left by an earlier run, discarding one that is
+/// corrupted, for another channel, or no longer newer than this build.
+#[tauri::command]
+pub fn update_downloaded(app: AppHandle, state: State<'_, UpdateState>) -> Result<Option<DownloadedUpdate>, String> {
+    let mut pending = state
+        .pending
+        .lock()
+        .map_err(|_| "Update state is unavailable.".to_string())?;
+    match &*pending {
+        PendingUpdate::Ready(info) => return Ok(Some(info.clone())),
+        PendingUpdate::Downloading { .. } => return Ok(None),
+        PendingUpdate::Idle => {}
+    }
+    match restore_cached(&app) {
+        Ok(Some(info)) => {
+            *pending = PendingUpdate::Ready(info.clone());
+            Ok(Some(info))
+        }
+        Ok(None) => Ok(None),
+        Err(error) => {
+            eprintln!("[SheetLens updater] discarded invalid cache: {error}");
+            Ok(None)
         }
     }
 }
 
-/// Downloads the release, checks it, and applies it. The portable channel
-/// stages a swap and lets the window ask for the restart; the installed
-/// channel hands the package to the plugin, which starts it and exits this
-/// process, and the installer relaunches the new build.
-async fn install(app: AppHandle) -> Result<(), String> {
-    let channel = channel().ok_or_else(|| "This copy of SheetLens has no update channel.".to_string())?;
+#[tauri::command]
+pub fn update_discard(app: AppHandle, state: State<'_, UpdateState>, cache_id: String) -> Result<(), String> {
+    let mut pending = state
+        .pending
+        .lock()
+        .map_err(|_| "Update state is unavailable.".to_string())?;
+    match &*pending {
+        PendingUpdate::Downloading { .. } => return Ok(()),
+        PendingUpdate::Ready(info) if info.cache_id != cache_id => return Ok(()),
+        PendingUpdate::Ready(_) | PendingUpdate::Idle => {}
+    }
+    discard_ready(&cache_root(&app)?)?;
+    if matches!(*pending, PendingUpdate::Ready(_)) {
+        *pending = PendingUpdate::Idle;
+    }
+    Ok(())
+}
 
-    // Re-checked here rather than trusting a version handed over by the window:
-    // the download is only meaningful against what the manifest just announced.
-    let updater = build_updater(&app, channel)?;
+async fn download_package(
+    app: &AppHandle,
+    attempt_id: &str,
+    expected_version: &str,
+) -> Result<DownloadedUpdate, String> {
+    let channel = channel().ok_or_else(|| "This copy of SheetLens has no update channel.".to_string())?;
+    let updater = build_updater(app, channel)?;
     let update = updater
         .check()
         .await
         .map_err(|error| format!("Could not check for updates: {error}"))?
         .ok_or_else(|| "This build is already up to date.".to_string())?;
+    if update.version != expected_version.trim_start_matches('v') {
+        return Err("Update version changed; check for updates again.".to_string());
+    }
 
-    // `download` is what verifies the signature, so bytes that arrive are bytes
-    // that came from a release signed with this app's key.
     let emitter = app.clone();
+    let attempt = attempt_id.to_string();
+    let version = update.version.clone();
     let mut downloaded: u64 = 0;
     let mut announced: Option<u64> = None;
     let archive = update
@@ -645,27 +1019,120 @@ async fn install(app: AppHandle) -> Result<(), String> {
                 let Some(total) = total.filter(|total| *total > 0) else {
                     return;
                 };
-                // One event per whole percent: the callback fires per chunk, far
-                // more often than a window can usefully redraw.
                 let percent = downloaded * 100 / total;
                 if announced == Some(percent) {
                     return;
                 }
                 announced = Some(percent);
-                let _ = emitter.emit(PROGRESS_EVENT, Progress { downloaded, total });
+                publish_progress(&emitter, &attempt, &version, downloaded, total);
             },
             || {},
         )
         .await
         .map_err(|error| format!("Could not download the update: {error}"))?;
 
-    // A cancel only aborts the task at an await point, so the download can
-    // still report success just after one arrived. Nothing has been written at
-    // this point, so honouring it here costs nothing.
-    if CANCELLED.load(Ordering::SeqCst) {
+    if !is_active_attempt(app, attempt_id) {
         return Err(CANCELLED_UPDATE.to_string());
     }
 
+    match channel {
+        Channel::Portable => {
+            extract_executable(&archive, &update.version)?;
+        }
+        Channel::Installed => {
+            if !archive.starts_with(b"MZ") {
+                return Err("The downloaded update is not a Windows installer.".to_string());
+            }
+        }
+    }
+    if !is_active_attempt(app, attempt_id) {
+        return Err(CANCELLED_UPDATE.to_string());
+    }
+
+    let info = DownloadedUpdate {
+        cache_id: new_id(),
+        version: update.version.clone(),
+        portable: channel == Channel::Portable,
+        release_notes: update.body.clone(),
+        downloaded_at: now_ms(),
+    };
+    let record = CacheRecord {
+        schema: CACHE_SCHEMA,
+        package_kind: package_kind(channel).into(),
+        package_length: archive.len() as u64,
+        package_sum: digest(&archive),
+        info: info.clone(),
+        os: std::env::consts::OS.into(),
+        arch: std::env::consts::ARCH.into(),
+    };
+    commit_cache(&cache_root(app)?, &record, &archive)?;
+    Ok(info)
+}
+
+/// Stops the download running under `attempt_id`. The archive is committed
+/// only after the whole body has arrived, so cancelling leaves the cache as it
+/// was.
+#[tauri::command]
+pub fn update_cancel(state: State<'_, UpdateState>, attempt_id: String) {
+    let mut pending = match state.pending.lock() {
+        Ok(pending) => pending,
+        Err(_) => return,
+    };
+    let taken = std::mem::replace(&mut *pending, PendingUpdate::Idle);
+    match taken {
+        PendingUpdate::Downloading {
+            attempt_id: current,
+            task,
+            ..
+        } if current == attempt_id => {
+            drop(pending);
+            if let Some(task) = task {
+                task.abort();
+            }
+        }
+        other => {
+            *pending = other;
+        }
+    }
+}
+
+/// Installs a package already in the cache. The portable channel stages a swap
+/// and lets the window ask for the restart; the installed channel hands the
+/// cached installer to the plugin, which starts it and exits this process.
+#[tauri::command]
+pub async fn update_install(app: AppHandle, state: State<'_, UpdateState>) -> Result<(), String> {
+    let cached = {
+        let pending = state
+            .pending
+            .lock()
+            .map_err(|_| "Update state is unavailable.".to_string())?;
+        match &*pending {
+            PendingUpdate::Downloading { .. } => return Err("The update is still downloading.".to_string()),
+            PendingUpdate::Ready(info) => Some(info.clone()),
+            PendingUpdate::Idle => None,
+        }
+    };
+    let info = match cached {
+        Some(info) => info,
+        None => match restore_cached(&app)? {
+            Some(info) => {
+                if let Ok(mut pending) = state.pending.lock() {
+                    *pending = PendingUpdate::Ready(info.clone());
+                }
+                info
+            }
+            None => return Err("No update has been downloaded.".to_string()),
+        },
+    };
+    let root = cache_root(&app)?;
+    let Some((record, bytes)) = read_cache(&root)? else {
+        return Err("No update has been downloaded.".to_string());
+    };
+    validate_cache(&app, &record, &bytes)?;
+    if record.info.version != info.version {
+        return Err("Cached update version changed; check for updates again.".to_string());
+    }
+    let channel = channel().ok_or_else(|| "This copy of SheetLens has no update channel.".to_string())?;
     match channel {
         Channel::Portable => {
             let dir = portable_dir()?;
@@ -673,21 +1140,25 @@ async fn install(app: AppHandle) -> Result<(), String> {
                 .ok()
                 .and_then(|exe| exe.file_name().map(|name| name.to_string_lossy().into_owned()))
                 .ok_or_else(|| "The running executable has no file name.".to_string())?;
-            let executable = extract_executable(&archive, &update.version)?;
-            // The folder's own copies of the notes go stale the moment the executable is
-            // swapped, and they are the only thing in it a person reads.
-            refresh_documents(&archive, &dir);
-            // And its manifest, which says which build this folder holds rather than
-            // describing one: left alone it names whichever release the folder was first
-            // unpacked from.
-            refresh_manifest(&archive, &dir);
+            let executable = extract_executable(&bytes, &record.info.version)?;
+            refresh_documents(&bytes, &dir);
+            refresh_manifest(&bytes, &dir);
             stage_and_launch(&dir, &executable, &exe_name)
         }
-        // The plugin writes the package to a temporary file, starts it, and
-        // exits this process; the installer relaunches the new build.
-        Channel::Installed => update
-            .install(archive)
-            .map_err(|error| format!("Could not install the update: {error}")),
+        Channel::Installed => {
+            let updater = build_updater(&app, channel)?;
+            let update = updater
+                .check()
+                .await
+                .map_err(|error| format!("Could not check for updates: {error}"))?
+                .ok_or_else(|| "This build is already up to date.".to_string())?;
+            if update.version != record.info.version {
+                return Err("Update version changed; check for updates again.".to_string());
+            }
+            update
+                .install(&bytes)
+                .map_err(|error| format!("Could not install the update: {error}"))
+        }
     }
 }
 
@@ -977,5 +1448,54 @@ mod tests {
             release_notes(&raw, Some("Latest"), "en", "1.0.40").as_deref(),
             Some("Latest")
         );
+    }
+
+    fn cache_record(bytes: &[u8], version: &str) -> super::CacheRecord {
+        super::CacheRecord {
+            schema: super::CACHE_SCHEMA,
+            package_kind: "portable".into(),
+            package_length: bytes.len() as u64,
+            package_sum: super::digest(bytes),
+            info: super::DownloadedUpdate {
+                cache_id: "cache-1".into(),
+                version: version.into(),
+                portable: true,
+                release_notes: Some("notes".into()),
+                downloaded_at: 1,
+            },
+            os: std::env::consts::OS.into(),
+            arch: std::env::consts::ARCH.into(),
+        }
+    }
+
+    #[test]
+    fn commits_and_reads_back_a_cached_update() {
+        let root = std::env::temp_dir().join(format!("sheetlens-update-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bytes = b"package-bytes";
+
+        super::commit_cache(&root, &cache_record(bytes, "0.3.0"), bytes).unwrap();
+
+        let (record, read) = super::read_cache(&root).unwrap().unwrap();
+        assert_eq!(read, bytes);
+        assert_eq!(record.info.version, "0.3.0");
+        assert_eq!(record.package_sum, super::digest(bytes));
+
+        super::discard_ready(&root).unwrap();
+        assert!(super::read_cache(&root).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rejects_a_cached_package_that_was_tampered_with() {
+        let root = std::env::temp_dir().join(format!("sheetlens-update-cache-tamper-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bytes = b"package-bytes";
+        super::commit_cache(&root, &cache_record(bytes, "0.3.0"), bytes).unwrap();
+
+        std::fs::write(root.join("ready").join("package"), b"tampered-byte").unwrap();
+
+        assert!(super::read_cache(&root).is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
