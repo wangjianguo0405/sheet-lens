@@ -1,26 +1,17 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { FilterButton } from "@/components/grid/FilterButton";
-import { ShapeLayer, type ShapeDebugFacts } from "@/components/grid/ShapeLayer";
-import { debugFactsOf } from "@/components/grid/GridDebugFacts";
-import { TabSplitBar } from "@/components/grid/TabSplitBar";
-import type { GridProps, MenuTarget, PromptInfo } from "@/components/grid/CanvasGridProps";
+import { ShapeLayer } from "@/components/grid/ShapeLayer";
+import { SheetTabSplitBar } from "@/components/grid/SheetTabSplitBar";
+import type { GridProps, PromptInfo } from "@/components/grid/CanvasGridProps";
 import { useGridWheel } from "@/hooks/grid/useGridWheel";
 import { useGridKeys } from "@/hooks/grid/useGridKeys";
 import { useGridPointer, type ResizeGuide } from "@/hooks/grid/useGridPointer";
 import { useGridHover, type GridNoteTip } from "@/hooks/grid/useGridHover";
 import { useCellBlocks } from "@/hooks/grid/useCellBlocks";
-import { useGridPaint, type GridLayers, type PaintReadout } from "@/hooks/grid/useGridPaint";
+import { useGridPaint } from "@/hooks/grid/useGridPaint";
 import { useGridSizing } from "@/hooks/grid/useGridSizing";
 import { useGridClipboard } from "@/hooks/grid/useGridClipboard";
 import { useGridScroll } from "@/hooks/grid/useGridScroll";
@@ -29,6 +20,8 @@ import { useGridEditing } from "@/hooks/grid/useGridEditing";
 import { useGridFilters } from "@/hooks/grid/useGridFilters";
 import { useSplitBars } from "@/hooks/grid/useSplitBars";
 import { useSheetLayout } from "@/hooks/grid/useSheetLayout";
+import { useGridDebugReadout } from "@/hooks/grid/useGridDebugReadout";
+import { useGridMenu } from "@/hooks/grid/useGridMenu";
 import type {
   GridMetrics,
   SelectCommands,
@@ -42,13 +35,10 @@ import { CellEditor } from "@/components/grid/CellEditor";
 import { NoteTip } from "@/components/grid/NoteTip";
 import { ValueList } from "@/components/grid/ValueList";
 import { SplitGrips } from "@/components/grid/SplitGrips";
-import { describePaint, type PaintTimings } from "@/lib/render/paintTimings";
-import { canvasTheme } from "@/lib/render/canvasTheme";
 import { useTranslation } from "react-i18next";
 import { clearTextCaches } from "@/lib/render/canvasText";
 import { copyText } from "@/lib/ui/clipboard";
 import type { Point } from "@/lib/core/geometry";
-import { shapeDebugEnabled, subscribeShapeDebug } from "@/lib/ui/debugPanels";
 import { MAX_ZOOM, MIN_ZOOM } from "@/lib/ui/zoom";
 import {
   currentRegion,
@@ -58,7 +48,6 @@ import {
   type CellStyle,
   type MergeRect,
   type NoteCell,
-  type RichRun,
   type SheetLayout,
 } from "@/lib/data/excel";
 import {
@@ -86,7 +75,6 @@ import {
   type PaneOffset,
   type SplitBands,
 } from "@/lib/core/gridSplit";
-import type { GridViewInput } from "@/lib/render/gridView";
 import type { SheetView, ViewAnchor } from "@/lib/model/sheetView";
 import { paginate } from "@/lib/model/pagination";
 import {
@@ -102,7 +90,7 @@ import {
   type Area,
   type Selection,
 } from "@/lib/model/selection";
-import { formatKey, textRuns, withFormat } from "@/lib/model/formats";
+import { formatKey, withFormat } from "@/lib/model/formats";
 import {
   groupOpen,
   groupToggleLines,
@@ -238,38 +226,6 @@ export function CanvasGrid({
   const paneLayers = useRef(new Map<PaneId, HTMLDivElement>());
   const paneInners = useRef(new Map<PaneId, HTMLDivElement>());
   const markRef = useRef<HTMLDivElement>(null);
-  /**
-   * How long the last frame took, per layer, for the hidden readout. A
-   * synthetic sheet cannot reproduce what a real design document costs, so
-   * these numbers have to come from the app itself.
-   */
-  const perf = useRef<PaintTimings>({
-    overlayMs: 0,
-    layers: 0,
-    stats: null,
-    base: [],
-    surface: [],
-    text: [],
-    cells: [],
-  });
-
-  // A window holding two sheets would describe neither, so a switch starts over
-  // and the readout says so until the first pass lands.
-  useEffect(() => {
-    perf.current.base.length = 0;
-    perf.current.surface.length = 0;
-    perf.current.text.length = 0;
-    perf.current.cells.length = 0;
-  }, [path, sheet.name]);
-
-  /**
-   * Bumped to make the readout recompute, so it tracks a scroll instead of
-   * waiting for the next selection change. The ref mirrors `readoutOn` because
-   * that flag is read far below this point.
-   */
-  const [readoutTick, setReadoutTick] = useState(0);
-  const lastReadoutTick = useRef(0);
-  const readoutOnRef = useRef(false);
 
   /**
    * A sheet change hands the keyboard to the grid.
@@ -639,22 +595,6 @@ export function CanvasGrid({
     },
     blank: { voidRows, voidCols },
   });
-
-  /**
-   * The header the context menu was opened on, when it was one.
-   *
-   * Kept in a ref beside the state: the state is what the menu draws from, but
-   * the action must read the target the pointer chose, not whichever render the
-   * item's handler closed over — and a target that outlived its menu sent the
-   * next command wherever the last right-click had been.
-   */
-  const [menuTarget, setMenuTarget] = useState<MenuTarget>(null);
-  const menuTargetRef = useRef<MenuTarget>(null);
-
-  const aimMenuAt = (target: MenuTarget) => {
-    menuTargetRef.current = target;
-    setMenuTarget(target);
-  };
 
   // The number band widens with the digits of the largest row on screen, the
   // way Excel's does; the outline gutter sits beside it, not inside it. With
@@ -1767,6 +1707,24 @@ export function CanvasGrid({
     textColorVia,
   });
 
+  const {
+    menuTarget,
+    menuTargetRef,
+    aimMenuAt,
+    menuCell,
+    menuNote,
+    menuDropdown,
+    menuText,
+    menuNoteShowing,
+  } = useGridMenu({
+    selection,
+    notesByCell,
+    sheetCols: sheetColsGuess,
+    dropdownRuleAt,
+    cellAt,
+    previewNote,
+  });
+
   /**
    * Taken on `window`, not in the viewport's own handler.
    *
@@ -2123,165 +2081,99 @@ export function CanvasGrid({
     onZoom,
   ]);
 
-  const viewInput = useMemo<GridViewInput>(
-    () => ({
-      layout,
-      layoutSheet,
-      frozenRowCount,
-      frozenColCount,
-      splitGeometry,
-      splitBands,
-      tabsShown,
-      path,
-      sheet,
-      cols,
-      rows,
-      hiddenRows,
-      hiddenCols,
-      headerW,
-      headerH,
-      rowGutter,
-      outlineRows,
-      outlineCols,
-      rowCount,
-      colCount,
-      merges,
-      sheetRowOf,
-      displayOfRow,
-      cellAt,
-      blockAt,
-      needBlock,
-      styleAt,
-      marks,
-      fontFamily,
-      fontSize,
-      showGrid,
-      showHeadings,
-      focusCell,
-      autoFilter,
-      visibleRows,
-      filters,
-      customFilterCols,
-      printArea,
-      pagination,
-      pageLabel,
-      uiFont,
-      outsidePrint,
-      focusAt,
-      textColors,
-      scrollRef,
-      sizeRef,
-      zoomRef,
-      selectionRef,
-      copiedRef,
-      antsRef,
-    }),
-    [
-      layout,
-      layoutSheet,
-      frozenRowCount,
-      frozenColCount,
-      splitGeometry,
-      splitBands,
-      tabsShown,
-      path,
-      sheet,
-      cols,
-      rows,
-      hiddenRows,
-      hiddenCols,
-      headerW,
-      headerH,
-      rowGutter,
-      outlineRows,
-      outlineCols,
-      rowCount,
-      colCount,
-      merges,
-      sheetRowOf,
-      displayOfRow,
-      cellAt,
-      blockAt,
-      needBlock,
-      styleAt,
-      marks,
-      fontFamily,
-      fontSize,
-      showGrid,
-      showHeadings,
-      focusCell,
-      autoFilter,
-      visibleRows,
-      filters,
-      customFilterCols,
-      printArea,
-      pagination,
-      pageLabel,
-      uiFont,
-      outsidePrint,
-      focusAt,
-      textColors,
-      scrollRef,
-      sizeRef,
-      zoomRef,
-      selectionRef,
-      copiedRef,
-      antsRef,
-    ],
-  );
-
-  /**
-   * The DOM the paint pass writes into, and the readout it feeds, kept as two
-   * groups so the hook is about what it draws rather than where each layer
-   * happens to live.
-   */
-  const paintLayers = useMemo<GridLayers>(
-    () => ({
-      baseRef,
-      overlayRef,
-      overlayAreaRef,
-      promptRef,
-      promptInfoRef,
-      filterSlots,
-      editorRef,
-      editingRef,
-      pageLayerRef,
-      shapesInnerRef,
-      paneLayers,
-      paneInners,
-      markRef,
-    }),
-    [
-      baseRef,
-      overlayRef,
-      overlayAreaRef,
-      promptRef,
-      promptInfoRef,
-      filterSlots,
-      editorRef,
-      editingRef,
-      pageLayerRef,
-      shapesInnerRef,
-      paneLayers,
-      paneInners,
-      markRef,
-    ],
-  );
-
-  const paintReadout = useMemo<PaintReadout>(
-    () => ({ perf, readoutOnRef, lastReadoutTick, setReadoutTick }),
-    [perf, readoutOnRef, lastReadoutTick, setReadoutTick],
-  );
+  const { paintReadout, debugFacts } = useGridDebugReadout({
+    sheetKey: sheetIdentity(path, sheet.name),
+    selection,
+    displayOfRow,
+    styleAt,
+    cellAt,
+    merges,
+    cols,
+    rows,
+    outsidePrint,
+    fontSize,
+    fontFamily,
+    sheet: sheet.name,
+    sheetRows: sheetRowsGuess,
+    sheetCols: sheetColsGuess,
+    layout,
+    baseColW,
+    baseRowH,
+    showGrid,
+    colWidths: colOverrides,
+    printArea,
+  });
 
   const paint = useGridPaint({
-    viewInput,
+    layout,
+    layoutSheet,
+    frozenRowCount,
+    frozenColCount,
+    splitGeometry,
+    splitBands,
+    tabsShown,
+    path,
+    sheet,
+    cols,
+    rows,
+    hiddenRows,
+    hiddenCols,
+    headerW,
+    headerH,
+    rowGutter,
+    outlineRows,
+    outlineCols,
+    rowCount,
+    colCount,
+    merges,
+    sheetRowOf,
+    displayOfRow,
+    cellAt,
+    blockAt,
+    needBlock,
+    styleAt,
+    marks,
+    fontFamily,
+    fontSize,
+    showGrid,
+    showHeadings,
+    focusCell,
+    autoFilter,
+    visibleRows,
+    filters,
+    customFilterCols,
+    printArea,
+    pagination,
+    pageLabel,
+    uiFont,
+    outsidePrint,
+    focusAt,
+    textColors,
+    scrollRef,
+    sizeRef,
+    zoomRef,
+    selectionRef,
+    copiedRef,
+    antsRef,
     ensureBlocks,
     printColX,
     printRowY,
     freeze,
     dprRef,
-    layers: paintLayers,
     readout: paintReadout,
+    baseRef,
+    overlayRef,
+    overlayAreaRef,
+    promptRef,
+    promptInfoRef,
+    filterSlots,
+    editorRef,
+    editingRef,
+    pageLayerRef,
+    shapesInnerRef,
+    paneLayers,
+    paneInners,
+    markRef,
   });
 
   paintRef.current = paint;
@@ -2679,113 +2571,8 @@ export function CanvasGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewNote, notesByCell, sheetColsGuess]);
 
-  /** Whether the hidden readout is on; Ctrl+Shift+D flips it. */
-  const readoutOn = useSyncExternalStore(subscribeShapeDebug, shapeDebugEnabled);
-  readoutOnRef.current = readoutOn;
-
-  /**
-   * What the hidden readout prints, for the panel `debugPanels.ts` toggles.
-   *
-   * Gathered here because this is where the layout is known: `styleAt` applies
-   * the same cell → row → column rule the drawing does, so what is printed is
-   * what is on screen.
-   *
-   * `import.meta.env.DEV` first, so a packaged build drops the whole block, and
-   * the toggle second, so it is not built on every selection change while
-   * nobody is looking at it.
-   */
-  const debugFacts: ShapeDebugFacts | null = useMemo(() => {
-    if (!import.meta.env.DEV || !readoutOn) return null;
-    // Read so the memo recomputes when the paint counters move: they live in
-    // a ref, which on its own is invisible to this dependency list.
-    void readoutTick;
-    return debugFactsOf({
-      on: readoutOn,
-      selection,
-      displayOfRow,
-      styleAt,
-      cellAt,
-      merges,
-      cols,
-      rows,
-      outsidePrint,
-      fontSize,
-      fontFamily,
-      sheet: sheet.name,
-      sheetRows: sheetRowsGuess,
-      sheetCols: sheetColsGuess,
-      layout,
-      baseColW,
-      baseRowH,
-      showGrid,
-      colWidths: colOverrides,
-      printArea,
-      timings: describePaint(perf.current),
-    });
-  }, [
-    readoutOn,
-    selection,
-    displayOfRow,
-    styleAt,
-    cellAt,
-    merges,
-    cols,
-    rows,
-    outsidePrint,
-    fontSize,
-    fontFamily,
-    sheet.name,
-    sheetRowsGuess,
-    sheetColsGuess,
-    layout,
-    baseColW,
-    baseRowH,
-    showGrid,
-    colOverrides,
-    printArea,
-    readoutTick,
-  ]);
-
   const contentW = (headerW + cols.total) * zoomRef.current;
   const contentH = (headerH + rows.total) * zoomRef.current;
-
-  /**
-   * The open cell's text, and the workbook's runs for it when it has any — a
-   * rich-text cell draws some of its words in a colour of their own, and a
-   * cell's own colour says nothing about them.
-   */
-  const editingText = editing ? (cellAt(editing.row, editing.col)?.text ?? "") : "";
-  /**
-   * What a run with an `<rPr>` but no colour of its own draws in, matching the
-   * painter: the cell's colour is not inherited there (see `paintText`).
-   */
-  const editorDefaultInk = canvasTheme().foreground;
-  const runs: RichRun[] | null = editing
-    ? (() => {
-        const file =
-          layout?.richCells?.find((cell) => cell.row === editing.row && cell.col === editing.col)
-            ?.runs ?? null;
-        // The reader's own colours are laid over the file's, the same merge the
-        // painter reads — otherwise the field draws the file's runs alone and a
-        // stretch that was coloured on the sheet goes black the moment the cell
-        // is opened.
-        const own = textColors?.get(formatKey(sheet.name, editing.row, editing.col));
-        if (!own) return file;
-        const text = cellAt(editing.row, editing.col)?.text ?? "";
-        return textRuns(file, own, text);
-      })()
-    : null;
-
-  /**
-   * What the cell's menu offers: the active cell (a right-click inside a block
-   * leaves the block, so this is the cell its commands act on), its note and
-   * validation, and the text the search item would use.
-   */
-  const menuCell = selectionAnchor(selection);
-  const menuNote = notesByCell.get(cellKey(sheetColsGuess, menuCell.row, menuCell.col)) ?? null;
-  const menuDropdown = dropdownRuleAt(menuCell.row, menuCell.col);
-  const menuText = cellAt(menuCell.row, menuCell.col)?.text ?? "";
-  const menuNoteShowing = previewNote?.row === menuCell.row && previewNote?.col === menuCell.col;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -2882,7 +2669,7 @@ export function CanvasGrid({
           ? createPortal(
               <>
                 {tabBarLayout.left > 0 && (
-                  <TabSplitBar
+                  <SheetTabSplitBar
                     band="hLeft"
                     style={{
                       left: 0,
@@ -2899,7 +2686,7 @@ export function CanvasGrid({
                   />
                 )}
                 {tabBarLayout.width - tabBarRightLeft - SPLIT_BAR_SPACE > 0 && (
-                  <TabSplitBar
+                  <SheetTabSplitBar
                     band="hRight"
                     style={{
                       left: tabBarRightLeft,
@@ -2993,9 +2780,11 @@ export function CanvasGrid({
           {editing && (
             <CellEditor
               editorRef={editorRef}
-              runs={runs}
-              text={editingText}
-              defaultInk={editorDefaultInk}
+              at={editing}
+              text={cellAt(editing.row, editing.col)?.text ?? ""}
+              richCells={layout?.richCells}
+              textColors={textColors}
+              sheet={sheet.name}
               onClose={closeEditor}
             />
           )}

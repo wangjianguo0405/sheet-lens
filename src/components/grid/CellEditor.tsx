@@ -1,14 +1,19 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 
-import type { RichRun } from "@/lib/data/excel";
+import type { CellPos, RichCell, RichRun } from "@/lib/data/excel";
+import { formatKey, textRuns, type TextColors } from "@/lib/model/formats";
+import { canvasTheme } from "@/lib/render/canvasTheme";
 
 export interface CellEditorProps {
   editorRef: RefObject<HTMLDivElement | null>;
-  /** The workbook's runs for the cell, when it carries rich text. */
-  runs: RichRun[] | null;
+  /** The cell the field sits on, which its text and runs are read for. */
+  at: CellPos;
   text: string;
-  /** What a run with a font but no colour of its own draws in. */
-  defaultInk: string;
+  /** The workbook's rich-text cells, whose runs this cell may carry. */
+  richCells?: RichCell[];
+  /** The reader's hand-coloured stretches, laid over the file's runs. */
+  textColors?: TextColors;
+  sheet: string;
   onClose: () => void;
 }
 
@@ -66,11 +71,34 @@ function wordAround(text: string, index: number): { start: number; end: number }
  * The paint pass positions it — a scroll re-renders nothing — so it starts
  * hidden and is shown once its cell's place is known.
  */
-export function CellEditor({ editorRef, runs, text, defaultInk, onClose }: CellEditorProps) {
+export function CellEditor({
+  editorRef,
+  at,
+  text,
+  richCells,
+  textColors,
+  sheet,
+  onClose,
+}: CellEditorProps) {
   const hold = useRef<DragHold | null>(null);
   /** The last press, for the click count a pointer event does not carry. */
   const clicks = useRef({ at: -Infinity, x: 0, y: 0, count: 0 });
   useEffect(() => () => hold.current?.cleanup(), []);
+
+  /**
+   * What a run with an `<rPr>` but no colour of its own draws in, matching the
+   * painter: the cell's colour is not inherited there (see `paintText`).
+   */
+  const defaultInk = canvasTheme().foreground;
+  const file = richCells?.find((cell) => cell.row === at.row && cell.col === at.col)?.runs ?? null;
+  /**
+   * The reader's own colours are laid over the file's, the same merge the
+   * painter reads — otherwise the field draws the file's runs alone and a
+   * stretch that was coloured on the sheet goes black the moment the cell is
+   * opened.
+   */
+  const own = textColors?.get(formatKey(sheet, at.row, at.col));
+  const runs: RichRun[] | null = own ? textRuns(file, own, text) : file;
 
   /**
    * Selection is drawn here rather than left to the browser. The field is

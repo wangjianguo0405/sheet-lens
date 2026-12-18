@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useCallback, useMemo, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import { paintBase, paintOverlay, valueBox } from "@/lib/render/canvasPaint";
 import { cellFontStack, fontString, layoutLines } from "@/lib/render/canvasText";
@@ -34,8 +34,11 @@ import {
 } from "@/lib/render/gridView";
 import { record, type PaintTimings } from "@/lib/render/paintTimings";
 
-/** The DOM layers one paint pass writes into: canvases, overlay strips, pane wrappers. */
-export interface GridLayers {
+/**
+ * The DOM layers one paint pass writes into: canvases, overlay strips, pane
+ * wrappers.
+ */
+interface GridLayers {
   baseRef: RefObject<HTMLCanvasElement | null>;
   overlayRef: RefObject<HTMLCanvasElement | null>;
   /** The clipped strip the filter buttons live in. */
@@ -60,9 +63,13 @@ export interface PaintReadout {
   setReadoutTick: Dispatch<SetStateAction<number>>;
 }
 
-export interface UseGridPaintOptions {
-  /** Everything the view is built from; see `buildGridView`. */
-  viewInput: GridViewInput;
+/**
+ * Everything one paint pass is built from: the view's inputs (see
+ * `buildGridView`), the callbacks it reads, the hidden readout it feeds, and
+ * the DOM layers it writes into, one prop per ref so the caller passes its own
+ * refs straight through.
+ */
+export interface UseGridPaintOptions extends GridViewInput {
   /** Asks for the blocks a pane is about to show. */
   ensureBlocks: (view: GridView) => void;
   /** Sheet-space positions of a print area's edges, in sheet pixels. */
@@ -72,10 +79,22 @@ export interface UseGridPaintOptions {
   freeze: FreezeBands;
   /** The device pixel ratio the canvas transform applies, read per frame. */
   dprRef: RefObject<number>;
-  /** The DOM the pass writes its non-canvas layers into. */
-  layers: GridLayers;
   /** The hidden readout this pass feeds. */
   readout: PaintReadout;
+  baseRef: RefObject<HTMLCanvasElement | null>;
+  overlayRef: RefObject<HTMLCanvasElement | null>;
+  /** The clipped strip the filter buttons live in. */
+  overlayAreaRef: RefObject<HTMLDivElement | null>;
+  promptRef: RefObject<HTMLDivElement | null>;
+  promptInfoRef: RefObject<CellPos | null>;
+  filterSlots: RefObject<Map<number, HTMLDivElement>>;
+  editorRef: RefObject<HTMLDivElement | null>;
+  editingRef: RefObject<CellPos | null>;
+  pageLayerRef: RefObject<HTMLDivElement | null>;
+  shapesInnerRef: RefObject<HTMLDivElement | null>;
+  paneLayers: RefObject<Map<PaneId, HTMLDivElement>>;
+  paneInners: RefObject<Map<PaneId, HTMLDivElement>>;
+  markRef: RefObject<HTMLDivElement | null>;
 }
 
 /**
@@ -89,15 +108,220 @@ export interface UseGridPaintOptions {
  * styles directly. What it draws comes from `buildGridView`, which is pure.
  */
 export function useGridPaint({
-  viewInput,
+  layout,
+  layoutSheet,
+  frozenRowCount,
+  frozenColCount,
+  splitGeometry,
+  splitBands,
+  tabsShown,
+  path,
+  sheet,
+  cols,
+  rows,
+  hiddenRows,
+  hiddenCols,
+  headerW,
+  headerH,
+  rowGutter,
+  outlineRows,
+  outlineCols,
+  rowCount,
+  colCount,
+  merges,
+  sheetRowOf,
+  displayOfRow,
+  cellAt,
+  blockAt,
+  needBlock,
+  styleAt,
+  marks,
+  fontFamily,
+  fontSize,
+  showGrid,
+  showHeadings,
+  focusCell,
+  autoFilter,
+  visibleRows,
+  filters,
+  customFilterCols,
+  printArea,
+  pagination,
+  pageLabel,
+  uiFont,
+  outsidePrint,
+  focusAt,
+  textColors,
+  scrollRef,
+  sizeRef,
+  zoomRef,
+  selectionRef,
+  copiedRef,
+  antsRef,
+  baseRef,
+  overlayRef,
+  overlayAreaRef,
+  promptRef,
+  promptInfoRef,
+  filterSlots,
+  editorRef,
+  editingRef,
+  pageLayerRef,
+  shapesInnerRef,
+  paneLayers,
+  paneInners,
+  markRef,
   ensureBlocks,
   printColX,
   printRowY,
   freeze,
   dprRef,
-  layers,
   readout,
 }: UseGridPaintOptions) {
+  const viewInput = useMemo<GridViewInput>(
+    () => ({
+      layout,
+      layoutSheet,
+      frozenRowCount,
+      frozenColCount,
+      splitGeometry,
+      splitBands,
+      tabsShown,
+      path,
+      sheet,
+      cols,
+      rows,
+      hiddenRows,
+      hiddenCols,
+      headerW,
+      headerH,
+      rowGutter,
+      outlineRows,
+      outlineCols,
+      rowCount,
+      colCount,
+      merges,
+      sheetRowOf,
+      displayOfRow,
+      cellAt,
+      blockAt,
+      needBlock,
+      styleAt,
+      marks,
+      fontFamily,
+      fontSize,
+      showGrid,
+      showHeadings,
+      focusCell,
+      autoFilter,
+      visibleRows,
+      filters,
+      customFilterCols,
+      printArea,
+      pagination,
+      pageLabel,
+      uiFont,
+      outsidePrint,
+      focusAt,
+      textColors,
+      scrollRef,
+      sizeRef,
+      zoomRef,
+      selectionRef,
+      copiedRef,
+      antsRef,
+    }),
+    [
+      layout,
+      layoutSheet,
+      frozenRowCount,
+      frozenColCount,
+      splitGeometry,
+      splitBands,
+      tabsShown,
+      path,
+      sheet,
+      cols,
+      rows,
+      hiddenRows,
+      hiddenCols,
+      headerW,
+      headerH,
+      rowGutter,
+      outlineRows,
+      outlineCols,
+      rowCount,
+      colCount,
+      merges,
+      sheetRowOf,
+      displayOfRow,
+      cellAt,
+      blockAt,
+      needBlock,
+      styleAt,
+      marks,
+      fontFamily,
+      fontSize,
+      showGrid,
+      showHeadings,
+      focusCell,
+      autoFilter,
+      visibleRows,
+      filters,
+      customFilterCols,
+      printArea,
+      pagination,
+      pageLabel,
+      uiFont,
+      outsidePrint,
+      focusAt,
+      textColors,
+      scrollRef,
+      sizeRef,
+      zoomRef,
+      selectionRef,
+      copiedRef,
+      antsRef,
+    ],
+  );
+
+  /**
+   * The DOM the paint pass writes into, kept as one group so the pass is about
+   * what it draws rather than where each layer happens to live.
+   */
+  const layers = useMemo<GridLayers>(
+    () => ({
+      baseRef,
+      overlayRef,
+      overlayAreaRef,
+      promptRef,
+      promptInfoRef,
+      filterSlots,
+      editorRef,
+      editingRef,
+      pageLayerRef,
+      shapesInnerRef,
+      paneLayers,
+      paneInners,
+      markRef,
+    }),
+    [
+      baseRef,
+      overlayRef,
+      overlayAreaRef,
+      promptRef,
+      promptInfoRef,
+      filterSlots,
+      editorRef,
+      editingRef,
+      pageLayerRef,
+      shapesInnerRef,
+      paneLayers,
+      paneInners,
+      markRef,
+    ],
+  );
+
   const paint = useCallback(
     (pass: PaintLayers) => {
       const view = buildGridView(viewInput);

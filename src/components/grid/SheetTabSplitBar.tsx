@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
-interface TabSplitBarProps {
+interface SheetTabSplitBarProps {
   band: "hLeft" | "hRight";
   style: CSSProperties;
   /** The band's offset, in sheet units. */
@@ -21,7 +21,15 @@ interface TabSplitBarProps {
  * share of the sheet that the engine's own bar draws: what is on screen, in the
  * shorter strip.
  */
-export function TabSplitBar({ band, style, value, zoom, reach, pane, onScroll }: TabSplitBarProps) {
+export function SheetTabSplitBar({
+  band,
+  style,
+  value,
+  zoom,
+  reach,
+  pane,
+  onScroll,
+}: SheetTabSplitBarProps) {
   const ref = useRef<HTMLDivElement>(null);
   /** The position this bar was last put at from its band: its event is an echo. */
   const echoed = useRef(-1);
