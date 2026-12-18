@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
-import { currentRegion, type AutoFilter, type SheetInfo } from "@/lib/data/excel";
+import { currentRegion, sheetRefOf, type AutoFilter, type SheetInfo } from "@/lib/data/excel";
 import type { CellPos } from "@/lib/data/excel";
 import type { Extent } from "@/lib/core/gridMetrics";
 import type { Freeze } from "@/lib/core/gridSplit";
@@ -91,9 +91,11 @@ export function useSessionEdits({
                 ...tab,
                 marks: markSelection(
                   tab.marks,
-                  tab.sheet,
-                  tab.cursors[tab.sheet] ?? ORIGIN,
-                  bounds,
+                  {
+                    sheet: tab.sheet,
+                    selection: tab.cursors[tab.sheet] ?? ORIGIN,
+                    bounds,
+                  },
                   fill,
                 ),
               }
@@ -120,7 +122,11 @@ export function useSessionEdits({
           tab.info.path === active.info.path
             ? {
                 ...tab,
-                formats: formatSelection(tab.formats, active.sheet, cursor, bounds, patch),
+                formats: formatSelection(
+                  tab.formats,
+                  { sheet: active.sheet, selection: cursor, bounds },
+                  patch,
+                ),
               }
             : tab,
         ),
@@ -276,7 +282,7 @@ export function useSessionEdits({
     }
     const at = selectionAnchor(active.cursors[active.sheet] ?? ORIGIN);
     try {
-      const block = await currentRegion(active.info.path, active.sheet, at.row, at.col);
+      const block = await currentRegion(sheetRefOf(active.info.path, active.sheet), at);
       const area: AutoFilter = {
         row: block.row,
         col: block.col,

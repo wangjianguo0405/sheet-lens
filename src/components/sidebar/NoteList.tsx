@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cellRef } from "@/lib/core/column";
-import { sheetLayout, type CellPos, type NoteCell } from "@/lib/data/excel";
+import { sheetLayout, sheetRefOf, type CellPos, type NoteCell } from "@/lib/data/excel";
 
 interface NoteListProps {
   path: string;
@@ -35,7 +35,7 @@ export function NoteList({ path, sheet, onGo, onPreview }: NoteListProps) {
   useEffect(() => {
     let cancelled = false;
     setNotes(null);
-    sheetLayout(path, sheet)
+    sheetLayout(sheetRefOf(path, sheet))
       .then((layout) => {
         if (cancelled) return;
         const sorted = [...(layout.notes ?? [])].sort((a, b) => a.row - b.row || a.col - b.col);

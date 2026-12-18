@@ -46,9 +46,8 @@ import { fileName, RECENT_SHOWN } from "@/lib/data/recent";
  */
 const MENU_WIDTH = "w-max min-w-52 max-w-[25vw]";
 
-interface AppMenuProps {
-  onOpen: () => void;
-  hasWorkbook: boolean;
+/** The recent-workbook list and the commands that act on it. */
+export interface AppMenuRecents {
   /** Newest first. The menu shows the first few and puts the rest under More. */
   recentFiles: string[];
   /** Those of them the last attempt to open failed on, which are shown greyed. */
@@ -56,14 +55,24 @@ interface AppMenuProps {
   onOpenRecent: (path: string) => void;
   onForgetRecent: (path: string) => void;
   onClearRecents: () => void;
-  onCloseWorkbook: () => void;
-  /** Which of the three workbook panels the window shows. */
+}
+
+/** The workbook panels the View submenu shows and toggles. */
+export interface AppMenuPanels {
   fileTreeOpen: boolean;
   onToggleFileTree: () => void;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   sheetTabsOpen: boolean;
   onToggleSheetTabs: () => void;
+}
+
+export interface AppMenuProps {
+  onOpen: () => void;
+  hasWorkbook: boolean;
+  recents: AppMenuRecents;
+  onCloseWorkbook: () => void;
+  panels: AppMenuPanels;
   /** Opens the keyboard-shortcut reference. */
   onShowShortcuts: () => void;
 }
@@ -78,18 +87,16 @@ interface AppMenuProps {
 export function AppMenu({
   onOpen,
   hasWorkbook,
-  recentFiles,
-  missingFiles,
-  onOpenRecent,
-  onForgetRecent,
-  onClearRecents,
+  recents: { recentFiles, missingFiles, onOpenRecent, onForgetRecent, onClearRecents },
   onCloseWorkbook,
-  fileTreeOpen,
-  onToggleFileTree,
-  sidebarOpen,
-  onToggleSidebar,
-  sheetTabsOpen,
-  onToggleSheetTabs,
+  panels: {
+    fileTreeOpen,
+    onToggleFileTree,
+    sidebarOpen,
+    onToggleSidebar,
+    sheetTabsOpen,
+    onToggleSheetTabs,
+  },
   onShowShortcuts,
 }: AppMenuProps) {
   const { t } = useTranslation();

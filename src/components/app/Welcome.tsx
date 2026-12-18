@@ -10,7 +10,12 @@ import { useTranslation } from "react-i18next";
 import { WelcomeCrumbs, type Trail } from "@/components/app/WelcomeCrumbs";
 import { WelcomeSidebar } from "@/components/app/WelcomeSidebar";
 import { WelcomeToolbar } from "@/components/app/WelcomeToolbar";
-import { DetailsView, ListView, TilesView } from "@/components/app/WelcomeViews";
+import {
+  DetailsView,
+  ListView,
+  TilesView,
+  type RowInteraction,
+} from "@/components/app/WelcomeViews";
 import { Hint } from "@/components/shared/Hint";
 import { useHomeColumns } from "@/hooks/app/useHomeColumns";
 import { useHomeEntries, type TableRow } from "@/hooks/app/useHomeEntries";
@@ -477,6 +482,13 @@ export function Welcome({
   /** The list size the wheel has climbed to. */
   const listSize = view === "list" ? "small" : view === "listMedium" ? "medium" : "large";
 
+  const rowInteraction: RowInteraction = {
+    selected,
+    onSelect: selectRow,
+    onOpen: openRow,
+    onContextMenu: contextRow,
+  };
+
   return (
     <div className="flex h-full w-full">
       <WelcomeSidebar
@@ -545,32 +557,15 @@ export function Welcome({
               sort={sort}
               onSort={(key) => setSort((current) => nextHomeSort(current, key))}
               density={rowSize}
-              selected={selected}
-              onSelect={selectRow}
-              onOpen={openRow}
-              onContextMenu={contextRow}
+              interaction={rowInteraction}
               onToggle={togglePinned}
               onForget={forget}
               onRefresh={folder ? refresh : undefined}
             />
           ) : view === "list" || view === "listMedium" || view === "listLarge" ? (
-            <ListView
-              rows={rows}
-              density={listSize}
-              selected={selected}
-              onSelect={selectRow}
-              onOpen={openRow}
-              onContextMenu={contextRow}
-            />
+            <ListView rows={rows} density={listSize} interaction={rowInteraction} />
           ) : (
-            <TilesView
-              rows={rows}
-              iconSize={iconSize}
-              selected={selected}
-              onSelect={selectRow}
-              onOpen={openRow}
-              onContextMenu={contextRow}
-            />
+            <TilesView rows={rows} iconSize={iconSize} interaction={rowInteraction} />
           )}
         </div>
       </main>

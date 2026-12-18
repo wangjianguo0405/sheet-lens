@@ -3,23 +3,13 @@ import { useTranslation } from "react-i18next";
 
 import { Hint } from "@/components/shared/Hint";
 import { NoteList } from "@/components/sidebar/NoteList";
-import { SheetList } from "@/components/sidebar/SheetList";
-import type { UnhideAnchor } from "@/components/dialogs/UnhideDialog";
-import type { CellPos, SheetInfo } from "@/lib/data/excel";
+import { SheetList, type SheetListProps } from "@/components/sidebar/SheetList";
+import type { CellPos } from "@/lib/data/excel";
 
 export interface SheetSidebarProps {
-  path: string;
-  sheets: SheetInfo[];
-  /** The sheets the reader has hidden, by name. */
-  hidden: string[];
-  active: string;
-  colors: Map<string, string>;
+  /** The props for the sheet list panel, forwarded straight to `SheetList`. */
+  sheetListProps: SheetListProps;
   width: number;
-  onSelect: (name: string) => void;
-  onColor: (sheet: string, color: string | null) => void;
-  onHide: (name: string) => void;
-  /** Opens the Unhide dialog where the menu that asked for it stood. */
-  onUnhide: (at: UnhideAnchor | null) => void;
   onGo: (row: number, col: number) => void;
   /** Points at a note from its row, so the sheet can show it in place. */
   onPreview: (note: CellPos | null) => void;
@@ -32,16 +22,8 @@ export interface SheetSidebarProps {
  * only which list is under it.
  */
 export function SheetSidebar({
-  path,
-  sheets,
-  hidden,
-  active,
-  colors,
+  sheetListProps,
   width,
-  onSelect,
-  onColor,
-  onHide,
-  onUnhide,
   onGo,
   onPreview,
   onDrag,
@@ -73,19 +55,14 @@ export function SheetSidebar({
         </div>
         <div className="min-h-0 flex-1">
           {tab === "sheets" ? (
-            <SheetList
-              path={path}
-              sheets={sheets}
-              hidden={new Set(hidden)}
-              active={active}
-              onSelect={onSelect}
-              colors={colors}
-              onColor={onColor}
-              onHide={onHide}
-              onUnhide={onUnhide}
-            />
+            <SheetList {...sheetListProps} />
           ) : (
-            <NoteList path={path} sheet={active} onGo={onGo} onPreview={onPreview} />
+            <NoteList
+              path={sheetListProps.path}
+              sheet={sheetListProps.active}
+              onGo={onGo}
+              onPreview={onPreview}
+            />
           )}
         </div>
       </div>

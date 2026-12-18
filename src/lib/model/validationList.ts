@@ -8,14 +8,13 @@
  * showing.
  */
 
-import { getCells } from "@/lib/data/excel";
+import { getCells, sheetRefOf, type SheetRef } from "@/lib/data/excel";
 
 /** A cap on the cells read for one list, so a whole-column reference is safe. */
 const MAX_CELLS = 10_000;
 
 export async function validationListItems(
-  path: string,
-  sheet: string,
+  sheetRef: SheetRef,
   formula: string | null | undefined,
   names: Record<string, string> = {},
 ): Promise<string[]> {
@@ -43,7 +42,7 @@ export async function validationListItems(
       .filter((item) => item.length > 0);
   }
 
-  const [target, range] = splitSheet(text, sheet);
+  const [target, range] = splitSheet(text, sheetRef.sheet);
   const match = /^\$?([A-Za-z]+)\$?(\d+)(?::\$?([A-Za-z]+)\$?(\d+))?$/.exec(range.trim());
   if (!match) return [];
   const fromCol = columnIndex(match[1]);
@@ -55,7 +54,12 @@ export async function validationListItems(
   const cols = toCol - fromCol + 1;
   if (rows <= 0 || cols <= 0 || rows * cols > MAX_CELLS) return [];
 
-  const cells = await getCells(path, target, fromRow, fromCol, rows, cols);
+  const cells = await getCells(sheetRefOf(sheetRef.path, target), {
+    row: fromRow,
+    col: fromCol,
+    rows,
+    cols,
+  });
   return cells
     .flat()
     .map((cell) => cell.text.trim())

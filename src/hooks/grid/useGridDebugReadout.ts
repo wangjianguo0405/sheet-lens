@@ -3,28 +3,26 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { debugFactsOf } from "@/components/grid/GridDebugFacts";
 import type { PaintReadout } from "@/hooks/grid/useGridPaint";
 import type { CellRect } from "@/lib/core/geometry";
-import type { Metrics } from "@/lib/core/gridMetrics";
-import type { Cell, CellStyle, MergeRect, SheetLayout } from "@/lib/data/excel";
+import type { Extent, Metrics } from "@/lib/core/gridMetrics";
+import type { MergeRect, SheetLayout } from "@/lib/data/excel";
 import type { Selection } from "@/lib/model/selection";
 import { describePaint, type PaintTimings } from "@/lib/render/paintTimings";
 import { shapeDebugEnabled, subscribeShapeDebug } from "@/lib/ui/debugPanels";
+import type { SheetLookups, SheetRef } from "@/hooks/grid/gridShared";
 
 interface GridDebugReadoutOptions {
   /** Tells the sheet apart, so the paint counters start over on a switch. */
-  sheetKey: string;
+  sheetRef: SheetRef;
   selection: Selection;
   displayOfRow: (row: number) => number;
-  styleAt: (row: number, col: number) => CellStyle | null;
-  cellAt: (row: number, col: number) => Cell | null;
+  lookups: Pick<SheetLookups, "styleAt" | "cellAt">;
   merges: MergeRect[];
   cols: Metrics;
   rows: Metrics;
   outsidePrint: (row: number, col: number) => boolean;
   fontSize: number;
   fontFamily: string | null;
-  sheet: string;
-  sheetRows: number;
-  sheetCols: number;
+  sheetExtent: Extent;
   layout: SheetLayout | null;
   baseColW: number;
   baseRowH: number;
@@ -42,20 +40,17 @@ interface GridDebugReadoutOptions {
  * what is printed is what is on screen.
  */
 export function useGridDebugReadout({
-  sheetKey,
+  sheetRef: { key: sheetKey, sheet },
   selection,
   displayOfRow,
-  styleAt,
-  cellAt,
+  lookups: { styleAt, cellAt },
   merges,
   cols,
   rows,
   outsidePrint,
   fontSize,
   fontFamily,
-  sheet,
-  sheetRows,
-  sheetCols,
+  sheetExtent: { rows: sheetRows, cols: sheetCols },
   layout,
   baseColW,
   baseRowH,
@@ -121,17 +116,15 @@ export function useGridDebugReadout({
       on: readoutOn,
       selection,
       displayOfRow,
-      styleAt,
-      cellAt,
+      lookups: { styleAt, cellAt },
+      sheetRef: { sheet },
+      sheetExtent: { rows: sheetRows, cols: sheetCols },
       merges,
       cols,
       rows,
       outsidePrint,
       fontSize,
       fontFamily,
-      sheet,
-      sheetRows,
-      sheetCols,
       layout,
       baseColW,
       baseRowH,

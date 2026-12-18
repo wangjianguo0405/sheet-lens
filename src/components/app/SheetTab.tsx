@@ -1,26 +1,21 @@
-import type { RefObject } from "react";
 import type { TFunction } from "i18next";
 
 import { Hint } from "@/components/shared/Hint";
 import type { SheetInfo } from "@/lib/data/excel";
 import { cn } from "@/lib/ui/utils";
-import { activeWash, readableOn, type TabDrag } from "@/components/app/SheetTabsShared";
+import {
+  activeWash,
+  readableOn,
+  type SheetActions,
+  type SheetTabState,
+} from "@/components/app/SheetTabsShared";
 
 export interface SheetTabProps {
   t: TFunction;
   sheet: SheetInfo;
   index: number;
-  active: string;
-  selected: Set<string>;
-  colors: Map<string, string>;
-  /** The tab whose name is open over it, or null. */
-  editing: string | null;
-  editorRef: RefObject<HTMLDivElement | null>;
-  /** The tab being carried, for its dragged look. */
-  dragged: string | null;
-  /** Where a press on a tab is held, until it moves and becomes a drag. */
-  dragRef: RefObject<TabDrag | null>;
-  onTabClick: (name: string, mods: { ctrl: boolean; shift: boolean }) => void;
+  state: SheetTabState;
+  actions: Pick<SheetActions, "onTabClick">;
   onEditing: (name: string) => void;
   onMenu: (at: { sheet: string; x: number; y: number }) => void;
 }
@@ -38,14 +33,8 @@ export function SheetTab({
   t,
   sheet,
   index,
-  active,
-  selected,
-  colors,
-  editing,
-  editorRef,
-  dragged,
-  dragRef,
-  onTabClick,
+  state: { active, selected, colors, editing, editorRef, dragged, dragRef },
+  actions: { onTabClick },
   onEditing,
   onMenu,
 }: SheetTabProps) {

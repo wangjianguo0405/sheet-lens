@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { parseTarget, type Target } from "@/lib/core/column";
 
-interface GoToDialogProps {
+export interface GoToDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   sheets: string[];

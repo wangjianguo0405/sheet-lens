@@ -33,13 +33,12 @@ function Keys({ combo }: { combo: string }) {
  * foot of the start page; it lives here so that page can be just about opening
  * a workbook.
  */
-export function ShortcutsDialog({
-  open,
-  onOpenChange,
-}: {
+export interface ShortcutsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}
+
+export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
   const { t } = useTranslation();
   /** Cleared on every open, so the list always starts whole. */
   const [query, setQuery] = useState("");

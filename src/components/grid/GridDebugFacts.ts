@@ -1,11 +1,11 @@
 import { cellRef } from "@/lib/core/column";
-import type { SheetLayout } from "@/lib/data/excel";
-import type { CellRect } from "@/lib/core/geometry";
-import type { Metrics } from "@/lib/core/gridMetrics";
+import type { Extent, Metrics } from "@/lib/core/gridMetrics";
 import { spanAt, digitWidthPx } from "@/lib/core/gridMetrics";
-import type { BorderEdge, Cell, CellStyle, MergeRect } from "@/lib/data/excel";
+import type { BorderEdge, MergeRect, SheetLayout } from "@/lib/data/excel";
+import type { CellRect } from "@/lib/core/geometry";
 import type { Selection } from "@/lib/model/selection";
 import { selectionAnchor } from "@/lib/model/selection";
+import type { SheetLookups, SheetRef } from "@/hooks/grid/gridShared";
 import type { ShapeDebugFacts } from "@/components/grid/ShapeDebug";
 
 /** Everything the readout for one frame is built from. */
@@ -14,17 +14,15 @@ export interface DebugFactsInput {
   on: boolean;
   selection: Selection;
   displayOfRow: (row: number) => number;
-  styleAt: (row: number, col: number) => CellStyle | null;
-  cellAt: (row: number, col: number) => Cell | null;
+  lookups: Pick<SheetLookups, "styleAt" | "cellAt">;
+  sheetRef: Pick<SheetRef, "sheet">;
+  sheetExtent: Pick<Extent, "rows" | "cols">;
   merges: MergeRect[];
   cols: Metrics;
   rows: Metrics;
   outsidePrint: (row: number, col: number) => boolean;
   fontSize: number;
   fontFamily: string | null;
-  sheet: string;
-  sheetRows: number;
-  sheetCols: number;
   layout: SheetLayout | null;
   baseColW: number;
   baseRowH: number;
@@ -48,17 +46,15 @@ export function debugFactsOf(input: DebugFactsInput): ShapeDebugFacts | null {
   const {
     selection,
     displayOfRow,
-    styleAt,
-    cellAt,
+    lookups: { styleAt, cellAt },
+    sheetRef: { sheet },
+    sheetExtent: { rows: sheetRows, cols: sheetCols },
     merges,
     cols,
     rows,
     outsidePrint,
     fontSize,
     fontFamily,
-    sheet,
-    sheetRows,
-    sheetCols,
     layout,
     baseColW,
     baseRowH,

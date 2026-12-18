@@ -10,14 +10,11 @@ import {
   type Area,
   type Selection,
 } from "@/lib/model/selection";
-import type { Tab } from "@/lib/model/tabs";
+import type { WorkbookTabs } from "@/hooks/app/useWorkbooks";
 import type { ViewMode } from "@/lib/core/viewMode";
 
 export interface UseGridNavigationOptions {
-  active: Tab | null;
-  activePath: string | null;
-  setTabs: Dispatch<SetStateAction<Tab[]>>;
-  updateActive: (patch: Partial<Omit<Tab, "info">>) => void;
+  tabs: WorkbookTabs;
   /** Asks the grid to bring the cursor into sight. */
   setReveal: Dispatch<SetStateAction<number>>;
   /** The grid's scroller, so the name box can hand the keyboard back to it. */
@@ -31,10 +28,7 @@ export interface UseGridNavigationOptions {
  * Nothing here reaches the file — the cursors and views live on the tab.
  */
 export function useGridNavigation({
-  active,
-  activePath,
-  setTabs,
-  updateActive,
+  tabs: { active, activePath, setTabs, updateActive },
   setReveal,
   viewport,
   setExtent,

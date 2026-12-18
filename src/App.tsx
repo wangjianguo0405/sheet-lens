@@ -38,7 +38,7 @@ import type { ViewMode } from "@/lib/core/viewMode";
 import { useUndo, type SessionSnapshot, type UndoTabState } from "@/hooks/app/useUndo";
 import { useShortcuts } from "@/hooks/app/useShortcuts";
 import { useSheets } from "@/hooks/app/useSheets";
-import { looksLikeWorkbook, useWorkbooks } from "@/hooks/app/useWorkbooks";
+import { looksLikeWorkbook, useWorkbooks, type WorkbookTabs } from "@/hooks/app/useWorkbooks";
 
 export default function App() {
   const { t, i18n } = useTranslation();
@@ -115,6 +115,7 @@ export default function App() {
     reloadTab,
     handleCloseWorkbook,
   } = useWorkbooks({ setError, views, forgetHistoryRef });
+  const tabsState: WorkbookTabs = { active, activePath, setTabs, updateActive };
   /**
    * The grid puts its "colour the field's selection, else the cell" function
    * here, so the ribbon's button — which is not inside the grid — can call it.
@@ -274,7 +275,7 @@ export default function App() {
     handleSheetSelect,
     handleSheetStep,
     handleReorderSheets,
-  } = useSheets({ active, activePath, setTabs, updateActive, recordEdit });
+  } = useSheets({ tabs: tabsState, recordEdit });
 
   const {
     detail,
@@ -326,10 +327,7 @@ export default function App() {
     handleNameBoxGo,
     handleExtent,
   } = useGridNavigation({
-    active,
-    activePath,
-    setTabs,
-    updateActive,
+    tabs: tabsState,
     setReveal,
     viewport,
     setExtent,
@@ -514,18 +512,22 @@ export default function App() {
                 <AppMenu
                   onOpen={handleOpen}
                   hasWorkbook={active !== null}
-                  recentFiles={recentFiles}
-                  missingFiles={missingFiles}
-                  onOpenRecent={handleOpenRecent}
-                  onForgetRecent={handleForgetRecent}
-                  onClearRecents={handleClearRecents}
+                  recents={{
+                    recentFiles,
+                    missingFiles,
+                    onOpenRecent: handleOpenRecent,
+                    onForgetRecent: handleForgetRecent,
+                    onClearRecents: handleClearRecents,
+                  }}
                   onCloseWorkbook={handleCloseWorkbook}
-                  fileTreeOpen={treeShown}
-                  onToggleFileTree={() => setTreeShown((shown) => !shown)}
-                  sidebarOpen={panels.list}
-                  onToggleSidebar={() => togglePanel("list")}
-                  sheetTabsOpen={panels.tabs}
-                  onToggleSheetTabs={() => togglePanel("tabs")}
+                  panels={{
+                    fileTreeOpen: treeShown,
+                    onToggleFileTree: () => setTreeShown((shown) => !shown),
+                    sidebarOpen: panels.list,
+                    onToggleSidebar: () => togglePanel("list"),
+                    sheetTabsOpen: panels.tabs,
+                    onToggleSheetTabs: () => togglePanel("tabs"),
+                  }}
                   onShowShortcuts={() => setShortcutsOpen(true)}
                 />
               }
@@ -534,10 +536,12 @@ export default function App() {
                 fileName: tab.info.fileName,
               }))}
               active={activePath}
-              onSelect={selectTab}
-              onClose={closeTab}
-              onCloseMany={closeTabs}
-              onReload={(path) => void reloadTab(path)}
+              actions={{
+                onSelect: selectTab,
+                onClose: closeTab,
+                onCloseMany: closeTabs,
+                onReload: (path) => void reloadTab(path),
+              }}
               onReorder={handleReorderTabs}
               atHome={activePath === null}
               onHome={() => setActivePath(null)}
@@ -547,25 +551,33 @@ export default function App() {
             {active && activeSheet ? (
               <>
                 <Ribbon
-                  canUndo={canUndo}
-                  canRedo={canRedo}
-                  onUndo={undo}
-                  onRedo={redo}
-                  sidebarOpen={panels.list}
-                  onToggleSidebar={() => togglePanel("list")}
-                  sheetTabsOpen={panels.tabs}
-                  onToggleSheetTabs={() => togglePanel("tabs")}
-                  onMark={applyMark}
-                  markColor={markColor}
-                  fontColor={fontColor}
-                  onFontColor={(color) => {
-                    if (color !== null) setFontColor(color);
-                    // The grid decides whether this lands on the whole selection
-                    // or on the stretch of the open cell's text the reader selected.
-                    textColorVia.current?.(color);
+                  undo={{ canUndo, canRedo, onUndo: undo, onRedo: redo }}
+                  styleControls={{
+                    activeStyle,
+                    onFormat: applyFormat,
+                    markColor,
+                    onMark: applyMark,
+                    fontColor,
+                    onFontColor: (color) => {
+                      if (color !== null) setFontColor(color);
+                      // The grid decides whether this lands on the whole selection
+                      // or on the stretch of the open cell's text the reader selected.
+                      textColorVia.current?.(color);
+                    },
                   }}
-                  activeStyle={activeStyle}
-                  onFormat={applyFormat}
+                  switches={{
+                    showGrid,
+                    onToggleGridLines: toggleGridLines,
+                    showHeadings,
+                    onToggleHeadings: toggleHeadings,
+                    focusCell,
+                    onToggleFocusCell: () => setFocusCell((on) => !on),
+                    sidebarOpen: panels.list,
+                    onToggleSidebar: () => togglePanel("list"),
+                    sheetTabsOpen: panels.tabs,
+                    onToggleSheetTabs: () => togglePanel("tabs"),
+                  }}
+                  viewZoom={{ view, onView: handleView, zoom, onZoom: setZoom }}
                   frozen={frozenBands.rows > 0 || frozenBands.cols > 0}
                   onToggleFreeze={toggleFreeze}
                   splitOn={splitOn}
@@ -573,20 +585,10 @@ export default function App() {
                   filterOn={filterOn}
                   onToggleFilter={() => void toggleFilter()}
                   onGroup={applyOutline}
-                  focusCell={focusCell}
-                  onToggleFocusCell={() => setFocusCell((on) => !on)}
                   onFind={() => setSearchOpen(true)}
                   onGoTo={() => setGotoOpen(true)}
-                  view={view}
-                  onView={handleView}
-                  zoom={zoom}
-                  onZoom={setZoom}
                   onZoomToSelection={() => setZoomToSelection((n) => n + 1)}
                   pageSetup={pageSetup}
-                  showGrid={showGrid}
-                  onToggleGridLines={toggleGridLines}
-                  showHeadings={showHeadings}
-                  onToggleHeadings={toggleHeadings}
                   miniToolbar={miniToolbar}
                   onCloseMiniToolbar={closeMiniToolbar}
                 />
@@ -609,19 +611,21 @@ export default function App() {
                 <div className="flex min-h-0 flex-1">
                   {panels.list && (
                     <SheetSidebar
-                      path={active.info.path}
-                      sheets={active.info.sheets}
-                      hidden={hiddenNames}
-                      active={active.sheet}
-                      colors={active.tabColors}
-                      width={sheetListWidth}
-                      onSelect={handleSheetSelect}
-                      onColor={applyTabColor}
-                      onHide={(name) => applySheetHidden(name, true)}
-                      onUnhide={(at) => {
-                        setUnhideAt(at);
-                        setUnhideOpen(true);
+                      sheetListProps={{
+                        path: active.info.path,
+                        sheets: active.info.sheets,
+                        hidden: new Set(hiddenNames),
+                        active: active.sheet,
+                        colors: active.tabColors,
+                        onSelect: handleSheetSelect,
+                        onColor: applyTabColor,
+                        onHide: (name) => applySheetHidden(name, true),
+                        onUnhide: (at) => {
+                          setUnhideAt(at);
+                          setUnhideOpen(true);
+                        },
                       }}
+                      width={sheetListWidth}
                       onGo={(row, col) => handleGo(active.sheet, row, col)}
                       onPreview={handleNotePreview}
                       onDrag={(event) => startPanelDrag("sheetList", event)}
@@ -692,18 +696,20 @@ export default function App() {
                       <SheetTabs
                         sheets={shown}
                         active={active.sheet}
-                        onSelect={handleSheetSelect}
-                        onTabClick={handleSheetClick}
                         selected={sheetSelection}
                         colors={active.tabColors}
-                        onColor={applyTabColor}
-                        onHide={handleHideSheet}
-                        onUnhide={(at) => {
-                          setUnhideAt(at);
-                          setUnhideOpen(true);
-                        }}
-                        onReorder={handleReorderSheets}
                         hiddenCount={hiddenNames.length}
+                        actions={{
+                          onSelect: handleSheetSelect,
+                          onTabClick: handleSheetClick,
+                          onColor: applyTabColor,
+                          onHide: handleHideSheet,
+                          onUnhide: (at) => {
+                            setUnhideAt(at);
+                            setUnhideOpen(true);
+                          },
+                          onReorder: handleReorderSheets,
+                        }}
                         splitX={splitOn ? splitLineX : null}
                         trailing={
                           // A split with two column bands draws its own pair here,
@@ -819,31 +825,33 @@ export default function App() {
           size={extent ? t("app.extent", { rows: extent.rows, cols: extent.cols }) : null}
           span={activeSheet ? selectionSize(selection) : null}
           filtered={active ? filtered : null}
-          view={view}
-          onView={handleView}
-          zoom={zoom}
-          onZoom={setZoom}
+          viewZoom={{ view, onView: handleView, zoom, onZoom: setZoom }}
         />
 
         <AppDialogs
-          gotoOpen={gotoOpen}
-          setGotoOpen={setGotoOpen}
-          sheetNames={shown.map((sheet) => sheet.name)}
-          currentSheet={active?.sheet ?? ""}
-          onGo={handleGoTarget}
-          unhideOpen={unhideOpen}
-          setUnhideOpen={setUnhideOpen}
-          hiddenSheets={hiddenNames}
-          unhideAt={unhideAt}
-          onUnhide={handleUnhideSheets}
-          settingsOpen={settingsOpen}
-          setSettingsOpen={setSettingsOpen}
-          settingsSection={settingsSection}
-          updater={updater}
-          updatePreferences={updatePreferences}
-          onChangeUpdatePreferences={(next) => setUpdatePreferences(storeUpdatePreferences(next))}
-          shortcutsOpen={shortcutsOpen}
-          setShortcutsOpen={setShortcutsOpen}
+          gotoDialog={{
+            open: gotoOpen,
+            onOpenChange: setGotoOpen,
+            sheets: shown.map((sheet) => sheet.name),
+            currentSheet: active?.sheet ?? "",
+            onGo: handleGoTarget,
+          }}
+          unhideDialog={{
+            open: unhideOpen,
+            onOpenChange: setUnhideOpen,
+            sheets: hiddenNames,
+            at: unhideAt,
+            onUnhide: handleUnhideSheets,
+          }}
+          settingsDialog={{
+            open: settingsOpen,
+            onOpenChange: setSettingsOpen,
+            initialSection: settingsSection,
+            updater,
+            updatePreferences,
+            onChangeUpdatePreferences: (next) => setUpdatePreferences(storeUpdatePreferences(next)),
+          }}
+          shortcutsDialog={{ open: shortcutsOpen, onOpenChange: setShortcutsOpen }}
         />
 
         <Toaster />

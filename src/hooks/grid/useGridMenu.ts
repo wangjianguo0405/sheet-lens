@@ -2,8 +2,9 @@ import { useRef, useState } from "react";
 
 import type { MenuTarget } from "@/components/grid/CanvasGridProps";
 import { cellKey } from "@/lib/core/gridMetrics";
-import type { Cell, CellPos, DataValidation, NoteCell } from "@/lib/data/excel";
+import type { CellPos, DataValidation, NoteCell } from "@/lib/data/excel";
 import { selectionAnchor, type Selection } from "@/lib/model/selection";
+import type { SheetLookups } from "@/hooks/grid/gridShared";
 
 interface GridMenuOptions {
   selection: Selection;
@@ -12,7 +13,7 @@ interface GridMenuOptions {
   sheetCols: number;
   /** The list rule the cursor sits on, when it is one a dropdown can be opened on. */
   dropdownRuleAt: (row: number, col: number) => DataValidation | null;
-  cellAt: (row: number, col: number) => Cell | null;
+  lookups: Pick<SheetLookups, "cellAt">;
   previewNote?: CellPos | null;
 }
 
@@ -25,7 +26,7 @@ export function useGridMenu({
   notesByCell,
   sheetCols,
   dropdownRuleAt,
-  cellAt,
+  lookups: { cellAt },
   previewNote,
 }: GridMenuOptions) {
   /**

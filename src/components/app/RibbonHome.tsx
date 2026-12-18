@@ -56,33 +56,18 @@ import {
   RibbonSmall,
   SizeBox,
 } from "@/components/app/RibbonParts";
-import { stepFontSizePx, type ActiveCellStyle, type CellFormat } from "@/lib/model/formats";
+import { stepFontSizePx } from "@/lib/model/formats";
+import type { FontControls } from "@/components/app/AppControls";
 
 /** The Home tab: font, alignment and number groups wired to the reader's style. */
 export function RibbonHome({
-  activeStyle,
-  fonts,
-  onFormat,
-  markColor,
-  onMark,
-  fontColor,
-  onFontColor,
+  styleControls,
   filterOn,
   onToggleFilter,
   onFind,
   onGoTo,
 }: {
-  activeStyle: ActiveCellStyle | null;
-  fonts: string[];
-  /** Lays a font or alignment choice over the selection; null takes it off. */
-  onFormat: (patch: CellFormat | null) => void;
-  /** What the bucket fills with when it is pressed rather than its caret. */
-  markColor: string;
-  onMark: (fill: string | null) => void;
-  /** What the font-colour button paints text with, likewise. */
-  fontColor: string;
-  /** Null is "Automatic": the reader's colour comes off the cell. */
-  onFontColor: (color: string | null) => void;
+  styleControls: FontControls;
   filterOn: boolean;
   /** Adds a filter over the current region, or takes the one in force away. */
   onToggleFilter: () => void;
@@ -91,6 +76,7 @@ export function RibbonHome({
   /** Opens Go To, the same dialog Ctrl+G brings up. */
   onGoTo: () => void;
 }) {
+  const { activeStyle, fonts, onFormat, markColor, onMark, fontColor, onFontColor } = styleControls;
   const { t } = useTranslation();
   const style = activeStyle?.style ?? null;
   const family = activeStyle?.family ?? null;

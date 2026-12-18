@@ -1,7 +1,7 @@
 import type { KeyboardEvent, RefObject } from "react";
 
-import type { DataValidation, MergeRect } from "@/lib/data/excel";
-import { OVERSCAN_ROWS, indexAt } from "@/lib/core/gridMetrics";
+import type { DataValidation } from "@/lib/data/excel";
+import { OVERSCAN_ROWS, indexAt, type Extent } from "@/lib/core/gridMetrics";
 import {
   activeArea,
   colsBetween,
@@ -10,12 +10,17 @@ import {
   spanOfArea,
   type Selection,
 } from "@/lib/model/selection";
-import type { GridMetrics, SelectCommands, ViewportRefs } from "@/hooks/grid/gridShared";
+import type {
+  GridMetrics,
+  HiddenLines,
+  SelectCommands,
+  SheetLookups,
+  ViewportRefs,
+} from "@/hooks/grid/gridShared";
 
 export interface UseGridKeysOptions {
   /** How many rows and columns the sheet has; Ctrl+End and End take the last of them. */
-  sheetRowCount: number;
-  sheetColCount: number;
+  sheetExtent: Extent;
   /** How far the scroller reaches, blank area included — the cursor's clamp. */
   rowCount: number;
   colCount: number;
@@ -24,9 +29,8 @@ export interface UseGridKeysOptions {
   viewport: ViewportRefs;
   selection: Selection;
   selectCommands: SelectCommands;
-  mergeAt: (row: number, col: number) => MergeRect | null;
-  hiddenRows: ReadonlySet<number>;
-  hiddenCols: ReadonlySet<number>;
+  lookups: Pick<SheetLookups, "mergeAt">;
+  hidden: HiddenLines;
   dropdownRuleAt: (row: number, col: number) => DataValidation | null;
   openValueList: (
     rule: DataValidation,
@@ -57,8 +61,7 @@ export interface UseGridKeysOptions {
  * tried in is the rule.
  */
 export function useGridKeys({
-  sheetRowCount,
-  sheetColCount,
+  sheetExtent: { rows: sheetRowCount, cols: sheetColCount },
   rowCount,
   colCount,
   baseRowH,
@@ -66,9 +69,8 @@ export function useGridKeys({
   viewport: { viewportRef, zoomRef },
   selection,
   selectCommands: { onSelect, select, rangeWithMerges },
-  mergeAt,
-  hiddenRows,
-  hiddenCols,
+  lookups: { mergeAt },
+  hidden: { rows: hiddenRows, cols: hiddenCols },
   dropdownRuleAt,
   openValueList,
   valueList: {

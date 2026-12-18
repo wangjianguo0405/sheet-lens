@@ -39,6 +39,14 @@ export function looksLikeWorkbook(path: string): boolean {
   return EXCEL_EXTENSIONS.some((ext) => lower.endsWith(`.${ext}`));
 }
 
+/** The open tabs and which one is showing, as the window's app hooks share them. */
+export interface WorkbookTabs {
+  active: Tab | null;
+  activePath: string | null;
+  setTabs: Dispatch<SetStateAction<Tab[]>>;
+  updateActive: (patch: Partial<Omit<Tab, "info">>) => void;
+}
+
 export interface UseWorkbooksOptions {
   setError: Dispatch<SetStateAction<string | null>>;
   /** The per-sheet state a closed tab takes with it. */

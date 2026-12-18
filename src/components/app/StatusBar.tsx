@@ -6,8 +6,8 @@ import { Hint } from "@/components/shared/Hint";
 import type { FilterCount } from "@/lib/model/formats";
 import type { SelectionSize } from "@/lib/model/selection";
 import { cn } from "@/lib/ui/utils";
-import type { ViewMode } from "@/lib/core/viewMode";
 import { DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM, ZOOM_BUTTON_STEP, stepZoom } from "@/lib/ui/zoom";
+import type { ViewZoomControls } from "@/components/app/AppControls";
 
 interface StatusBarProps {
   fileName: string | null;
@@ -19,12 +19,8 @@ interface StatusBarProps {
   filtered: FilterCount | null;
   /** How many rows and columns the selection spans. */
   span: SelectionSize | null;
-  /** Which of Excel's two views the sheet is drawn in. */
-  view: ViewMode;
-  onView: (view: ViewMode) => void;
-  /** View scale as a percentage, the way Excel names it. */
-  zoom: number;
-  onZoom: (percent: number) => void;
+  /** Which view and zoom the sheet is drawn at, and the controls for both. */
+  viewZoom: ViewZoomControls;
 }
 
 /** The two views, in the order Excel's own buttons sit in. */
@@ -48,10 +44,7 @@ export function StatusBar({
   size,
   filtered,
   span,
-  view,
-  onView,
-  zoom,
-  onZoom,
+  viewZoom: { view, onView, zoom, onZoom },
 }: StatusBarProps) {
   const { t } = useTranslation();
 

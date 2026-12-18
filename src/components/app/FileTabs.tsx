@@ -7,24 +7,19 @@ import { invoke } from "@tauri-apps/api/core";
 import { Hint } from "@/components/shared/Hint";
 import { readTreeRoots } from "@/lib/data/fileTree";
 import { cn } from "@/lib/ui/utils";
-import { DRAG_SLOP, TEAR_OFF_GAP, type FileTab } from "@/components/app/FileTabsShared";
+import {
+  DRAG_SLOP,
+  TEAR_OFF_GAP,
+  type FileTab,
+  type FileTabActions,
+} from "@/components/app/FileTabsShared";
 import { FileTabItem } from "@/components/app/FileTabItem";
 import { OpenFilesList } from "@/components/app/OpenFilesList";
 
 interface FileTabsProps {
   tabs: FileTab[];
   active: string | null;
-  onSelect: (path: string) => void;
-  onClose: (path: string) => void;
-  /**
-   * Closes several tabs in one go — the ones the strip's menu takes away at
-   * once. `activate` is the tab the reader aimed at: it is the one left
-   * showing when it survives, the way a browser leaves the tab you closed the
-   * others from.
-   */
-  onCloseMany: (paths: string[], activate?: string) => void;
-  /** Reads a workbook again from disk, for a file that has changed under us. */
-  onReload: (path: string) => void;
+  actions: FileTabActions;
   /** A tab dragged to another place in the strip: both are indices into `tabs`. */
   onReorder: (from: number, to: number) => void;
   /** Whether the start page is the one showing. */
@@ -50,16 +45,14 @@ interface FileTabsProps {
 export function FileTabs({
   tabs,
   active,
-  onSelect,
-  onClose,
-  onCloseMany,
-  onReload,
+  actions,
   onReorder,
   atHome,
   onHome,
   onNew,
   leading,
 }: FileTabsProps) {
+  const { onClose } = actions;
   const { t } = useTranslation();
   const strip = useRef<HTMLDivElement>(null);
   /** The ▼ itself, measured so it is not counted as room the tabs have. */
@@ -447,10 +440,7 @@ export function FileTabs({
             tabs={tabs}
             roots={roots}
             holdTab={holdTab}
-            onSelect={onSelect}
-            onClose={onClose}
-            onCloseMany={onCloseMany}
-            onReload={onReload}
+            actions={actions}
             moveToNewWindow={moveToNewWindow}
           />
         ))}
@@ -462,8 +452,7 @@ export function FileTabs({
           tabs={tabs}
           active={active}
           atHome={atHome}
-          onSelect={onSelect}
-          onClose={onClose}
+          actions={actions}
           onHome={onHome}
           triggerRef={more}
         />

@@ -10,15 +10,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Hint } from "@/components/shared/Hint";
-import type { FileTab } from "@/components/app/FileTabsShared";
+import type { FileTab, FileTabActions } from "@/components/app/FileTabsShared";
 
 export interface OpenFilesListProps {
   t: TFunction;
   tabs: FileTab[];
   active: string | null;
   atHome: boolean;
-  onSelect: (path: string) => void;
-  onClose: (path: string) => void;
+  actions: Pick<FileTabActions, "onSelect" | "onClose">;
   onHome: () => void;
   /** The ▼ itself, measured so it is not counted as room the tabs have. */
   triggerRef: RefObject<HTMLButtonElement | null>;
@@ -37,8 +36,7 @@ export function OpenFilesList({
   tabs,
   active,
   atHome,
-  onSelect,
-  onClose,
+  actions: { onSelect, onClose },
   onHome,
   triggerRef,
 }: OpenFilesListProps) {

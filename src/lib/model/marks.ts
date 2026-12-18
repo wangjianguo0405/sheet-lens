@@ -9,7 +9,7 @@
  */
 import type { CellRect } from "@/lib/core/geometry";
 import type { Extent } from "@/lib/core/gridMetrics";
-import { areasOf, type Area, type Selection } from "@/lib/model/selection";
+import { areasOf, type Area, type SelectionTarget } from "@/lib/model/selection";
 import { DEFAULT_COLOR, isPaletteColor } from "@/lib/model/palette";
 
 /** One cell's mark: a fill colour, keyed off the sheet and the cell. */
@@ -93,13 +93,8 @@ function rectOf(area: Area, bounds: Extent): CellRect {
  * Every area of a Ctrl+clicked selection is shaded: the bucket is pointed at
  * what is selected, and what is selected is all of it.
  */
-export function markSelection(
-  marks: Marks,
-  sheet: string,
-  selection: Selection,
-  bounds: Extent,
-  fill: string | null,
-): Marks {
+export function markSelection(marks: Marks, target: SelectionTarget, fill: string | null): Marks {
+  const { sheet, selection, bounds } = target;
   const next = new Map(marks);
   for (const area of areasOf(selection)) {
     const { row, col, rows, cols } = rectOf(area, bounds);

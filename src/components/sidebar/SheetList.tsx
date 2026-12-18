@@ -38,12 +38,12 @@ function menuAnchor(item: EventTarget | null): UnhideAnchor | null {
   return { left: box.left, bottom: window.innerHeight - box.bottom };
 }
 
-interface SheetListProps {
+export interface SheetListProps {
   /** The workbook the list belongs to, which is what the fixes are kept by. */
   path: string;
   sheets: SheetInfo[];
   /** The sheets off the tab strip, which are listed but go nowhere. */
-  hidden: Set<string>;
+  hidden: ReadonlySet<string>;
   active: string;
   onSelect: (name: string) => void;
   /** The colours the reader has given the tabs, by sheet name. */

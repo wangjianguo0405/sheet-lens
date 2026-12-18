@@ -1,6 +1,14 @@
 import { cellRef, columnLabel, MAX_COL, MAX_ROW } from "@/lib/core/column";
 import type { CellRect } from "@/lib/core/geometry";
+import type { Extent } from "@/lib/core/gridMetrics";
 import type { Block, CellPos, MergeRect, SavedSelection } from "@/lib/data/excel";
+
+/** The sheet, its selection, and the extent the selection is clamped to. */
+export interface SelectionTarget {
+  sheet: string;
+  selection: Selection;
+  bounds: Extent;
+}
 
 /** What a Ctrl+C took, and the sheet it came from. */
 export interface CopySource {

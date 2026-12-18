@@ -14,14 +14,24 @@ import { useTranslation } from "react-i18next";
 
 import { Group, RibbonCheck, RibbonLarge, RibbonLargeMenu } from "@/components/app/RibbonParts";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import type { ViewMode } from "@/lib/core/viewMode";
+import type { ViewSwitches, ViewZoomControls } from "@/components/app/AppControls";
 
 const ZOOMS = [50, 75, 100, 125, 150, 200];
 
+export interface RibbonViewProps extends ViewSwitches {
+  viewZoom: ViewZoomControls;
+  /** Fits the selection to the window, Excel's Zoom to Selection. */
+  onZoomToSelection: () => void;
+  /** Whether any frozen band is in force, the file's included. */
+  frozen: boolean;
+  onToggleFreeze: () => void;
+  splitOn: boolean;
+  onToggleSplit: () => void;
+}
+
 /** The View tab: workbook views, the Show switches, zoom and the window group. */
 export function RibbonView({
-  view,
-  onView,
+  viewZoom: { view, onView, zoom, onZoom },
   showGrid,
   onToggleGridLines,
   showHeadings,
@@ -32,44 +42,12 @@ export function RibbonView({
   onToggleSidebar,
   sheetTabsOpen,
   onToggleSheetTabs,
-  zoom,
-  onZoom,
   onZoomToSelection,
   frozen,
   onToggleFreeze,
   splitOn,
   onToggleSplit,
-}: {
-  /** Which of Excel's views the sheet is drawn in, and the switch for it. */
-  view: ViewMode;
-  onView: (view: ViewMode) => void;
-  /**
-   * Whether the sheet on screen shows Excel's gridlines and row/column
-   * headings. View > Show and Page Layout > Sheet Options are the same two
-   * switches, so both groups read and flip these.
-   */
-  showGrid: boolean;
-  onToggleGridLines: () => void;
-  showHeadings: boolean;
-  onToggleHeadings: () => void;
-  /** Whether the cursor's row and column are washed, and the switch for it. */
-  focusCell: boolean;
-  onToggleFocusCell: () => void;
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
-  sheetTabsOpen: boolean;
-  onToggleSheetTabs: () => void;
-  /** The grid's zoom, in percent. */
-  zoom: number;
-  onZoom: (zoom: number) => void;
-  /** Fits the selection to the window, Excel's Zoom to Selection. */
-  onZoomToSelection: () => void;
-  /** Whether any frozen band is in force, the file's included. */
-  frozen: boolean;
-  onToggleFreeze: () => void;
-  splitOn: boolean;
-  onToggleSplit: () => void;
-}) {
+}: RibbonViewProps) {
   const { t } = useTranslation();
   return (
     <>

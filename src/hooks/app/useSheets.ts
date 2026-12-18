@@ -1,20 +1,11 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { UnhideAnchor } from "@/components/dialogs/UnhideDialog";
-import { isHidden, shownSheets, type Tab } from "@/lib/model/tabs";
+import { isHidden, shownSheets } from "@/lib/model/tabs";
+import type { WorkbookTabs } from "@/hooks/app/useWorkbooks";
 
 export interface UseSheetsOptions {
-  active: Tab | null;
-  activePath: string | null;
-  setTabs: Dispatch<SetStateAction<Tab[]>>;
-  updateActive: (patch: Partial<Omit<Tab, "info">>) => void;
+  tabs: WorkbookTabs;
   /** Takes the undo step an edit is about to need. */
   recordEdit: (path: string, sheet: string) => void;
 }
@@ -26,10 +17,7 @@ export interface UseSheetsOptions {
  * is the reader's, and lasts as long as the tab.
  */
 export function useSheets({
-  active,
-  activePath,
-  setTabs,
-  updateActive,
+  tabs: { active, activePath, setTabs, updateActive },
   recordEdit,
 }: UseSheetsOptions) {
   /**

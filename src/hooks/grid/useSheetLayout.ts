@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 
 import type { AutoFilter, SheetLayout } from "@/lib/data/excel";
-import { buildMetrics } from "@/lib/core/gridMetrics";
+import { buildMetrics, type Extent } from "@/lib/core/gridMetrics";
 import type { HiddenOverride } from "@/lib/model/sheetView";
 import {
   colOutline as buildColOutline,
@@ -16,8 +16,7 @@ export interface UseSheetLayoutOptions {
   file: {
     layout: SheetLayout | null;
     /** The sheet's own extent, at least as far as the file reports it. */
-    sheetRowCount: number;
-    sheetColCount: number;
+    sheetExtent: Extent;
     baseColW: number;
     baseRowH: number;
   };
@@ -50,7 +49,12 @@ export interface UseSheetLayoutOptions {
  * about where a line falls.
  */
 export function useSheetLayout({
-  file: { layout, sheetRowCount, sheetColCount, baseColW, baseRowH },
+  file: {
+    layout,
+    sheetExtent: { rows: sheetRowCount, cols: sheetColCount },
+    baseColW,
+    baseRowH,
+  },
   session: {
     visibleRows,
     autoFilter,

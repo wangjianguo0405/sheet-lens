@@ -12,15 +12,19 @@ export interface HtmlRow {
   cells: HtmlCell[];
 }
 
+/** The workbook's own font, for cells that state none. */
+export interface CopyFontDefaults {
+  defaultFamily: string | null;
+  defaultSizePx: number;
+}
+
 export interface CopyHtmlOptions {
   rows: HtmlRow[];
   styleAt: (row: number, col: number) => CellStyle | null;
   mergeAt: (row: number, col: number) => MergeRect | null;
   /** A cell's own text runs, when the file formats part of its text. */
   runsAt: (row: number, col: number) => RichRun[] | null;
-  /** The workbook's own font, for cells that state none. */
-  defaultFamily: string | null;
-  defaultSizePx: number;
+  fontDefaults: CopyFontDefaults;
 }
 
 /** The CSS border style closest to each of Excel's thirteen line styles. */
@@ -69,14 +73,13 @@ function borderCss(edge: BorderEdge): string {
  */
 function cellCss(
   style: CellStyle | null,
-  defaultFamily: string | null,
-  defaultSizePx: number,
+  fontDefaults: CopyFontDefaults,
   multiline: boolean,
 ): string {
   const parts: string[] = [];
-  const family = style?.family ?? defaultFamily ?? "Arial";
+  const family = style?.family ?? fontDefaults.defaultFamily ?? "Arial";
   parts.push(`font-family:'${family.replace(/'/g, "")}', monospace`);
-  parts.push(`font-size:${points(style?.sizePx ?? defaultSizePx)}pt`);
+  parts.push(`font-size:${points(style?.sizePx ?? fontDefaults.defaultSizePx)}pt`);
   parts.push(`font-weight:${style?.bold ? 700 : 400}`);
   if (style?.italic) parts.push("font-style:italic");
   const decoration: string[] = [];
@@ -122,18 +125,13 @@ function cellCss(
  * automatic ink, which is black on paper even when the grid draws it in the
  * dark theme's colour.
  */
-function runCss(
-  run: RichRun,
-  style: CellStyle | null,
-  defaultFamily: string | null,
-  defaultSizePx: number,
-): string {
+function runCss(run: RichRun, style: CellStyle | null, fontDefaults: CopyFontDefaults): string {
   const font = run.font ?? null;
   if (!font) return run.color ? `color:${run.color}` : "";
   const parts: string[] = [];
-  const family = font.family ?? style?.family ?? defaultFamily ?? "Arial";
+  const family = font.family ?? style?.family ?? fontDefaults.defaultFamily ?? "Arial";
   parts.push(`font-family:'${family.replace(/'/g, "")}', monospace`);
-  parts.push(`font-size:${points(font.sizePx ?? style?.sizePx ?? defaultSizePx)}pt`);
+  parts.push(`font-size:${points(font.sizePx ?? style?.sizePx ?? fontDefaults.defaultSizePx)}pt`);
   parts.push(`font-weight:${font.bold ? 700 : 400}`);
   parts.push(`font-style:${font.italic ? "italic" : "normal"}`);
   const decoration: string[] = [];
@@ -149,8 +147,7 @@ function runsHtml(
   text: string,
   runs: RichRun[] | null,
   style: CellStyle | null,
-  defaultFamily: string | null,
-  defaultSizePx: number,
+  fontDefaults: CopyFontDefaults,
 ): string {
   const pieces = runs && runs.length > 0 ? runs : null;
   if (!pieces) {
@@ -166,7 +163,7 @@ function runsHtml(
       const vert = run.font ? (run.font.vertAlign ?? null) : (style?.vertAlign ?? null);
       if (vert === "superscript") piece = `<sup>${piece}</sup>`;
       else if (vert === "subscript") piece = `<sub>${piece}</sub>`;
-      const css = runCss(run, style, defaultFamily, defaultSizePx);
+      const css = runCss(run, style, fontDefaults);
       return css ? `<span style="${css}">${piece}</span>` : piece;
     })
     .join("");
@@ -188,8 +185,7 @@ export function copyHtml({
   styleAt,
   mergeAt,
   runsAt,
-  defaultFamily,
-  defaultSizePx,
+  fontDefaults,
 }: CopyHtmlOptions): string {
   const rowIndex = new Map<number, number>();
   rows.forEach((row, index) => rowIndex.set(row.row, index));
@@ -230,16 +226,8 @@ export function copyHtml({
       }
       const style = styleAt(row.row, cell.col);
       const multiline = cell.text.includes("\n");
-      const content = runsHtml(
-        cell.text,
-        runsAt(row.row, cell.col),
-        style,
-        defaultFamily,
-        defaultSizePx,
-      );
-      out.push(
-        `<td${span} style="${cellCss(style, defaultFamily, defaultSizePx, multiline)}">${content}</td>`,
-      );
+      const content = runsHtml(cell.text, runsAt(row.row, cell.col), style, fontDefaults);
+      out.push(`<td${span} style="${cellCss(style, fontDefaults, multiline)}">${content}</td>`);
     }
     out.push("</tr>");
   }

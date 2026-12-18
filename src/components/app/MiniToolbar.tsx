@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { ActiveCellStyle, CellFormat } from "@/lib/model/formats";
 import type { Point } from "@/lib/core/geometry";
 import {
   FillColorSplit,
@@ -21,16 +20,11 @@ import {
   SizeBox,
   Toggle,
 } from "@/components/app/RibbonParts";
+import type { FontControls } from "@/components/app/AppControls";
 
 export interface MiniToolbarProps {
   at: Point;
-  activeStyle: ActiveCellStyle | null;
-  fonts: string[];
-  onFormat: (patch: CellFormat | null) => void;
-  markColor: string;
-  onMark: (fill: string | null) => void;
-  fontColor: string;
-  onFontColor: (color: string | null) => void;
+  styleControls: FontControls;
   onClose: () => void;
 }
 
@@ -41,17 +35,8 @@ export interface MiniToolbarProps {
  * alignments — rather than Excel's full set, and every button is the ribbon's
  * own control.
  */
-export function MiniToolbar({
-  at,
-  activeStyle,
-  fonts,
-  onFormat,
-  markColor,
-  onMark,
-  fontColor,
-  onFontColor,
-  onClose,
-}: MiniToolbarProps) {
+export function MiniToolbar({ at, styleControls, onClose }: MiniToolbarProps) {
+  const { activeStyle, fonts, onFormat, markColor, onMark, fontColor, onFontColor } = styleControls;
   const { t } = useTranslation();
   const style = activeStyle?.style ?? null;
   const family = activeStyle?.family ?? null;

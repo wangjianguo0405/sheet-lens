@@ -22,8 +22,8 @@ import { ShapeDebug, type ShapeDebugFacts } from "@/components/grid/ShapeDebug";
 
 export type { ShapeDebugFacts } from "@/components/grid/ShapeDebug";
 
-export interface ShapeLayerProps {
-  shapes: Shape[];
+/** The sheet geometry a shape is placed against. */
+export interface ShapeLayerGeometry {
   /** Pixel position of a column's left edge. */
   colX: (col: number) => number;
   /** Pixel position of a sheet row's top edge. A filtered-out row takes its place
@@ -40,6 +40,23 @@ export interface ShapeLayerProps {
   /** The data area's size, which the layer is clipped to. */
   width: number;
   height: number;
+}
+
+/** Where each shape has been dragged, and the callback while it is being dragged. */
+export interface ShapeDrag {
+  /**
+   * How far each shape has been dragged from where the file puts it, in sheet
+   * pixels. Session state only: a shape that covers the cells under it can be
+   * moved aside, and nothing is written back.
+   */
+  offsets?: ReadonlyMap<number, Point>;
+  /** Called with a shape's new offset while it is being dragged. */
+  onMoveShape?: (index: number, x: number, y: number) => void;
+}
+
+export interface ShapeLayerProps {
+  shapes: Shape[];
+  geometry: ShapeLayerGeometry;
   path: string;
   /**
    * How many times the workbook has been read. A file read again keeps its path
@@ -61,14 +78,7 @@ export interface ShapeLayerProps {
    * by it inside the layer, which the layer's CSS zoom would otherwise carry.
    */
   zoom?: number;
-  /**
-   * How far each shape has been dragged from where the file puts it, in sheet
-   * pixels. Session state only: a shape that covers the cells under it can be
-   * moved aside, and nothing is written back.
-   */
-  offsets?: ReadonlyMap<number, Point>;
-  /** Called with a shape's new offset while it is being dragged. */
-  onMoveShape?: (index: number, x: number, y: number) => void;
+  drag: ShapeDrag;
   /** Read out when Ctrl+Shift+D has switched the hidden panel on. */
   debug?: ShapeDebugFacts | null;
 }
@@ -82,19 +92,13 @@ export interface ShapeLayerProps {
  */
 export const ShapeLayer = memo(function ShapeLayer({
   shapes,
-  colX,
-  rowY,
-  colHidden,
-  rowHidden,
-  width,
-  height,
+  geometry: { colX, rowY, colHidden, rowHidden, width, height },
   path,
   revision,
   frozenRows = 0,
   frozenCols = 0,
   zoom = 1,
-  offsets,
-  onMoveShape,
+  drag: { offsets, onMoveShape },
   debug,
 }: ShapeLayerProps) {
   const parts = useMemo(

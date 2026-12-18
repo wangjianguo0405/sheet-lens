@@ -24,8 +24,11 @@ import { useGridDebugReadout } from "@/hooks/grid/useGridDebugReadout";
 import { useGridMenu } from "@/hooks/grid/useGridMenu";
 import type {
   GridMetrics,
+  GridPaintRefs,
+  HiddenLines,
   SelectCommands,
   SheetLookups,
+  SheetRef,
   SheetSessionSetters,
   SplitState,
   ViewportRefs,
@@ -60,6 +63,7 @@ import {
   cellKey,
   digitWidthPx,
   indexAt,
+  type Extent,
   pxToChars,
   spanAt,
   styleOfColumn,
@@ -357,6 +361,10 @@ export function CanvasGrid({
     setNoteTip(value);
   };
   const layoutReady = layout !== null && layoutSheet === sheetIdentity(path, sheet.name);
+  const sheetRef = useMemo<SheetRef>(
+    () => ({ path, sheet: sheet.name, key: sheetIdentity(path, sheet.name) }),
+    [path, sheet.name],
+  );
 
   /**
    * Ctrl+A, in Excel's two stages: the cell's current region, then the whole
@@ -373,7 +381,7 @@ export function CanvasGrid({
     const active = selectionAnchor(selection);
     let region;
     try {
-      region = await currentRegion(path, sheet.name, active.row, active.col);
+      region = await currentRegion(sheetRef, active);
     } catch {
       // The backend is gone; everything is a more honest answer than nothing.
       onSelect(rowsBetween(0, sheetRows - 1));
@@ -396,7 +404,7 @@ export function CanvasGrid({
         ? rowsBetween(0, sheetRows - 1)
         : rangeOver(region.row, region.col, region.rows, region.cols),
     );
-  }, [path, sheet.name, selection, onSelect, sheet.rows, layout]);
+  }, [sheetRef, selection, onSelect, sheet.rows, layout]);
 
   /**
    * Merge rectangles clipped to the cells the parser actually reported. A file
@@ -405,13 +413,12 @@ export function CanvasGrid({
    */
   const sheetRowsGuess = Math.max(sheet.rows, layout?.rows ?? 0);
   const sheetColsGuess = Math.max(sheet.cols, layout?.cols ?? 0);
+  const sheetExtent: Extent = { rows: sheetRowsGuess, cols: sheetColsGuess };
 
   const { cache, version, cellAt, blockAt, needBlock, ensureBlocks } = useCellBlocks({
-    path,
-    sheet: sheet.name,
+    sheetRef,
     revision,
-    sheetRowCount: sheetRowsGuess,
-    sheetColCount: sheetColsGuess,
+    sheetExtent,
   });
 
   /**
@@ -579,8 +586,7 @@ export function CanvasGrid({
   } = useSheetLayout({
     file: {
       layout,
-      sheetRowCount: sheetRowsGuess,
-      sheetColCount: sheetColsGuess,
+      sheetExtent,
       baseColW,
       baseRowH,
     },
@@ -595,6 +601,8 @@ export function CanvasGrid({
     },
     blank: { voidRows, voidCols },
   });
+
+  const hiddenLines: HiddenLines = { rows: hiddenRows, cols: hiddenCols };
 
   // The number band widens with the digits of the largest row on screen, the
   // way Excel's does; the outline gutter sits beside it, not inside it. With
@@ -917,7 +925,10 @@ export function CanvasGrid({
    */
   const pagination = useMemo(() => {
     if (!printArea || !layout?.pageSetup) return null;
-    return paginate(layout.pageSetup, printArea, cols, rows, displayOfRow, layout.fontFamily);
+    return paginate(
+      { setup: layout.pageSetup, area: printArea, cols, rows, displayOfRow },
+      layout.fontFamily,
+    );
   }, [printArea, layout, cols, rows, displayOfRow]);
 
   /** What Page Break Preview writes in the middle of each page. */
@@ -1170,8 +1181,7 @@ export function CanvasGrid({
   }, [displayRows, displayOfRow, displayRowCount, rows, freeze, path, sheet.name]);
 
   const { applyFilters, seedSheetFilters } = useGridFilters({
-    path,
-    sheet: sheet.name,
+    sheetRef,
     views,
     scrollRef,
     autoFilter,
@@ -1445,7 +1455,7 @@ export function CanvasGrid({
       const vertical = dir === "up" || dir === "down";
       let to: CellPos | null = null;
       try {
-        to = await edgeCell(path, sheet.name, start.row, start.col, dir);
+        to = await edgeCell(sheetRef, start, dir);
       } catch {
         // The backend is gone, and the sheet's own edge is still the answer
         // Excel would give from a cell with nothing after it.
@@ -1488,17 +1498,7 @@ export function CanvasGrid({
         );
       else select(row, col);
     },
-    [
-      selection,
-      path,
-      sheet.name,
-      sheet.rows,
-      sheet.cols,
-      layout,
-      onSelect,
-      select,
-      rangeWithMerges,
-    ],
+    [selection, sheetRef, sheet.rows, sheet.cols, layout, onSelect, select, rangeWithMerges],
   );
 
   /** Both of the ribbon's toggles read what is in force, not what was asked. */
@@ -1615,13 +1615,11 @@ export function CanvasGrid({
     schedule,
     selection,
     lookups,
-    path,
-    sheet: sheet.name,
-    sheetRowCount: sheetRowsGuess,
-    sheetColCount: sheetColsGuess,
+    sheetRef,
+    sheetExtent,
     layout,
     unshownRows,
-    hiddenCols,
+    hidden: hiddenLines,
     fontFamily,
     fontSize,
   });
@@ -1630,8 +1628,7 @@ export function CanvasGrid({
     viewport,
     scrollRef,
     views,
-    path,
-    sheet: sheet.name,
+    sheetRef,
     zoom,
     onZoom,
     paintRef,
@@ -1661,8 +1658,7 @@ export function CanvasGrid({
   };
 
   useSheetSession({
-    path,
-    sheet: sheet.name,
+    sheetRef,
     revision,
     views,
     followedRef,
@@ -1693,8 +1689,7 @@ export function CanvasGrid({
     handleDropdownPress,
     dropdownRuleAt,
   } = useGridEditing({
-    path,
-    sheet: sheet.name,
+    sheetRef,
     selection,
     layout,
     lookups,
@@ -1721,7 +1716,7 @@ export function CanvasGrid({
     notesByCell,
     sheetCols: sheetColsGuess,
     dropdownRuleAt,
-    cellAt,
+    lookups,
     previewNote,
   });
 
@@ -2086,20 +2081,17 @@ export function CanvasGrid({
   ]);
 
   const { paintReadout, debugFacts } = useGridDebugReadout({
-    sheetKey: sheetIdentity(path, sheet.name),
+    sheetRef,
     selection,
     displayOfRow,
-    styleAt,
-    cellAt,
+    lookups,
     merges,
     cols,
     rows,
     outsidePrint,
     fontSize,
     fontFamily,
-    sheet: sheet.name,
-    sheetRows: sheetRowsGuess,
-    sheetCols: sheetColsGuess,
+    sheetExtent,
     layout,
     baseColW,
     baseRowH,
@@ -2107,6 +2099,22 @@ export function CanvasGrid({
     colWidths: colOverrides,
     printArea,
   });
+
+  const paintRefs: GridPaintRefs = {
+    baseRef,
+    overlayRef,
+    overlayAreaRef,
+    promptRef,
+    promptInfoRef,
+    filterSlots,
+    editorRef,
+    editingRef,
+    pageLayerRef,
+    shapesInnerRef,
+    paneLayers,
+    paneInners,
+    markRef,
+  };
 
   const paint = useGridPaint({
     layout,
@@ -2165,19 +2173,7 @@ export function CanvasGrid({
     freeze,
     dprRef,
     readout: paintReadout,
-    baseRef,
-    overlayRef,
-    overlayAreaRef,
-    promptRef,
-    promptInfoRef,
-    filterSlots,
-    editorRef,
-    editingRef,
-    pageLayerRef,
-    shapesInnerRef,
-    paneLayers,
-    paneInners,
-    markRef,
+    refs: paintRefs,
   });
 
   paintRef.current = paint;
@@ -2401,8 +2397,7 @@ export function CanvasGrid({
 
   const { autofitColumn, autofitRows } = useGridSizing({
     onEdit,
-    path,
-    sheet: sheet.name,
+    sheetRef,
     cache,
     fontFamily,
     fontSize,
@@ -2414,9 +2409,8 @@ export function CanvasGrid({
     layoutSheet,
     seeded,
     version,
-    sheetRowCount: sheetRowsGuess,
-    sheetColCount: sheetColsGuess,
-    hiddenRows,
+    sheetExtent,
+    hidden: hiddenLines,
     rowOverrides,
     writes: { touchedCols, touchedRows, setColOverrides, setRowOverrides, setAutoRowH },
   });
@@ -2430,8 +2424,7 @@ export function CanvasGrid({
   };
 
   const handleKeyDown = useGridKeys({
-    sheetRowCount: sheetRowsGuess,
-    sheetColCount: sheetColsGuess,
+    sheetExtent,
     rowCount,
     colCount,
     baseRowH,
@@ -2439,9 +2432,8 @@ export function CanvasGrid({
     viewport,
     selection,
     selectCommands,
-    mergeAt,
-    hiddenRows,
-    hiddenCols,
+    lookups,
+    hidden: hiddenLines,
     dropdownRuleAt,
     openValueList,
     valueList: inCellList,
@@ -2502,7 +2494,7 @@ export function CanvasGrid({
     scrollRef,
     metrics,
     freeze,
-    sheetColCount: sheetColsGuess,
+    sheetExtent,
     lookups,
     fontFamily,
     fontSize,
@@ -2527,14 +2519,12 @@ export function CanvasGrid({
     scrollRef,
     split: splitState,
     metrics,
-    sheetRowCount: sheetRowsGuess,
-    sheetColCount: sheetColsGuess,
-    sheetKey: sheetIdentity(path, sheet.name),
-    hiddenCols,
-    hiddenRows,
+    sheetExtent,
+    sheetKey: sheetRef.key,
+    hidden: hiddenLines,
     selection,
     selectCommands,
-    mergeAt,
+    lookups,
     hitAt,
     headerSpan,
     aimMenuAt,
@@ -2749,12 +2739,13 @@ export function CanvasGrid({
                   className="pointer-events-none absolute top-0 left-0"
                 >
                   <FilterButton
-                    path={path}
-                    sheet={sheet.name}
-                    col={dataCol}
-                    firstRow={autoFilter.row + 1}
-                    lastRow={autoFilter.row + autoFilter.rows - 1}
-                    criteria={filterCriteria}
+                    sheetRef={sheetRef}
+                    filter={{
+                      col: dataCol,
+                      firstRow: autoFilter.row + 1,
+                      lastRow: autoFilter.row + autoFilter.rows - 1,
+                      criteria: filterCriteria,
+                    }}
                     selected={filters.get(dataCol) ?? []}
                     filtered={customFilterCols.has(dataCol)}
                     onApply={(values) => {
@@ -2847,25 +2838,26 @@ export function CanvasGrid({
               >
                 <ShapeLayer
                   shapes={layout.drawings}
-                  colX={shapeColX}
-                  rowY={shapeRowY}
-                  colHidden={shapeColHidden}
-                  rowHidden={shapeRowHidden}
-                  // The layer is clipped to the sheet's own extent, not to the
-                  // scroller. An `<svg>` hides what falls outside it, which is
-                  // what keeps a picture wider than the sheet's last column — or
-                  // a shape whose cell the parser could only approximate — from
-                  // spilling out into the blank area the scroller runs on into;
-                  // sized from the scroller, every one of them showed again.
-                  width={usedColsTotal}
-                  height={usedRowsTotal}
+                  geometry={{
+                    colX: shapeColX,
+                    rowY: shapeRowY,
+                    colHidden: shapeColHidden,
+                    rowHidden: shapeRowHidden,
+                    // The layer is clipped to the sheet's own extent, not to the
+                    // scroller. An `<svg>` hides what falls outside it, which is
+                    // what keeps a picture wider than the sheet's last column — or
+                    // a shape whose cell the parser could only approximate — from
+                    // spilling out into the blank area the scroller runs on into;
+                    // sized from the scroller, every one of them showed again.
+                    width: usedColsTotal,
+                    height: usedRowsTotal,
+                  }}
                   path={path}
                   revision={revision}
                   frozenRows={layout.frozenRows ?? 0}
                   frozenCols={layout.frozenCols ?? 0}
                   zoom={zoom / 100}
-                  offsets={shapeOffsets}
-                  onMoveShape={moveShape}
+                  drag={{ offsets: shapeOffsets, onMoveShape: moveShape }}
                   // Null unless the readout is on, so the layer's `memo` still
                   // holds in normal use — the facts change with the selection.
                   // Only the first layer reports them: under a split the rest

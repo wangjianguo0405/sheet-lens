@@ -3,17 +3,15 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type { GridView } from "@/lib/render/gridView";
 import type { Cell } from "@/lib/data/excel";
 import { SEP, blockPrefix, getCells } from "@/lib/data/excel";
-import { BLOCK_COLS, BLOCK_ROWS } from "@/lib/core/gridMetrics";
+import { BLOCK_COLS, BLOCK_ROWS, type Extent } from "@/lib/core/gridMetrics";
+import type { SheetRef } from "@/hooks/grid/gridShared";
 
 export interface UseCellBlocksOptions {
-  path: string;
-  /** The sheet whose cells are being read. */
-  sheet: string;
+  sheetRef: SheetRef;
   /** The workbook's read count: a different one is a different set of cells. */
   revision: number;
   /** The sheet's used extent, past which there is nothing to fetch. */
-  sheetRowCount: number;
-  sheetColCount: number;
+  sheetExtent: Extent;
 }
 
 export interface CellBlocks {
@@ -41,12 +39,11 @@ export interface CellBlocks {
  * is dropped before the next paint can show it.
  */
 export function useCellBlocks({
-  path,
-  sheet,
+  sheetRef,
   revision,
-  sheetRowCount,
-  sheetColCount,
+  sheetExtent: { rows: sheetRowCount, cols: sheetColCount },
 }: UseCellBlocksOptions): CellBlocks {
+  const { path, sheet } = sheetRef;
   const cache = useRef(new Map<string, Cell[][]>());
   /** The revision the blocks in `cache` were read at, for a workbook re-read. */
   const cachedRevision = useRef(revision);
@@ -77,7 +74,12 @@ export function useCellBlocks({
       const key = `${blockPrefix(path, sheet)}${blockRow}${SEP}${blockCol}`;
       if (cache.current.has(key) || pending.current.has(key)) return;
       pending.current.add(key);
-      getCells(path, sheet, blockRow * BLOCK_ROWS, blockCol * BLOCK_COLS, BLOCK_ROWS, BLOCK_COLS)
+      getCells(sheetRef, {
+        row: blockRow * BLOCK_ROWS,
+        col: blockCol * BLOCK_COLS,
+        rows: BLOCK_ROWS,
+        cols: BLOCK_COLS,
+      })
         .then((data) => {
           cache.current.set(key, data);
           setVersion((n) => n + 1);
@@ -87,7 +89,7 @@ export function useCellBlocks({
         })
         .finally(() => pending.current.delete(key));
     },
-    [path, sheet],
+    [path, sheet, sheetRef],
   );
 
   /** Reads the block holding a cell the text pass had to look at but was never given. */

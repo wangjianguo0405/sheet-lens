@@ -12,23 +12,21 @@ import {
   type SheetLayout,
 } from "@/lib/data/excel";
 import { areasOf, type Area, type CopySource, type Selection } from "@/lib/model/selection";
-import type { SheetLookups } from "@/hooks/grid/gridShared";
+import type { Extent } from "@/lib/core/gridMetrics";
+import type { HiddenLines, SheetLookups, SheetRef } from "@/hooks/grid/gridShared";
 
 export interface UseGridClipboardOptions {
   /** Asks for a frame, so the marquee starts or stops crawling at once. */
   schedule: (layers: PaintLayers) => void;
   selection: Selection;
   lookups: SheetLookups;
-  path: string;
-  /** The sheet whose cells are copied. */
-  sheet: string;
+  sheetRef: SheetRef;
   /** The sheet's used extent, which a whole-row/column copy stops at. */
-  sheetRowCount: number;
-  sheetColCount: number;
+  sheetExtent: Extent;
   layout: SheetLayout | null;
   /** Rows a filter has taken out of the view; Excel leaves them out of the text. */
   unshownRows: ReadonlySet<number>;
-  hiddenCols: ReadonlySet<number>;
+  hidden: Pick<HiddenLines, "cols">;
   fontFamily: string | null;
   fontSize: number;
 }
@@ -45,16 +43,15 @@ export function useGridClipboard({
   schedule,
   selection,
   lookups: { cellAt, styleAt, mergeAt },
-  path,
-  sheet,
-  sheetRowCount,
-  sheetColCount,
+  sheetRef,
+  sheetExtent: { rows: sheetRowCount, cols: sheetColCount },
   layout,
   unshownRows,
-  hiddenCols,
+  hidden: { cols: hiddenCols },
   fontFamily,
   fontSize,
 }: UseGridClipboardOptions) {
+  const { path, sheet } = sheetRef;
   /**
    * The copy marquee's crawl: one dash-width every so often, which is about the
    * speed Excel's own ants move at. Slow enough that the overlay pass is not
@@ -176,7 +173,7 @@ export function useGridClipboard({
       if (area.kind === "row") {
         const rows = Math.min(area.rows, Math.max(1, sheetRowCount - area.row));
         const cols = Math.max(1, sheetColCount);
-        const block = await getCells(path, sheet, area.row, 0, rows, cols);
+        const block = await getCells(sheetRef, { row: area.row, col: 0, rows, cols });
         return {
           rows: blockRows(block, area.row, 0),
           rect: { row: area.row, col: 0, rows: area.rows, cols },
@@ -185,7 +182,7 @@ export function useGridClipboard({
       if (area.kind === "column") {
         const rows = Math.max(1, sheetRowCount);
         const cols = Math.min(area.cols, Math.max(1, sheetColCount - area.col));
-        const block = await getCells(path, sheet, 0, area.col, rows, cols);
+        const block = await getCells(sheetRef, { row: 0, col: area.col, rows, cols });
         return {
           rows: blockRows(block, 0, area.col),
           rect: { row: 0, col: area.col, rows, cols: area.cols },
@@ -198,7 +195,7 @@ export function useGridClipboard({
         area.row + area.rows >= MAX_ROW ? Math.max(1, sheetRowCount - area.row) : area.rows;
       const cols =
         area.col + area.cols >= MAX_COL ? Math.max(1, sheetColCount - area.col) : area.cols;
-      const block = await getCells(path, sheet, area.row, area.col, rows, cols);
+      const block = await getCells(sheetRef, { row: area.row, col: area.col, rows, cols });
       return {
         rows: blockRows(block, area.row, area.col),
         rect: { row: area.row, col: area.col, rows: area.rows, cols: area.cols },
@@ -233,8 +230,7 @@ export function useGridClipboard({
       styleAt,
       mergeAt,
       runsAt: (row, col) => rich.get(`${row}:${col}`) ?? null,
-      defaultFamily: fontFamily,
-      defaultSizePx: fontSize,
+      fontDefaults: { defaultFamily: fontFamily, defaultSizePx: fontSize },
     });
     // The marquee only follows a copy that took, so it never claims a write
     // that the clipboard refused.
@@ -244,6 +240,7 @@ export function useGridClipboard({
   }, [
     selection,
     cellAt,
+    sheetRef,
     path,
     sheet,
     sheetRowCount,

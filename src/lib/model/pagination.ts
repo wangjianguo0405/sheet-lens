@@ -58,6 +58,20 @@ export interface Pagination {
   pages: PageRect[];
 }
 
+/** Everything the page grid is laid out from: the sheet's print frame and sizes. */
+export interface PageGrid {
+  setup: PageSetup;
+  area: MergeRect;
+  cols: Metrics;
+  rows: Metrics;
+  displayOfRow: (sheetRow: number) => number;
+  /** The font-derived grid factor, see `gridPrintFactor`. */
+  grid: number;
+}
+
+/** The page frame before the font-derived grid factor is worked out. */
+export type PageTarget = Omit<PageGrid, "grid">;
+
 /** One page's printable area, in sheet pixels at the given scale. */
 function printable(setup: PageSetup, scale: number, grid: number) {
   const [w, h] = PAPER_PT[setup.paperSize] ?? PAPER_PT[1];
@@ -143,7 +157,8 @@ function keptBreaks(breaks: number[], fitted: boolean): number[] {
  * on A4 landscape, where the arithmetic lands at 12.5 columns and Excel keeps
  * 12 — a floor, not a rounding.
  */
-function cutColumns(setup: PageSetup, area: MergeRect, cols: Metrics, content: number): PageLine[] {
+function cutColumns(page: Pick<PageGrid, "setup" | "area" | "cols">, content: number): PageLine[] {
+  const { setup, area, cols } = page;
   const lines: PageLine[] = [];
   const last = area.col + area.cols - 1;
   const manual = new Set(keptBreaks(setup.colBreaks, setup.fitToPage && setup.fitToWidth > 0));
@@ -189,12 +204,10 @@ function cutColumns(setup: PageSetup, area: MergeRect, cols: Metrics, content: n
  * after it. Columns get no slack at all; the two axes really do disagree.
  */
 function cutRows(
-  setup: PageSetup,
-  area: MergeRect,
-  rows: Metrics,
-  displayOfRow: (sheetRow: number) => number,
+  page: Pick<PageGrid, "setup" | "area" | "rows" | "displayOfRow">,
   content: number,
 ): PageLine[] {
+  const { setup, area, rows, displayOfRow } = page;
   const lines: PageLine[] = [];
   const last = area.row + area.rows - 1;
   const manual = new Set(keptBreaks(setup.rowBreaks, setup.fitToPage && setup.fitToHeight > 0));
@@ -239,19 +252,12 @@ function cutRows(
 }
 
 /** How many pages the area takes at a scale, for the fit-to-page search. */
-function pageCount(
-  scale: number,
-  setup: PageSetup,
-  area: MergeRect,
-  cols: Metrics,
-  rows: Metrics,
-  displayOfRow: (row: number) => number,
-  grid: number,
-) {
-  const page = printable(setup, scale, grid);
+function pageCount(scale: number, page: PageGrid) {
+  const { setup, grid } = page;
+  const sheet = printable(setup, scale, grid);
   return {
-    wide: cutColumns(setup, area, cols, page.width).length + 1,
-    tall: cutRows(setup, area, rows, displayOfRow, page.height).length + 1,
+    wide: cutColumns(page, sheet.width).length + 1,
+    tall: cutRows(page, sheet.height).length + 1,
   };
 }
 
@@ -271,13 +277,8 @@ function contentWidth(area: MergeRect, cols: Metrics): number {
  * exactly this reason; their page breaks only line up once that is applied.
  * Sheets whose content already fits are left alone.
  */
-function widthFit(
-  scale: number,
-  setup: PageSetup,
-  area: MergeRect,
-  cols: Metrics,
-  grid: number,
-): number {
+function widthFit(scale: number, page: Pick<PageGrid, "setup" | "area" | "cols" | "grid">): number {
+  const { setup, area, cols, grid } = page;
   const width = contentWidth(area, cols);
   if (width <= 0) return scale;
   const pageWidth = printable(setup, 1, grid).width;
@@ -293,27 +294,21 @@ function widthFit(
  * count instead, and Excel answers with the largest whole percentage that
  * meets it — 10% to 400% — which is what the search below does.
  */
-function resolveScale(
-  setup: PageSetup,
-  area: MergeRect,
-  cols: Metrics,
-  rows: Metrics,
-  displayOfRow: (row: number) => number,
-  grid: number,
-): number {
+function resolveScale(page: PageGrid): number {
+  const { setup } = page;
   const fixed = Math.min(4, Math.max(0.1, (setup.scale || 100) / 100));
   // Excel works in whole percents: the width fit is taken at the largest
   // integer percentage that fits, and the scale it leaves behind is whole
   // too. Keeping the fraction (93% x 93% = 86.49) lands a row short on the
   // design documents' fit sheets; 86 does not. Measured over the 04 営業支援
   // corpus: 573 of 1173 breaks follow this way, 549 without the floor.
-  if (!setup.fitToPage) return Math.floor(widthFit(fixed, setup, area, cols, grid) * 100) / 100;
+  if (!setup.fitToPage) return Math.floor(widthFit(fixed, page) * 100) / 100;
   // Both bounds automatic leaves the scale alone; Excel prints at 100%.
   if (setup.fitToWidth === 0 && setup.fitToHeight === 0) return 1;
 
   for (let percent = 400; percent >= 10; percent -= 1) {
     const scale = percent / 100;
-    const { wide, tall } = pageCount(scale, setup, area, cols, rows, displayOfRow, grid);
+    const { wide, tall } = pageCount(scale, page);
     const fitsWide = setup.fitToWidth === 0 || wide <= setup.fitToWidth;
     const fitsTall = setup.fitToHeight === 0 || tall <= setup.fitToHeight;
     if (fitsWide && fitsTall) return scale;
@@ -331,19 +326,13 @@ function resolveScale(
  * `fontFamily` is the workbook's own font, which is what decides how much of
  * the sheet Excel fits on a page — see `gridPrintFactor`.
  */
-export function paginate(
-  setup: PageSetup,
-  area: MergeRect,
-  cols: Metrics,
-  rows: Metrics,
-  displayOfRow: (sheetRow: number) => number,
-  fontFamily: string | null,
-): Pagination {
-  const grid = gridPrintFactor(fontFamily);
-  const scale = resolveScale(setup, area, cols, rows, displayOfRow, grid);
-  const page = printable(setup, scale, grid);
-  const colLines = cutColumns(setup, area, cols, page.width);
-  const rowLines = cutRows(setup, area, rows, displayOfRow, page.height);
+export function paginate(target: PageTarget, fontFamily: string | null): Pagination {
+  const page: PageGrid = { ...target, grid: gridPrintFactor(fontFamily) };
+  const { setup, area, cols, rows, displayOfRow } = page;
+  const scale = resolveScale(page);
+  const sheet = printable(setup, scale, page.grid);
+  const colLines = cutColumns(page, sheet.width);
+  const rowLines = cutRows(page, sheet.height);
 
   const xs = [
     offsetAt(cols.offsets, area.col),

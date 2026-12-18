@@ -9,9 +9,9 @@
 
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
-import type { Cell, CellPos, CellStyle, MergeRect, SheetLayout } from "@/lib/data/excel";
+import type { Cell, CellPos, CellStyle, MergeRect, SheetLayout, SheetRef } from "@/lib/data/excel";
 import type { Point } from "@/lib/core/geometry";
-import type { SplitBands } from "@/lib/core/gridSplit";
+import type { PaneId, SplitBands } from "@/lib/core/gridSplit";
 import type { GridView } from "@/lib/render/gridView";
 import type { Area, Selection } from "@/lib/model/selection";
 import type { HiddenOverride } from "@/lib/model/sheetView";
@@ -20,6 +20,14 @@ import type { HiddenOverride } from "@/lib/model/sheetView";
 export interface ViewportRefs {
   viewportRef: RefObject<HTMLDivElement | null>;
   zoomRef: RefObject<number>;
+}
+
+export type { SheetRef };
+
+/** The rows and columns hidden on the sheet, for hit walking and drag reveal/hide. */
+export interface HiddenLines {
+  rows: ReadonlySet<number>;
+  cols: ReadonlySet<number>;
 }
 
 /** The sheet's geometry as of the last render. */
@@ -48,6 +56,23 @@ export interface SelectCommands {
   onSelect: (selection: Selection) => void;
   select: (row: number, col: number) => void;
   rangeWithMerges: (from: CellPos, to: CellPos) => Area;
+}
+
+/** The DOM refs the paint pass draws into or measures. */
+export interface GridPaintRefs {
+  baseRef: RefObject<HTMLCanvasElement | null>;
+  overlayRef: RefObject<HTMLCanvasElement | null>;
+  overlayAreaRef: RefObject<HTMLDivElement | null>;
+  promptRef: RefObject<HTMLDivElement | null>;
+  promptInfoRef: RefObject<CellPos | null>;
+  filterSlots: RefObject<Map<number, HTMLDivElement>>;
+  editorRef: RefObject<HTMLDivElement | null>;
+  editingRef: RefObject<CellPos | null>;
+  pageLayerRef: RefObject<HTMLDivElement | null>;
+  shapesInnerRef: RefObject<HTMLDivElement | null>;
+  paneLayers: RefObject<Map<PaneId, HTMLDivElement>>;
+  paneInners: RefObject<Map<PaneId, HTMLDivElement>>;
+  markRef: RefObject<HTMLDivElement | null>;
 }
 
 /** The split window's lines and the reader's own split, when there is one. */

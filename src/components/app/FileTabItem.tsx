@@ -30,7 +30,7 @@ import { Accelerated, acceleratorOf, pickByAccelerator } from "@/components/shar
 import { copyText } from "@/lib/ui/clipboard";
 import { relativeUnderRoots } from "@/lib/data/fileTree";
 import { cn } from "@/lib/ui/utils";
-import { middleClose, type FileTab } from "@/components/app/FileTabsShared";
+import { middleClose, type FileTab, type FileTabActions } from "@/components/app/FileTabsShared";
 
 export interface FileTabItemProps {
   t: TFunction;
@@ -43,10 +43,7 @@ export interface FileTabItemProps {
   /** The folder tree's roots, for the relative path a tab can offer. */
   roots: string[];
   holdTab: (event: React.PointerEvent, path: string, index: number) => void;
-  onSelect: (path: string) => void;
-  onClose: (path: string) => void;
-  onCloseMany: (paths: string[], activate?: string) => void;
-  onReload: (path: string) => void;
+  actions: FileTabActions;
   moveToNewWindow: (path: string) => void;
 }
 
@@ -69,10 +66,7 @@ export function FileTabItem({
   tabs,
   roots,
   holdTab,
-  onSelect,
-  onClose,
-  onCloseMany,
-  onReload,
+  actions: { onSelect, onClose, onCloseMany, onReload },
   moveToNewWindow,
 }: FileTabItemProps) {
   const isActive = tab.path === active;

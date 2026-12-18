@@ -15,27 +15,21 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { Group, RibbonCheck, RibbonField, RibbonLarge } from "@/components/app/RibbonParts";
+import type { ViewSwitches } from "@/components/app/AppControls";
 import type { PageSetup } from "@/lib/data/excel";
 
 /** The Page Layout tab: Scale to Fit and the sheet options shared with View. */
 export function RibbonPageLayout({
   pageSetup,
-  showGrid,
-  onToggleGridLines,
-  showHeadings,
-  onToggleHeadings,
+  switches: { showGrid, onToggleGridLines, showHeadings, onToggleHeadings },
 }: {
   /** The page setup of the sheet on screen, for the Scale to Fit group. */
   pageSetup: PageSetup | null;
-  /**
-   * Whether the sheet on screen shows Excel's gridlines and row/column
-   * headings. View > Show and Page Layout > Sheet Options are the same two
-   * switches, so both groups read and flip these.
-   */
-  showGrid: boolean;
-  onToggleGridLines: () => void;
-  showHeadings: boolean;
-  onToggleHeadings: () => void;
+  /** The gridlines and headings switches shared with the View tab. */
+  switches: Pick<
+    ViewSwitches,
+    "showGrid" | "onToggleGridLines" | "showHeadings" | "onToggleHeadings"
+  >;
 }) {
   const { t } = useTranslation();
   /**

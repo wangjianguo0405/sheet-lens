@@ -6,7 +6,7 @@ import { charsToPx, digitWidthPx, toOverrides } from "@/lib/core/gridMetrics";
 import type { HiddenOverride, SheetView, SheetViews } from "@/lib/model/sheetView";
 import type { Selection } from "@/lib/model/selection";
 import { DEFAULT_ZOOM } from "@/lib/ui/zoom";
-import type { SheetSessionSetters } from "@/hooks/grid/gridShared";
+import type { SheetRef, SheetSessionSetters } from "@/hooks/grid/gridShared";
 
 /** The sizes the reader themselves set, leaving the file's own out. */
 function changedSizes(sizes: Map<number, number>, touched: Set<number>): Map<number, number> {
@@ -19,9 +19,7 @@ function changedSizes(sizes: Map<number, number>, touched: Set<number>): Map<num
 }
 
 export interface UseSheetSessionOptions {
-  path: string;
-  /** The sheet on screen, by name. */
-  sheet: string;
+  sheetRef: SheetRef;
   /** The workbook's read count; a re-read arrives through it. */
   revision: number;
   /** Where each sheet of each workbook was left. */
@@ -70,8 +68,7 @@ export interface UseSheetSessionOptions {
  * changes, so leaving the sheet and coming back finds it as it was left.
  */
 export function useSheetSession({
-  path,
-  sheet,
+  sheetRef,
   revision,
   views,
   followedRef,
@@ -100,6 +97,7 @@ export function useSheetSession({
   restoreSheetView,
   seedSheetFilters,
 }: UseSheetSessionOptions) {
+  const { path, sheet } = sheetRef;
   // --- the sheet's layout, once per switch ---
   useEffect(() => {
     // Which workbook and sheet the sizes now in state belong to, so nothing
@@ -109,7 +107,7 @@ export function useSheetSession({
     // with it is not a cursor move for the pass below to carry.
     followedRef.current = selectionRef.current;
     let cancelled = false;
-    sheetLayout(path, sheet)
+    sheetLayout(sheetRef)
       .then((parsed) => {
         if (cancelled) return;
         setLayout(parsed);
@@ -171,7 +169,7 @@ export function useSheetSession({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- restoreSheetView/seedSheetFilters are stable
-  }, [path, sheet, revision, views]);
+  }, [sheetRef, revision, views]);
 
   /**
    * Keeps what the reader has dragged or fitted on the sheet it was done to.

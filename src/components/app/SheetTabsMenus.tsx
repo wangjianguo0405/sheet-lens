@@ -19,11 +19,10 @@ import {
 import { Accelerated, acceleratorOf, pickByAccelerator } from "@/components/shared/Accelerated";
 import { ColorPalette } from "@/components/shared/ColorPalette";
 import { Input } from "@/components/ui/input";
-import type { UnhideAnchor } from "@/components/dialogs/UnhideDialog";
 import { copyText } from "@/lib/ui/clipboard";
 import type { SheetInfo } from "@/lib/data/excel";
 import type { Point } from "@/lib/core/geometry";
-import { anchorOf } from "@/components/app/SheetTabsShared";
+import { anchorOf, type SheetActions } from "@/components/app/SheetTabsShared";
 
 export interface SheetListMenuProps {
   t: TFunction;
@@ -37,7 +36,7 @@ export interface SheetListMenuProps {
   /** The sheets the filter leaves. */
   listed: SheetInfo[];
   active: string;
-  onSelect: (name: string) => void;
+  actions: Pick<SheetActions, "onSelect">;
 }
 
 /**
@@ -62,7 +61,7 @@ export function SheetListMenu({
   inputRef,
   listed,
   active,
-  onSelect,
+  actions: { onSelect },
 }: SheetListMenuProps) {
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -146,9 +145,7 @@ export interface TabColorMenuProps {
   hiddenCount: number;
   selected: Set<string>;
   colors: Map<string, string>;
-  onUnhide: (at: UnhideAnchor | null) => void;
-  onHide: (sheet: string) => void;
-  onColor: (sheet: string, color: string | null) => void;
+  actions: Pick<SheetActions, "onUnhide" | "onHide" | "onColor">;
 }
 
 /**
@@ -176,9 +173,7 @@ export function TabColorMenu({
   hiddenCount,
   selected,
   colors,
-  onUnhide,
-  onHide,
-  onColor,
+  actions: { onUnhide, onHide, onColor },
 }: TabColorMenuProps) {
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>

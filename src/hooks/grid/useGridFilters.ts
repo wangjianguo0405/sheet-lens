@@ -10,10 +10,10 @@ import type { FilterCount, FilterPane } from "@/lib/model/formats";
 import { toFilters } from "@/lib/core/gridMetrics";
 import type { ScrollPos } from "@/lib/core/geometry";
 import type { SheetView, SheetViews, ViewAnchor } from "@/lib/model/sheetView";
+import type { SheetRef } from "@/hooks/grid/gridShared";
 
 async function computeVisibleRows(
-  path: string,
-  sheet: string,
+  sheetRef: SheetRef,
   filter: AutoFilter | null,
   filters: Map<number, string[]>,
 ): Promise<number[] | null> {
@@ -22,12 +22,15 @@ async function computeVisibleRows(
     col,
     values,
   }));
-  return filteredRows(path, sheet, filter.row + 1, filter.row + filter.rows - 1, criteria);
+  return filteredRows(sheetRef, {
+    firstRow: filter.row + 1,
+    lastRow: filter.row + filter.rows - 1,
+    criteria,
+  });
 }
 
 export interface UseGridFiltersOptions {
-  path: string;
-  sheet: string;
+  sheetRef: SheetRef;
   views: SheetViews;
   /** Where a filter was left is filed beside the sheet's position. */
   scrollRef: RefObject<ScrollPos>;
@@ -56,8 +59,7 @@ export interface UseGridFiltersOptions {
  * from what the file says again.
  */
 export function useGridFilters({
-  path,
-  sheet,
+  sheetRef,
   views,
   scrollRef,
   autoFilter,
@@ -69,6 +71,7 @@ export function useGridFilters({
   setFilters,
   setVisibleRows,
 }: UseGridFiltersOptions) {
+  const { path, sheet } = sheetRef;
   /**
    * Files the filter away beside the sheet's scroll position. Without this the
    * sheet's layout is fetched again on the way back in and the filter is seeded
@@ -93,12 +96,12 @@ export function useGridFilters({
       setFilters(next);
       rememberFilters(next);
       try {
-        setVisibleRows(await computeVisibleRows(path, sheet, target, next));
+        setVisibleRows(await computeVisibleRows(sheetRef, target, next));
       } catch {
         setVisibleRows(null);
       }
     },
-    [path, sheet, rememberFilters, captureAnchor, pendingAnchor, setFilters, setVisibleRows],
+    [sheetRef, rememberFilters, captureAnchor, pendingAnchor, setFilters, setVisibleRows],
   );
 
   /**
@@ -115,7 +118,7 @@ export function useGridFilters({
           : (saved?.filters ?? toFilters(layout.autoFilter?.applied));
       if (next.size > 0) {
         setFilters(next);
-        computeVisibleRows(path, sheet, layout.autoFilter, next)
+        computeVisibleRows(sheetRef, layout.autoFilter, next)
           .then((found) => {
             if (alive()) setVisibleRows(found);
           })
@@ -125,7 +128,7 @@ export function useGridFilters({
         setVisibleRows(null);
       }
     },
-    [filterPane, path, sheet, setFilters, setVisibleRows],
+    [filterPane, sheetRef, setFilters, setVisibleRows],
   );
 
   /**

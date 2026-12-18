@@ -59,6 +59,7 @@ src/
 │   │   ├── ShapeLayerMedia.ts        # 形状图片的读取与缓存
 │   │   └── GridDebugFacts.ts         # 网格调试读数的组装
 │   ├── app/                          # 窗口外壳（由 App 装配）
+│   │   ├── AppControls.ts            # 功能区/状态栏共用的控制组：StyleControls、UndoControls、ViewSwitches、ViewZoomControls
 │   │   ├── FileTabs.tsx              # 顶部工作簿标签条：切换、拖动排序、撕出为新窗口、右键菜单
 │   │   ├── FormulaBar.tsx            # 名称框与公式/值栏
 │   │   ├── Ribbon.tsx                # 功能区外壳：tab 条、折叠、自适应 fit、挂载小工具条
@@ -125,7 +126,7 @@ src/
 │   │   ├── useSheetLayout.ts         # 由 sheet 布局与会话状态构建几何 Metrics 和大纲
 │   │   ├── useSheetSession.ts        # 切 sheet 或重开时存取会话视图状态
 │   │   ├── useSplitBars.ts           # 拆分窗格的分隔条与各窗格的同步滚动
-│   │   └── gridShared.ts             # 各钩子共用的分组类型：ViewportRefs、GridMetrics、SheetLookups 等
+│   │   └── gridShared.ts             # 各钩子共用的分组类型：ViewportRefs、GridMetrics、SheetLookups、HiddenLines、GridPaintRefs 等（SheetRef 定义在 lib/data/excel.ts）
 │   └── app/                          # 窗口级（由 App 组合）
 │       ├── useWorkbooks.ts           # 打开/关闭工作簿，最近、固定、缺失文件列表，拖入与启动参数
 │       ├── useHomeEntries.ts         # 起始页：目录读取、大小/日期读数与行过滤
@@ -141,7 +142,7 @@ src/
 │       └── useUpdateCheck.ts         # 启动后静默检查更新，此后每 4 小时一次
 ├── lib/                              # 不依赖 React 的逻辑：只允许上层导入下层（data → core → model → render → ui）
 │   ├── data/                         # 后端桥与文件访问
-│   │   ├── excel.ts                  # 后端命令的类型与封装：打开工作簿、读单元格/布局、搜索、筛选、当前区域
+│   │   ├── excel.ts                  # 后端命令的类型与封装：SheetRef/Block/FilterQuery、打开工作簿、读单元格/布局、搜索、筛选、当前区域
 │   │   ├── fonts.ts                  # 系统字体列表（list_fonts）
 │   │   ├── update.ts                 # 更新检查、下载、安装的前端封装
 │   │   ├── recent.ts                 # 最近打开、固定与缺失的文件列表
@@ -278,4 +279,4 @@ src-tauri/
 
 - **实现文件不拥有契约。** `canvasPaint.ts` 只消费 `GridView`，不定义它；被多个文件当契约用的类型必须放在生产它的模块里。
 - **Options 不跨 hook 共享。** 两个 hook 都要同一个值时，说明它属于 lib 层，应该上移，而不是互相 import 对方的 Options；也不要通过参数把 `viewInput` 里已有的值再传一遍。
-- **按生命周期分组。** hook 的参数里，跟着同一块 DOM、同一份几何或同一组状态走的字段收成一组（`ViewportRefs`、`GridMetrics`、`SheetLookups` 等，定义的唯一处是 `src/hooks/grid/gridShared.ts`），在调用点构造一次、各 hook 共用。目标不是行数少，而是每行都有信息、没有重复、同组的东西在一起。
+- **按生命周期分组。** hook 的参数里，跟着同一块 DOM、同一份几何或同一组状态走的字段收成一组（`ViewportRefs`、`GridMetrics`、`SheetLookups`、`SheetRef`、`HiddenLines`、`GridPaintRefs` 等，定义的唯一处是 `src/hooks/grid/gridShared.ts`；app 层的 `WorkbookTabs` 和 `useWorkbooks` 放在一起），在调用点构造一次、各 hook 共用。目标不是行数少，而是每行都有信息、没有重复、同组的东西在一起。

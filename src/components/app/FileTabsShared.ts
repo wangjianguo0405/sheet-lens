@@ -27,3 +27,18 @@ export interface FileTab {
   path: string;
   fileName: string;
 }
+
+/** The actions a file tab's strip, item and overflow list all share. */
+export interface FileTabActions {
+  onSelect: (path: string) => void;
+  onClose: (path: string) => void;
+  /**
+   * Closes several tabs in one go — the ones the strip's menu takes away at
+   * once. `activate` is the tab the reader aimed at: it is the one left
+   * showing when it survives, the way a browser leaves the tab you closed the
+   * others from.
+   */
+  onCloseMany: (paths: string[], activate?: string) => void;
+  /** Reads a workbook again from disk, for a file that has changed under us. */
+  onReload: (path: string) => void;
+}

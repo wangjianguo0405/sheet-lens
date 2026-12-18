@@ -3,24 +3,22 @@ import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Hint } from "@/components/shared/Hint";
-import type { UnhideAnchor } from "@/components/dialogs/UnhideDialog";
 import type { SheetInfo } from "@/lib/data/excel";
 import type { Point } from "@/lib/core/geometry";
 import { cn } from "@/lib/ui/utils";
-import { DRAG_SLOP, type TabDrag } from "@/components/app/SheetTabsShared";
+import {
+  DRAG_SLOP,
+  type SheetActions,
+  type SheetTabState,
+  type TabDrag,
+} from "@/components/app/SheetTabsShared";
 import { SheetTab } from "@/components/app/SheetTab";
 import { SheetListMenu, TabColorMenu } from "@/components/app/SheetTabsMenus";
 
-interface SheetTabsProps {
+export interface SheetTabsProps {
   /** The sheets the strip draws: the workbook's own order, less the hidden. */
   sheets: SheetInfo[];
   active: string;
-  onSelect: (name: string) => void;
-  /**
-   * A click on a tab, with the modifiers that make it a group: Ctrl adds or
-   * removes one sheet, Shift takes the run from the anchor to this one.
-   */
-  onTabClick: (name: string, mods: { ctrl: boolean; shift: boolean }) => void;
   /**
    * The sheets grouped with the active one. The active sheet is always in it;
    * what the group is for is acting on several tabs at once.
@@ -32,23 +30,10 @@ interface SheetTabsProps {
    * written back, and a colour lasts as long as the tab holding it.
    */
   colors: Map<string, string>;
-  /** Sets one sheet's tab colour, or takes the reader's off it when null. */
-  onColor: (sheet: string, color: string | null) => void;
-  /** Takes a sheet off the strip, for as long as the workbook is open. */
-  onHide: (sheet: string) => void;
-  /**
-   * Opens the dialog that offers the hidden sheets back, told where this menu
-   * stood so the dialog can take its place.
-   */
-  onUnhide: (at: UnhideAnchor | null) => void;
   /** How many sheets are off the strip, which is what Unhide has to offer. */
   hiddenCount: number;
-  /**
-   * A tab dragged to another place in the strip: both are indices into
-   * `sheets`, which is what is on the strip and not the workbook's own list —
-   * the hidden sheets are not there to be dragged past.
-   */
-  onReorder: (from: number, to: number) => void;
+  /** Selection, drag, menu and colour commands for the strip and its tabs. */
+  actions: SheetActions;
   /** Drawn at the right end of the row: the sheet's own scrollbar. */
   trailing?: ReactNode;
   /**
@@ -77,18 +62,14 @@ interface SheetTabsProps {
 export function SheetTabs({
   sheets,
   active,
-  onSelect,
-  onTabClick,
   selected,
   colors,
-  onColor,
-  onHide,
-  onUnhide,
   hiddenCount,
-  onReorder,
+  actions,
   trailing,
   splitX = null,
 }: SheetTabsProps) {
+  const { onSelect, onReorder } = actions;
   const { t } = useTranslation();
   const strip = useRef<HTMLDivElement>(null);
   /** How far into the row the strip starts: the left arrows' width. */
@@ -499,6 +480,16 @@ export function SheetTabs({
     ? sheets.filter((sheet) => sheet.name.toLowerCase().includes(needle))
     : sheets;
 
+  const tabState: SheetTabState = {
+    active,
+    selected,
+    colors,
+    editing,
+    editorRef,
+    dragged,
+    dragRef: drag,
+  };
+
   return (
     <div
       data-sheet-strip
@@ -604,14 +595,8 @@ export function SheetTabs({
             t={t}
             sheet={sheet}
             index={index}
-            active={active}
-            selected={selected}
-            colors={colors}
-            editing={editing}
-            editorRef={editorRef}
-            dragged={dragged}
-            dragRef={drag}
-            onTabClick={onTabClick}
+            state={tabState}
+            actions={actions}
             onEditing={setEditing}
             onMenu={setMenu}
           />
@@ -650,7 +635,7 @@ export function SheetTabs({
         inputRef={listInput}
         listed={listed}
         active={active}
-        onSelect={onSelect}
+        actions={actions}
       />
 
       <TabColorMenu
@@ -665,9 +650,7 @@ export function SheetTabs({
         hiddenCount={hiddenCount}
         selected={selected}
         colors={colors}
-        onUnhide={onUnhide}
-        onHide={onHide}
-        onColor={onColor}
+        actions={actions}
       />
 
       {trailing}

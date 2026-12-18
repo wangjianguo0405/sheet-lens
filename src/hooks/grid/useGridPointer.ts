@@ -7,9 +7,15 @@ import {
   type RefObject,
 } from "react";
 
-import type { MergeRect } from "@/lib/data/excel";
 import type { Point, ScrollPos } from "@/lib/core/geometry";
-import { MAX_COL_W, RESIZE_HANDLE, indexAt, spanAt, type Hit } from "@/lib/core/gridMetrics";
+import {
+  MAX_COL_W,
+  RESIZE_HANDLE,
+  indexAt,
+  spanAt,
+  type Extent,
+  type Hit,
+} from "@/lib/core/gridMetrics";
 import type { PaneId } from "@/lib/core/gridSplit";
 import { SPLIT_BAR } from "@/lib/core/gridSplit";
 import type { PaintLayers } from "@/lib/render/gridView";
@@ -25,7 +31,9 @@ import {
 } from "@/lib/model/selection";
 import type {
   GridMetrics,
+  HiddenLines,
   SelectCommands,
+  SheetLookups,
   SplitState,
   ViewportRefs,
 } from "@/hooks/grid/gridShared";
@@ -94,18 +102,15 @@ export interface UseGridPointerOptions {
   scrollRef: RefObject<ScrollPos>;
   split: Pick<SplitState, "splitGeometry">;
   metrics: GridMetrics;
-  /** How many rows the sheet has; the select-all corner takes all of them. */
-  sheetRowCount: number;
-  /** How many columns the sheet has — the file's count or the layout's, whichever is larger. */
-  sheetColCount: number;
+  /** How many rows and columns the sheet has — the select-all corner takes all of them. */
+  sheetExtent: Extent;
   /** Tells one sheet from another, so a switch cancels a grip mid-drag. */
   sheetKey: string;
   /** The rows and columns hidden when the gesture starts, for drag reveal/hide. */
-  hiddenCols: ReadonlySet<number>;
-  hiddenRows: ReadonlySet<number>;
+  hidden: HiddenLines;
   selection: Selection;
   selectCommands: SelectCommands;
-  mergeAt: (row: number, col: number) => MergeRect | null;
+  lookups: Pick<SheetLookups, "mergeAt">;
   hitAt: (clientX: number, clientY: number) => Hit;
   /** The rows or columns a heading's menu acts on, as an inclusive [first, last] sheet range. */
   headerSpan: (kind: "row" | "col") => [number, number] | null;
@@ -154,14 +159,12 @@ export function useGridPointer({
   scrollRef,
   split: { splitGeometry },
   metrics: { headerW, headerH, displayRowCount, displayOfRow, sheetRowOf, cols, rows },
-  sheetRowCount,
-  sheetColCount,
+  sheetExtent: { rows: sheetRowCount, cols: sheetColCount },
   sheetKey,
-  hiddenCols,
-  hiddenRows,
+  hidden: { cols: hiddenCols, rows: hiddenRows },
   selection,
   selectCommands: { onSelect, select, rangeWithMerges },
-  mergeAt,
+  lookups: { mergeAt },
   hitAt,
   headerSpan,
   aimMenuAt,

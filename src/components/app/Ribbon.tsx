@@ -15,11 +15,16 @@ import { RibbonPageLayout } from "@/components/app/RibbonPageLayout";
 import { RibbonReview } from "@/components/app/RibbonReview";
 import { RibbonView } from "@/components/app/RibbonView";
 import type { Point } from "@/lib/core/geometry";
-import type { ViewMode } from "@/lib/core/viewMode";
 import type { PageSetup } from "@/lib/data/excel";
 import { listFonts } from "@/lib/data/fonts";
-import type { ActiveCellStyle, CellFormat } from "@/lib/model/formats";
 import { cn } from "@/lib/ui/utils";
+import type {
+  FontControls,
+  StyleControls,
+  UndoControls,
+  ViewSwitches,
+  ViewZoomControls,
+} from "@/components/app/AppControls";
 
 /** Whether the ribbon body is folded away, remembered across sessions. */
 const COLLAPSED_KEY = "sheetlens.ribbonCollapsed";
@@ -55,27 +60,10 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 interface RibbonProps {
-  /** The session's own edits, taken back and put again; greyed when empty. */
-  canUndo: boolean;
-  canRedo: boolean;
-  onUndo: () => void;
-  onRedo: () => void;
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
-  sheetTabsOpen: boolean;
-  onToggleSheetTabs: () => void;
-  /** Shades the selection, or lifts the shading off it when `fill` is null. */
-  onMark: (fill: string | null) => void;
-  /** What the bucket fills with when it is pressed rather than its caret. */
-  markColor: string;
-  /** What the font-colour button paints text with, likewise. */
-  fontColor: string;
-  /** Null is "Automatic": the reader's colour comes off the cell. */
-  onFontColor: (color: string | null) => void;
-  /** The active cell's style, as the font and alignment groups show it. */
-  activeStyle: ActiveCellStyle | null;
-  /** Lays a font or alignment choice over the selection; null takes it off. */
-  onFormat: (patch: CellFormat | null) => void;
+  undo: UndoControls;
+  styleControls: StyleControls;
+  switches: ViewSwitches;
+  viewZoom: ViewZoomControls;
   /** Whether any frozen band is in force, the file's included. */
   frozen: boolean;
   onToggleFreeze: () => void;
@@ -85,32 +73,14 @@ interface RibbonProps {
   /** Adds a filter over the current region, or takes the one in force away. */
   onToggleFilter: () => void;
   onGroup: (action: "rows" | "cols" | "ungroup") => void;
-  /** Whether the cursor's row and column are washed, and the switch for it. */
-  focusCell: boolean;
-  onToggleFocusCell: () => void;
   /** Opens the search panel, the ribbon's way into it. */
   onFind: () => void;
   /** Opens Go To, the same dialog Ctrl+G brings up. */
   onGoTo: () => void;
-  /** Which of Excel's views the sheet is drawn in, and the switch for it. */
-  view: ViewMode;
-  onView: (view: ViewMode) => void;
-  /** The grid's zoom, in percent. */
-  zoom: number;
-  onZoom: (zoom: number) => void;
   /** Fits the selection to the window, Excel's Zoom to Selection. */
   onZoomToSelection: () => void;
   /** The page setup of the sheet on screen, for the Scale to Fit group. */
   pageSetup: PageSetup | null;
-  /**
-   * Whether the sheet on screen shows Excel's gridlines and row/column
-   * headings. View > Show and Page Layout > Sheet Options are the same two
-   * switches, so both groups read and flip these.
-   */
-  showGrid: boolean;
-  onToggleGridLines: () => void;
-  showHeadings: boolean;
-  onToggleHeadings: () => void;
   /** Where a cell's right-click put the mini toolbar, or null when it is away. */
   miniToolbar: Point | null;
   onCloseMiniToolbar: () => void;
@@ -130,20 +100,10 @@ interface RibbonProps {
  * fold, the fit, and feeds the groups the reader's current style.
  */
 export function Ribbon({
-  canUndo,
-  canRedo,
-  onUndo,
-  onRedo,
-  sidebarOpen,
-  onToggleSidebar,
-  sheetTabsOpen,
-  onToggleSheetTabs,
-  onMark,
-  markColor,
-  fontColor,
-  onFontColor,
-  activeStyle,
-  onFormat,
+  undo: { canUndo, canRedo, onUndo, onRedo },
+  styleControls,
+  switches,
+  viewZoom,
   frozen,
   onToggleFreeze,
   splitOn,
@@ -151,26 +111,16 @@ export function Ribbon({
   filterOn,
   onToggleFilter,
   onGroup,
-  focusCell,
-  onToggleFocusCell,
   onFind,
   onGoTo,
-  view,
-  onView,
-  zoom,
-  onZoom,
   onZoomToSelection,
   pageSetup,
-  showGrid,
-  onToggleGridLines,
-  showHeadings,
-  onToggleHeadings,
   miniToolbar,
   onCloseMiniToolbar,
 }: RibbonProps) {
   const { t } = useTranslation();
 
-  const family = activeStyle?.family ?? null;
+  const family = styleControls.activeStyle?.family ?? null;
   /**
    * What the machine actually has, asked for once. The built-in list stands
    * until the answer arrives, and for good if there is none.
@@ -191,6 +141,7 @@ export function Ribbon({
   }, []);
   const families = installedFonts.length > 0 ? installedFonts : FONT_FAMILIES;
   const fonts = family && !families.includes(family) ? [family, ...families] : families;
+  const fontControls: FontControls = { ...styleControls, fonts };
 
   const [tab, setTab] = useState<TabId>("home");
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -389,13 +340,7 @@ export function Ribbon({
           >
             {tab === "home" && (
               <RibbonHome
-                activeStyle={activeStyle}
-                fonts={fonts}
-                onFormat={onFormat}
-                markColor={markColor}
-                onMark={onMark}
-                fontColor={fontColor}
-                onFontColor={onFontColor}
+                styleControls={fontControls}
                 filterOn={filterOn}
                 onToggleFilter={onToggleFilter}
                 onFind={onFind}
@@ -404,15 +349,7 @@ export function Ribbon({
             )}
             {tab === "insert" && <RibbonInsert />}
             {tab === "draw" && <RibbonDraw />}
-            {tab === "pageLayout" && (
-              <RibbonPageLayout
-                pageSetup={pageSetup}
-                showGrid={showGrid}
-                onToggleGridLines={onToggleGridLines}
-                showHeadings={showHeadings}
-                onToggleHeadings={onToggleHeadings}
-              />
-            )}
+            {tab === "pageLayout" && <RibbonPageLayout pageSetup={pageSetup} switches={switches} />}
             {tab === "formulas" && <RibbonFormulas />}
             {tab === "data" && (
               <RibbonData filterOn={filterOn} onToggleFilter={onToggleFilter} onGroup={onGroup} />
@@ -420,20 +357,8 @@ export function Ribbon({
             {tab === "review" && <RibbonReview />}
             {tab === "view" && (
               <RibbonView
-                view={view}
-                onView={onView}
-                showGrid={showGrid}
-                onToggleGridLines={onToggleGridLines}
-                showHeadings={showHeadings}
-                onToggleHeadings={onToggleHeadings}
-                focusCell={focusCell}
-                onToggleFocusCell={onToggleFocusCell}
-                sidebarOpen={sidebarOpen}
-                onToggleSidebar={onToggleSidebar}
-                sheetTabsOpen={sheetTabsOpen}
-                onToggleSheetTabs={onToggleSheetTabs}
-                zoom={zoom}
-                onZoom={onZoom}
+                {...switches}
+                viewZoom={viewZoom}
                 onZoomToSelection={onZoomToSelection}
                 frozen={frozen}
                 onToggleFreeze={onToggleFreeze}
@@ -446,17 +371,7 @@ export function Ribbon({
       </div>
 
       {miniToolbar && (
-        <MiniToolbar
-          at={miniToolbar}
-          activeStyle={activeStyle}
-          fonts={fonts}
-          onFormat={onFormat}
-          markColor={markColor}
-          onMark={onMark}
-          fontColor={fontColor}
-          onFontColor={onFontColor}
-          onClose={onCloseMiniToolbar}
-        />
+        <MiniToolbar at={miniToolbar} styleControls={fontControls} onClose={onCloseMiniToolbar} />
       )}
     </>
   );

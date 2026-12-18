@@ -20,6 +20,14 @@ import type { HomeColumns } from "@/lib/ui/homeColumns";
 import type { HomeSort, HomeSortKey } from "@/lib/ui/homeSort";
 import { cn } from "@/lib/ui/utils";
 
+/** How the table rows respond to clicks, double-clicks and right-clicks. */
+export interface RowInteraction {
+  selected: ReadonlySet<string>;
+  onSelect: (row: TableRow, event: ReactMouseEvent) => void;
+  onOpen: (row: TableRow) => void;
+  onContextMenu: (row: TableRow) => void;
+}
+
 /** The details table: its column heads, then one row per file or folder. */
 export function DetailsView({
   rows,
@@ -29,10 +37,7 @@ export function DetailsView({
   sort,
   onSort,
   density,
-  selected,
-  onSelect,
-  onOpen,
-  onContextMenu,
+  interaction: { selected, onSelect, onOpen, onContextMenu },
   onToggle,
   onForget,
   onRefresh,
@@ -44,10 +49,7 @@ export function DetailsView({
   sort: HomeSort;
   onSort: (column: HomeSortKey) => void;
   density: "small" | "medium" | "large";
-  selected: ReadonlySet<string>;
-  onSelect: (row: TableRow, event: ReactMouseEvent) => void;
-  onOpen: (row: TableRow) => void;
-  onContextMenu: (row: TableRow) => void;
+  interaction: RowInteraction;
   onToggle: (path: string) => void;
   onForget: (path: string) => void;
   onRefresh?: () => void;
@@ -102,22 +104,19 @@ export function DetailsView({
       {rows.map((row) => (
         <FileRow
           key={row.path}
-          path={row.path}
-          name={row.name}
-          dir={row.dir}
-          missing={row.missing}
-          pinned={row.pinned}
-          listed={row.listed}
+          row={row}
           modified={dateLabel(dateFormat, meta[row.path]?.modified)}
           size={row.dir ? "—" : sizeLabel(meta[row.path]?.size)}
           gridStyle={gridStyle}
-          onOpen={() => onOpen(row)}
-          onContextMenu={() => onContextMenu(row)}
+          interaction={{
+            onOpen: () => onOpen(row),
+            onContextMenu: () => onContextMenu(row),
+            selected: selected.has(row.path),
+            onSelect: (event) => onSelect(row, event),
+          }}
           onToggle={onToggle}
           onForget={onForget}
           onRefresh={onRefresh}
-          selected={selected.has(row.path)}
-          onSelect={(event) => onSelect(row, event)}
           density={density}
         />
       ))}
@@ -218,17 +217,11 @@ function FileTile({
 export function ListView({
   rows,
   density,
-  selected,
-  onSelect,
-  onOpen,
-  onContextMenu,
+  interaction: { selected, onSelect, onOpen, onContextMenu },
 }: {
   rows: TableRow[];
   density: "small" | "medium" | "large";
-  selected: ReadonlySet<string>;
-  onSelect: (row: TableRow, event: ReactMouseEvent) => void;
-  onOpen: (row: TableRow) => void;
-  onContextMenu: (row: TableRow) => void;
+  interaction: RowInteraction;
 }) {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-3 gap-y-0.5 pb-3">
@@ -251,17 +244,11 @@ export function ListView({
 export function TilesView({
   rows,
   iconSize,
-  selected,
-  onSelect,
-  onOpen,
-  onContextMenu,
+  interaction: { selected, onSelect, onOpen, onContextMenu },
 }: {
   rows: TableRow[];
   iconSize: number;
-  selected: ReadonlySet<string>;
-  onSelect: (row: TableRow, event: ReactMouseEvent) => void;
-  onOpen: (row: TableRow) => void;
-  onContextMenu: (row: TableRow) => void;
+  interaction: RowInteraction;
 }) {
   return (
     <div

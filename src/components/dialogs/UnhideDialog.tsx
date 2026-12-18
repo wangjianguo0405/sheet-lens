@@ -35,7 +35,7 @@ export interface UnhideAnchor {
   bottom: number;
 }
 
-interface UnhideDialogProps {
+export interface UnhideDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The sheets off the strip, in the workbook's own order. */

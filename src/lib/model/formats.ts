@@ -8,7 +8,7 @@
 import type { AutoFilter, CellStyle } from "@/lib/data/excel";
 import type { CellRect } from "@/lib/core/geometry";
 import type { Extent } from "@/lib/core/gridMetrics";
-import { areasOf, type Area, type Selection } from "@/lib/model/selection";
+import { areasOf, type Area, type SelectionTarget } from "@/lib/model/selection";
 
 /** The fields the ribbon can lay over a cell's own style. */
 export type CellFormat = Partial<
@@ -164,11 +164,10 @@ export function areaRect(area: Area, bounds: Extent): CellRect {
  */
 export function formatSelection(
   formats: Formats,
-  sheet: string,
-  selection: Selection,
-  bounds: Extent,
+  target: SelectionTarget,
   patch: CellFormat | null,
 ): Formats {
+  const { sheet, selection, bounds } = target;
   const next = new Map(formats);
   for (const area of areasOf(selection)) {
     const { row, col, rows, cols } = areaRect(area, bounds);

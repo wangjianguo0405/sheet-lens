@@ -19,14 +19,13 @@ import {
   MAX_COL_W,
   estimateWidth,
   spanAt,
+  type Extent,
 } from "@/lib/core/gridMetrics";
-import type { SheetLookups } from "@/hooks/grid/gridShared";
+import type { HiddenLines, SheetLookups, SheetRef } from "@/hooks/grid/gridShared";
 
 export interface UseGridSizingOptions {
   onEdit?: () => void;
-  path: string;
-  /** The sheet whose blocks are measured. */
-  sheet: string;
+  sheetRef: SheetRef;
   /** The blocks read so far; a fit is worked out from what has been read. */
   cache: RefObject<Map<string, Cell[][]>>;
   fontFamily: string | null;
@@ -43,9 +42,8 @@ export interface UseGridSizingOptions {
   seeded: RefObject<string | null>;
   /** Bumped as blocks land, so a row measured before its columns arrived is measured again. */
   version: number;
-  sheetRowCount: number;
-  sheetColCount: number;
-  hiddenRows: ReadonlySet<number>;
+  sheetExtent: Extent;
+  hidden: Pick<HiddenLines, "rows">;
   rowOverrides: Map<number, number>;
   /** The reader's own sizes: the sets that mark which are theirs, and their setters. */
   writes: {
@@ -65,8 +63,7 @@ export interface UseGridSizingOptions {
  */
 export function useGridSizing({
   onEdit,
-  path,
-  sheet,
+  sheetRef: { path, sheet },
   cache,
   fontFamily,
   fontSize,
@@ -78,9 +75,8 @@ export function useGridSizing({
   layoutSheet,
   seeded,
   version,
-  sheetRowCount,
-  sheetColCount,
-  hiddenRows,
+  sheetExtent: { rows: sheetRowCount, cols: sheetColCount },
+  hidden: { rows: hiddenRows },
   rowOverrides,
   writes: { touchedCols, touchedRows, setColOverrides, setRowOverrides, setAutoRowH },
 }: UseGridSizingOptions) {

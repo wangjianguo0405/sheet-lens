@@ -8,12 +8,10 @@ import type { Freeze } from "@/lib/core/gridSplit";
 import { spanAt } from "@/lib/core/gridMetrics";
 import { activeArea, selectionAnchor, type Selection } from "@/lib/model/selection";
 import { validationListItems } from "@/lib/model/validationList";
-import type { GridMetrics, SheetLookups, ViewportRefs } from "@/hooks/grid/gridShared";
+import type { GridMetrics, SheetLookups, SheetRef, ViewportRefs } from "@/hooks/grid/gridShared";
 
 export interface UseGridEditingOptions {
-  path: string;
-  /** The sheet on screen, by name. */
-  sheet: string;
+  sheetRef: SheetRef;
   selection: Selection;
   layout: SheetLayout | null;
   lookups: Pick<SheetLookups, "cellAt" | "mergeAt">;
@@ -41,8 +39,7 @@ export interface UseGridEditingOptions {
  * back to the file.
  */
 export function useGridEditing({
-  path,
-  sheet,
+  sheetRef,
   selection,
   layout,
   lookups: { cellAt, mergeAt },
@@ -54,6 +51,7 @@ export function useGridEditing({
   onFormatColor,
   textColorVia,
 }: UseGridEditingOptions) {
+  const { path, sheet } = sheetRef;
   const [editing, setEditing] = useState<CellPos | null>(null);
   const editingRef = useRef(editing);
   editingRef.current = editing;
@@ -437,7 +435,7 @@ export function useGridEditing({
       const h = spanAt(rows.offsets, display);
       const screenX = (headerW + sheetX) * z - (col < freeze.cols ? 0 : el.scrollLeft);
       const screenY = (headerH + sheetY) * z - (display < freeze.rows ? 0 : el.scrollTop);
-      void validationListItems(path, sheet, rule.formula1, layout?.names).then((items) => {
+      void validationListItems(sheetRef, rule.formula1, layout?.names).then((items) => {
         if (items.length === 0) return;
         const boxHeight = Math.min(items.length * 24 + 8, 272);
         const y = Math.min(rect.top + screenY + h * z + 2, window.innerHeight - boxHeight - 8);
@@ -451,8 +449,7 @@ export function useGridEditing({
       });
     },
     [
-      path,
-      sheet,
+      sheetRef,
       layout?.names,
       displayOfRow,
       cols,

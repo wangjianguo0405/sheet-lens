@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import type { UnhideAnchor } from "@/components/dialogs/UnhideDialog";
 
 /** How far a press has to travel before it is a drag rather than a click. */
@@ -11,6 +12,45 @@ export interface TabDrag {
   last: number;
   moved: boolean;
   gap: number | null;
+}
+
+/** The sheet strip's commands, shared by the strip, its tabs and its menus. */
+export interface SheetActions {
+  onSelect: (name: string) => void;
+  /**
+   * A click on a tab, with the modifiers that make it a group: Ctrl adds or
+   * removes one sheet, Shift takes the run from the anchor to this one.
+   */
+  onTabClick: (name: string, mods: { ctrl: boolean; shift: boolean }) => void;
+  /** Sets one sheet's tab colour, or takes the reader's off it when null. */
+  onColor: (sheet: string, color: string | null) => void;
+  /** Takes a sheet off the strip, for as long as the workbook is open. */
+  onHide: (sheet: string) => void;
+  /**
+   * Opens the dialog that offers the hidden sheets back, told where this menu
+   * stood so the dialog can take its place.
+   */
+  onUnhide: (at: UnhideAnchor | null) => void;
+  /**
+   * A tab dragged to another place in the strip: both are indices into
+   * `sheets`, which is what is on the strip and not the workbook's own list —
+   * the hidden sheets are not there to be dragged past.
+   */
+  onReorder: (from: number, to: number) => void;
+}
+
+/** The state one sheet tab is drawn from. */
+export interface SheetTabState {
+  active: string;
+  selected: Set<string>;
+  colors: Map<string, string>;
+  /** The tab whose name is open over it, or null. */
+  editing: string | null;
+  editorRef: RefObject<HTMLDivElement | null>;
+  /** The tab being carried, for its dragged look. */
+  dragged: string | null;
+  /** Where a press on a tab is held, until it moves and becomes a drag. */
+  dragRef: RefObject<TabDrag | null>;
 }
 
 /**

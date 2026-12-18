@@ -35,7 +35,7 @@ const RELEASES_URL = `${GITHUB_URL}/releases`;
 
 export type SettingsSection = "general" | "changelog" | "about";
 
-interface SettingsDialogProps {
+export interface SettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The section to show when the page opens, from whichever button asked for it. */

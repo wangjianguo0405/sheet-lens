@@ -69,6 +69,14 @@ export interface SearchOptions {
   regex: boolean;
 }
 
+/** Names one sheet of one workbook, plus the key its caches are filed under. */
+export interface SheetRef {
+  path: string;
+  sheet: string;
+  /** `sheetIdentity(path, sheet)`, cached so a sheet switch is one comparison. */
+  key: string;
+}
+
 export interface BorderEdge {
   /**
    * The file's own line style, kept apart because Excel draws thirteen
@@ -724,6 +732,22 @@ export interface FilterCriterion {
   values: string[];
 }
 
+/** The rows and criteria a filter affects. */
+export interface FilterScope {
+  /** Data rows only — the header row is excluded. */
+  firstRow: number;
+  lastRow: number;
+  /** Every filter the sheet has on, the column's own included. */
+  criteria: FilterCriterion[];
+}
+
+/** One column's value-list query, over the rows the other filters leave. */
+export interface FilterQuery extends FilterScope {
+  col: number;
+  /** The search typed into the value list, before trimming. */
+  query: string;
+}
+
 export function openWorkbook(path: string): Promise<WorkbookInfo> {
   return invoke<WorkbookInfo>("open_workbook", { path });
 }
@@ -783,15 +807,15 @@ export function tellReaderLocale(tag: string): Promise<void> {
   return invoke("set_reader_locale", { tag });
 }
 
-export function getCells(
-  path: string,
-  sheet: string,
-  row: number,
-  col: number,
-  rows: number,
-  cols: number,
-): Promise<Cell[][]> {
-  return invoke<Cell[][]>("get_cells", { path, sheet, row, col, rows, cols });
+export function getCells(sheetRef: SheetRef, block: Block): Promise<Cell[][]> {
+  return invoke<Cell[][]>("get_cells", {
+    path: sheetRef.path,
+    sheet: sheetRef.sheet,
+    row: block.row,
+    col: block.col,
+    rows: block.rows,
+    cols: block.cols,
+  });
 }
 
 /** A separator no path and no sheet name can hold, so a key can be split on it. */
@@ -806,6 +830,11 @@ export const SEP = "\u0000";
  */
 export const sheetIdentity = (path: string, sheet: string) => `${path}${SEP}${sheet}`;
 
+/** The `SheetRef` for a workbook path and sheet name. */
+export function sheetRefOf(path: string, sheet: string): SheetRef {
+  return { path, sheet, key: sheetIdentity(path, sheet) };
+}
+
 /** The key one block of cells is held under, and the prefix that claims a sheet's. */
 export const blockPrefix = (path: string, sheet: string) => `${sheetIdentity(path, sheet)}${SEP}`;
 
@@ -813,13 +842,13 @@ export const blockPrefix = (path: string, sheet: string) => `${sheetIdentity(pat
  * Excel's current region around a cell: the block that can be reached from it
  * without crossing a wholly blank row or column.
  */
-export function currentRegion(
-  path: string,
-  sheet: string,
-  row: number,
-  col: number,
-): Promise<Block> {
-  return invoke<Block>("current_region", { path, sheet, row, col });
+export function currentRegion(sheetRef: SheetRef, at: CellPos): Promise<Block> {
+  return invoke<Block>("current_region", {
+    path: sheetRef.path,
+    sheet: sheetRef.sheet,
+    row: at.row,
+    col: at.col,
+  });
 }
 
 /** One cell on the sheet, in zero-based coordinates. */
@@ -835,33 +864,37 @@ export interface CellPos {
  * edge, which the backend has no view of.
  */
 export function edgeCell(
-  path: string,
-  sheet: string,
-  row: number,
-  col: number,
+  sheetRef: SheetRef,
+  at: CellPos,
   dir: "up" | "down" | "left" | "right",
 ): Promise<CellPos | null> {
-  return invoke<CellPos | null>("edge_cell", { path, sheet, row, col, dir });
+  return invoke<CellPos | null>("edge_cell", {
+    path: sheetRef.path,
+    sheet: sheetRef.sheet,
+    row: at.row,
+    col: at.col,
+    dir,
+  });
 }
 
 export function searchWorkbook(
-  path: string,
+  sheetRef: SheetRef,
   query: string,
-  sheet: string | null,
+  scope: "sheet" | "workbook",
   options: SearchOptions,
 ): Promise<SearchHit[]> {
   return invoke<SearchHit[]>("search_workbook", {
-    path,
+    path: sheetRef.path,
     query,
-    sheet,
+    sheet: scope === "sheet" ? sheetRef.sheet : null,
     caseSensitive: options.caseSensitive,
     wholeCell: options.wholeCell,
     regex: options.regex,
   });
 }
 
-export function sheetLayout(path: string, sheet: string): Promise<SheetLayout> {
-  return invoke<SheetLayout>("sheet_layout", { path, sheet });
+export function sheetLayout(sheetRef: SheetRef): Promise<SheetLayout> {
+  return invoke<SheetLayout>("sheet_layout", { path: sheetRef.path, sheet: sheetRef.sheet });
 }
 
 /**
@@ -869,40 +902,26 @@ export function sheetLayout(path: string, sheet: string): Promise<SheetLayout> {
  * filters leave visible — Excel's drop-down list. `criteria` is every active
  * filter; the backend drops the one on `col` itself.
  */
-export function columnValues(
-  path: string,
-  sheet: string,
-  col: number,
-  firstRow: number,
-  lastRow: number,
-  criteria: FilterCriterion[],
-  query: string,
-): Promise<ValueCount[]> {
+export function columnValues(sheetRef: SheetRef, filter: FilterQuery): Promise<ValueCount[]> {
   return invoke<ValueCount[]>("column_values", {
-    path,
-    sheet,
-    col,
-    firstRow,
-    lastRow,
-    criteria,
-    query: query.trim() || null,
+    path: sheetRef.path,
+    sheet: sheetRef.sheet,
+    col: filter.col,
+    firstRow: filter.firstRow,
+    lastRow: filter.lastRow,
+    criteria: filter.criteria,
+    query: filter.query.trim() || null,
   });
 }
 
 /** Sheet row indices that satisfy every criterion, in ascending order. */
-export function filteredRows(
-  path: string,
-  sheet: string,
-  firstRow: number,
-  lastRow: number,
-  criteria: FilterCriterion[],
-): Promise<number[]> {
+export function filteredRows(sheetRef: SheetRef, scope: FilterScope): Promise<number[]> {
   return invoke<number[]>("filter_rows", {
-    path,
-    sheet,
-    firstRow,
-    lastRow,
-    criteria,
+    path: sheetRef.path,
+    sheet: sheetRef.sheet,
+    firstRow: scope.firstRow,
+    lastRow: scope.lastRow,
+    criteria: scope.criteria,
   });
 }
 

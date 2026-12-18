@@ -14,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cellRef } from "@/lib/core/column";
-import { searchWorkbook, type SearchHit } from "@/lib/data/excel";
+import { searchWorkbook, sheetRefOf, type SearchHit } from "@/lib/data/excel";
 import { cn } from "@/lib/ui/utils";
 
 interface SearchPanelProps {
@@ -150,7 +150,7 @@ export function SearchPanel({ path, sheet, focusSignal, seed, onJump, onClose }:
     setBusy(true);
 
     const timer = window.setTimeout(() => {
-      searchWorkbook(path, query, scope === "sheet" ? sheet : null, {
+      searchWorkbook(sheetRefOf(path, sheet), query, scope, {
         caseSensitive,
         wholeCell,
         regex: regexMode,

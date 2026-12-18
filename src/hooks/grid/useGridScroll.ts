@@ -5,7 +5,7 @@ import { sheetIdentity } from "@/lib/data/excel";
 import type { ScrollPos, Size } from "@/lib/core/geometry";
 import type { SheetView, SheetViews } from "@/lib/model/sheetView";
 import { MAX_ZOOM, MIN_ZOOM } from "@/lib/ui/zoom";
-import type { GridMetrics, ViewportRefs } from "@/hooks/grid/gridShared";
+import type { GridMetrics, SheetRef, ViewportRefs } from "@/hooks/grid/gridShared";
 
 export interface UseGridScrollOptions {
   viewport: ViewportRefs;
@@ -13,8 +13,7 @@ export interface UseGridScrollOptions {
   scrollRef: RefObject<ScrollPos>;
   /** Where each sheet of each workbook was left scrolled. */
   views: SheetViews;
-  path: string;
-  sheet: string;
+  sheetRef: SheetRef;
   zoom: number;
   /** The zoom the reader asked for. */
   onZoom: (percent: number) => void;
@@ -52,8 +51,7 @@ export function useGridScroll({
   viewport: { viewportRef, zoomRef },
   scrollRef,
   views,
-  path,
-  sheet,
+  sheetRef: { path, sheet },
   zoom,
   onZoom,
   paintRef,

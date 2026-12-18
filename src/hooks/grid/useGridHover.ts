@@ -10,6 +10,7 @@ import {
   LINE_HEIGHT,
   cellKey,
   spanAt,
+  type Extent,
   type Hit,
 } from "@/lib/core/gridMetrics";
 import type { GridMetrics, SheetLookups, ViewportRefs } from "@/hooks/grid/gridShared";
@@ -49,7 +50,7 @@ export interface UseGridHoverOptions {
   metrics: GridMetrics;
   freeze: Freeze;
   /** The sheet's column count, for the note index's keys. */
-  sheetColCount: number;
+  sheetExtent: Pick<Extent, "cols">;
   lookups: SheetLookups;
   fontFamily: string | null;
   fontSize: number;
@@ -75,7 +76,7 @@ export function useGridHover({
   scrollRef,
   metrics: { headerW, headerH, cols, rows, displayOfRow },
   freeze,
-  sheetColCount,
+  sheetExtent: { cols: sheetColCount },
   lookups: { mergeAt, cellAt, styleAt },
   fontFamily,
   fontSize,

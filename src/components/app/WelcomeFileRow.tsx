@@ -46,6 +46,7 @@ import { copyText } from "@/lib/ui/clipboard";
 import { readTreeRoots, relativeUnderRoots } from "@/lib/data/fileTree";
 import { folderName } from "@/lib/data/recent";
 import type { HomeColumns } from "@/lib/ui/homeColumns";
+import type { TableRow } from "@/hooks/app/useHomeEntries";
 import type { HomeSort, HomeSortKey } from "@/lib/ui/homeSort";
 import { cn } from "@/lib/ui/utils";
 
@@ -154,47 +155,38 @@ export function HeaderCell({
  * off the page. The name is the link; the folder gives way when the row runs
  * out, since two workbooks of the same name are told apart by nothing else.
  */
-export function FileRow({
-  path,
-  name,
-  dir,
-  missing,
-  pinned,
-  listed,
-  modified,
-  size,
-  gridStyle,
-  onOpen,
-  onContextMenu,
-  onToggle,
-  onForget,
-  onRefresh,
-  selected,
-  onSelect,
-  density,
-}: {
-  path: string;
-  name: string;
-  dir: boolean;
-  missing: boolean;
-  pinned: boolean;
-  /** A recent or pinned entry, which carries the quick remove and the menu. */
-  listed: boolean;
-  modified: string;
-  size: string;
-  /** The shared column widths, so the header and every row line up. */
-  gridStyle: CSSProperties;
+/** One row's selection and activation, as DetailsView wires it to the page. */
+export interface FileRowInteraction {
   /** Opens the row — or, for a workbook in a multi-selection, the selection. */
   onOpen: () => void;
   /** Right-clicking a row outside the selection selects it first. */
   onContextMenu: () => void;
+  /** The row is among the selected ones. */
+  selected: boolean;
+  onSelect: (event: ReactMouseEvent) => void;
+}
+
+export function FileRow({
+  row: { path, name, dir, missing, pinned, listed },
+  modified,
+  size,
+  gridStyle,
+  interaction: { onOpen, onContextMenu, selected, onSelect },
+  onToggle,
+  onForget,
+  onRefresh,
+  density,
+}: {
+  row: TableRow;
+  modified: string;
+  size: string;
+  /** The shared column widths, so the header and every row line up. */
+  gridStyle: CSSProperties;
+  interaction: FileRowInteraction;
   onToggle: (path: string) => void;
   onForget: (path: string) => void;
   /** Reads the folder the row sits in again; only while browsing one. */
   onRefresh?: () => void;
-  /** The row is among the selected ones. */
-  selected: boolean;
-  onSelect: (event: ReactMouseEvent) => void;
   /** The details size the Ctrl+wheel has climbed to. */
   density: "small" | "medium" | "large";
 }) {
