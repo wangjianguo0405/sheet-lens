@@ -108,6 +108,23 @@ export function FileTabs({
   // not change when it does — so the observer above never hears about it.
   useEffect(sync, [tabs, sync]);
 
+  // The strip's native scrollbar stays hidden so it never takes height from
+  // the tabs; a wheel over them scrolls them sideways instead.
+  useEffect(() => {
+    const node = strip.current;
+    if (!node) return;
+    const onWheel = (event: WheelEvent) => {
+      if (node.scrollWidth <= node.clientWidth) return;
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (delta === 0) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientWidth : 1;
+      event.preventDefault();
+      node.scrollLeft += delta * unit;
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => node.removeEventListener("wheel", onWheel);
+  }, []);
+
   // While a tab is being dragged, the whole document takes the closed hand:
   // the pointer crosses the grid and the ribbon, which set cursors of their
   // own, and only a rule over everything keeps it.
@@ -417,7 +434,7 @@ export function FileTabs({
         // Padding at either end keeps the edge tabs' feet inside the scroll
         // clip: the first and last tab's quarter-circle feet reach outside the
         // tab itself, and an overflow container would cut them off.
-        className="flex min-w-0 flex-1 items-stretch overflow-x-auto px-2.5"
+        className="flex min-w-0 flex-1 items-stretch overflow-x-auto px-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab, index) => (
           <FileTabItem

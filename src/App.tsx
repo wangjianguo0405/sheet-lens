@@ -787,24 +787,28 @@ export default function App() {
               <div className="flex min-h-0 flex-1 items-center justify-center">
                 <p className="text-xs text-muted-foreground">{t("app.noSheets")}</p>
               </div>
-            ) : (
-              <div className="min-h-0 flex-1">
-                <Welcome
-                  onOpen={handleOpen}
-                  onForgetFile={handleForgetRecent}
-                  recentFiles={recentFiles}
-                  missingFiles={missingFiles}
-                  onOpenRecent={handleOpenRecent}
-                  onFolderPicked={rememberFolder}
-                  error={error}
-                  sidebarWidth={treeWidth}
-                  onStartSidebarResize={(event) => startPanelDrag("fileTree", event)}
-                  onOpenSettings={() => openSettings("general")}
-                  onOpenUpdates={() => openSettings("changelog")}
-                  updateAvailable={updater.updateAvailable}
-                />
-              </div>
-            )}
+            ) : null}
+
+            {/* The start page stays mounted behind a workbook, only hidden, so
+                its loaded rows, scroll, selection and browsed folder come back
+                as they were left instead of being read again from scratch. */}
+            <div className={active ? "hidden" : "min-h-0 flex-1"}>
+              <Welcome
+                hidden={active !== null}
+                onOpen={handleOpen}
+                onForgetFile={handleForgetRecent}
+                recentFiles={recentFiles}
+                missingFiles={missingFiles}
+                onOpenPaths={(paths) => void openPaths(paths)}
+                onFolderPicked={rememberFolder}
+                error={error}
+                sidebarWidth={treeWidth}
+                onStartSidebarResize={(event) => startPanelDrag("fileTree", event)}
+                onOpenSettings={() => openSettings("general")}
+                onOpenUpdates={() => openSettings("changelog")}
+                updateAvailable={updater.updateAvailable}
+              />
+            </div>
           </div>
         </div>
 

@@ -15,7 +15,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -161,7 +165,7 @@ export function FileRow({
   size,
   gridStyle,
   onOpen,
-  onEnter,
+  onContextMenu,
   onToggle,
   onForget,
   onRefresh,
@@ -180,16 +184,17 @@ export function FileRow({
   size: string;
   /** The shared column widths, so the header and every row line up. */
   gridStyle: CSSProperties;
-  onOpen: (path: string) => void;
-  /** A folder row opens into the page rather than into a tab. */
-  onEnter: (path: string) => void;
+  /** Opens the row — or, for a workbook in a multi-selection, the selection. */
+  onOpen: () => void;
+  /** Right-clicking a row outside the selection selects it first. */
+  onContextMenu: () => void;
   onToggle: (path: string) => void;
   onForget: (path: string) => void;
   /** Reads the folder the row sits in again; only while browsing one. */
   onRefresh?: () => void;
-  /** The row a click last landed on; a double click opens it. */
+  /** The row is among the selected ones. */
   selected: boolean;
-  onSelect: () => void;
+  onSelect: (event: ReactMouseEvent) => void;
   /** The details size the Ctrl+wheel has climbed to. */
   density: "small" | "medium" | "large";
 }) {
@@ -211,13 +216,14 @@ export function FileRow({
   const copyPath = () => copy(path);
   const copyName = () => copy(name);
   const copyRelative = () => copy(relativeUnderRoots(readTreeRoots(), path) ?? path);
-  const open = () => (dir ? onEnter(path) : onOpen(path));
+  const open = onOpen;
   const reveal = () => void revealItemInDir(path).catch(() => toast.error(t("toast.openFailed")));
 
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
+          data-home-row={path}
           className={cn(
             GRID,
             "group border-b border-border/60 px-3",
@@ -227,6 +233,7 @@ export function FileRow({
           style={gridStyle}
           onClick={onSelect}
           onDoubleClick={open}
+          onContextMenu={onContextMenu}
         >
           <button
             type="button"
@@ -235,7 +242,7 @@ export function FileRow({
               // A keyboard activation is a click with no pointer behind it:
               // Enter opens, a single mouse click only selects, as Explorer's do.
               if (event.detail === 0) open();
-              else onSelect();
+              else onSelect(event);
             }}
             title={missing ? t("toolbar.missing", { path }) : path}
             className="flex min-w-0 items-center gap-2 text-left"

@@ -1,4 +1,9 @@
-import { type CSSProperties, useMemo, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  useMemo,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -27,7 +32,7 @@ export function DetailsView({
   selected,
   onSelect,
   onOpen,
-  onEnter,
+  onContextMenu,
   onToggle,
   onForget,
   onRefresh,
@@ -39,10 +44,10 @@ export function DetailsView({
   sort: HomeSort;
   onSort: (column: HomeSortKey) => void;
   density: "small" | "medium" | "large";
-  selected: string | null;
-  onSelect: (path: string) => void;
-  onOpen: (path: string) => void;
-  onEnter: (path: string) => void;
+  selected: ReadonlySet<string>;
+  onSelect: (row: TableRow, event: ReactMouseEvent) => void;
+  onOpen: (row: TableRow) => void;
+  onContextMenu: (row: TableRow) => void;
   onToggle: (path: string) => void;
   onForget: (path: string) => void;
   onRefresh?: () => void;
@@ -106,13 +111,13 @@ export function DetailsView({
           modified={dateLabel(dateFormat, meta[row.path]?.modified)}
           size={row.dir ? "—" : sizeLabel(meta[row.path]?.size)}
           gridStyle={gridStyle}
-          onOpen={onOpen}
-          onEnter={onEnter}
+          onOpen={() => onOpen(row)}
+          onContextMenu={() => onContextMenu(row)}
           onToggle={onToggle}
           onForget={onForget}
           onRefresh={onRefresh}
-          selected={selected === row.path}
-          onSelect={() => onSelect(row.path)}
+          selected={selected.has(row.path)}
+          onSelect={(event) => onSelect(row, event)}
           density={density}
         />
       ))}
@@ -127,12 +132,14 @@ function FileListEntry({
   selected,
   onSelect,
   onOpen,
+  onContextMenu,
 }: {
   row: TableRow;
   density: "small" | "medium" | "large";
   selected: boolean;
-  onSelect: () => void;
+  onSelect: (event: ReactMouseEvent) => void;
   onOpen: () => void;
+  onContextMenu: () => void;
 }) {
   const spacing =
     density === "small"
@@ -145,9 +152,11 @@ function FileListEntry({
     <div
       role="option"
       aria-selected={selected}
+      data-home-row={row.path}
       title={row.path}
       onClick={onSelect}
       onDoubleClick={onOpen}
+      onContextMenu={onContextMenu}
       className={cn(
         "flex min-w-0 items-center gap-1.5 rounded-sm px-1.5",
         spacing,
@@ -167,20 +176,24 @@ function FileTile({
   selected,
   onSelect,
   onOpen,
+  onContextMenu,
 }: {
   row: TableRow;
   iconSize: number;
   selected: boolean;
-  onSelect: () => void;
+  onSelect: (event: ReactMouseEvent) => void;
   onOpen: () => void;
+  onContextMenu: () => void;
 }) {
   return (
     <div
       role="option"
       aria-selected={selected}
+      data-home-row={row.path}
       title={row.path}
       onClick={onSelect}
       onDoubleClick={onOpen}
+      onContextMenu={onContextMenu}
       className={cn(
         "flex min-w-0 flex-col items-center gap-1.5 rounded-sm px-2 py-2 text-center",
         selected ? "bg-accent/60" : "hover:bg-accent/40",
@@ -208,12 +221,14 @@ export function ListView({
   selected,
   onSelect,
   onOpen,
+  onContextMenu,
 }: {
   rows: TableRow[];
   density: "small" | "medium" | "large";
-  selected: string | null;
-  onSelect: (path: string) => void;
+  selected: ReadonlySet<string>;
+  onSelect: (row: TableRow, event: ReactMouseEvent) => void;
   onOpen: (row: TableRow) => void;
+  onContextMenu: (row: TableRow) => void;
 }) {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-3 gap-y-0.5 pb-3">
@@ -222,9 +237,10 @@ export function ListView({
           key={row.path}
           row={row}
           density={density}
-          selected={selected === row.path}
-          onSelect={() => onSelect(row.path)}
+          selected={selected.has(row.path)}
+          onSelect={(event) => onSelect(row, event)}
           onOpen={() => onOpen(row)}
+          onContextMenu={() => onContextMenu(row)}
         />
       ))}
     </div>
@@ -238,12 +254,14 @@ export function TilesView({
   selected,
   onSelect,
   onOpen,
+  onContextMenu,
 }: {
   rows: TableRow[];
   iconSize: number;
-  selected: string | null;
-  onSelect: (path: string) => void;
+  selected: ReadonlySet<string>;
+  onSelect: (row: TableRow, event: ReactMouseEvent) => void;
   onOpen: (row: TableRow) => void;
+  onContextMenu: (row: TableRow) => void;
 }) {
   return (
     <div
@@ -255,9 +273,10 @@ export function TilesView({
           key={row.path}
           row={row}
           iconSize={iconSize}
-          selected={selected === row.path}
-          onSelect={() => onSelect(row.path)}
+          selected={selected.has(row.path)}
+          onSelect={(event) => onSelect(row, event)}
           onOpen={() => onOpen(row)}
+          onContextMenu={() => onContextMenu(row)}
         />
       ))}
     </div>

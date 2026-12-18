@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { WelcomeCrumbs, type Trail } from "@/components/app/WelcomeCrumbs";
@@ -23,7 +29,8 @@ interface WelcomeProps {
   onForgetFile: (path: string) => void;
   /** Those of them the last attempt to open failed on, shown greyed. */
   missingFiles: string[];
-  onOpenRecent: (path: string) => void;
+  /** Opens one or more workbooks as tabs, in order. */
+  onOpenPaths: (paths: string[]) => void;
   /** A folder picked in the page's tree, which the app's open dialogs start in. */
   onFolderPicked: (path: string) => void;
   error: string | null;
@@ -34,6 +41,8 @@ interface WelcomeProps {
   onOpenSettings: () => void;
   /** Opens the update management section from the sidebar's update mark. */
   onOpenUpdates: () => void;
+  /** Whether a workbook is covering the page; it stays mounted behind it. */
+  hidden: boolean;
   /** Whether a newer release is waiting; the update mark says so. */
   updateAvailable: boolean;
 }
@@ -55,13 +64,14 @@ export function Welcome({
   recentFiles,
   onForgetFile,
   missingFiles,
-  onOpenRecent,
+  onOpenPaths,
   onFolderPicked,
   error,
   sidebarWidth,
   onStartSidebarResize,
   onOpenSettings,
   onOpenUpdates,
+  hidden,
   updateAvailable,
 }: WelcomeProps) {
   const { t } = useTranslation();
@@ -88,9 +98,21 @@ export function Welcome({
   const [trail, setTrail] = useState<Trail>(() =>
     spot.folder ? { paths: [spot.folder], at: 0 } : { paths: [], at: -1 },
   );
-  /** The row a click last landed on, as Explorer keeps one; a double click opens it. */
-  const [selected, setSelected] = useState<string | null>(null);
-  useEffect(() => setSelected(null), [folder, list]);
+  /** The rows a click picked; Ctrl and Shift add to or extend them. */
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  /** The row a Shift+click measures its range from. */
+  const [anchor, setAnchor] = useState<string | null>(null);
+  /**
+   * The multi-selection the first click of a double click collapsed. A double
+   * click on a row that was part of it opens the whole selection, as Explorer's
+   * table does.
+   */
+  const collapsedSelection = useRef<{ path: string; selection: Set<string> } | null>(null);
+  useEffect(() => {
+    setSelected(new Set());
+    setAnchor(null);
+    collapsedSelection.current = null;
+  }, [folder, list]);
   /** How the list is drawn: the details table, a compact list, or icons. */
   const [view, setView] = useState<HomeView>(readHomeView);
   useEffect(() => storeHomeView(view), [view]);
@@ -123,9 +145,58 @@ export function Welcome({
     pinnedFiles,
     missingFiles,
   });
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const onOpenPathsRef = useRef(onOpenPaths);
+  onOpenPathsRef.current = onOpenPaths;
 
   const togglePinned = (path: string) =>
     setPinnedFiles(pinned.has(path) ? unpinFile(path) : pinFile(path));
+
+  const selectRow = (row: TableRow, event: ReactMouseEvent) => {
+    const additive = event.ctrlKey || event.metaKey;
+    const extend = event.shiftKey;
+    if (extend && anchor !== null) {
+      const from = rows.findIndex((one) => one.path === anchor);
+      const to = rows.findIndex((one) => one.path === row.path);
+      if (from >= 0 && to >= 0) {
+        const [lo, hi] = from < to ? [from, to] : [to, from];
+        const range = rows.slice(lo, hi + 1).map((one) => one.path);
+        setSelected((current) => new Set(additive ? [...current, ...range] : range));
+        collapsedSelection.current = null;
+        return;
+      }
+    }
+    if (additive) {
+      setSelected((current) => {
+        const next = new Set(current);
+        if (next.has(row.path)) next.delete(row.path);
+        else next.add(row.path);
+        return next;
+      });
+      setAnchor(row.path);
+      collapsedSelection.current = null;
+      return;
+    }
+    if (event.detail === 1) {
+      collapsedSelection.current =
+        selected.has(row.path) && selected.size > 1
+          ? { path: row.path, selection: selected }
+          : null;
+    }
+    setSelected(new Set([row.path]));
+    setAnchor(row.path);
+  };
+
+  /** Right-clicking outside the selection selects that row alone first. */
+  const contextRow = (row: TableRow) => {
+    if (selected.has(row.path)) return;
+    collapsedSelection.current = null;
+    setSelected(new Set([row.path]));
+    setAnchor(row.path);
+  };
 
   /**
    * A refresh in the sidebar's tree reads the folder again for the tree; when
@@ -140,10 +211,33 @@ export function Welcome({
     if (shown === key || underFolder(key, shown)) refresh();
   };
 
-  /** Opens a row: a folder into the page, a workbook into a tab. */
+  /** Opens a row: a folder into the page, a workbook (or the selected ones) into tabs. */
   const openRow = (row: TableRow) => {
-    if (row.dir) selectFolder(row.path);
-    else onOpenRecent(row.path);
+    if (row.dir) {
+      selectFolder(row.path);
+      return;
+    }
+    const collapsed = collapsedSelection.current;
+    collapsedSelection.current = null;
+    if (collapsed && collapsed.path === row.path) {
+      setSelected(collapsed.selection);
+      setAnchor(row.path);
+      const paths = rows
+        .filter((one) => !one.dir && collapsed.selection.has(one.path))
+        .map((one) => one.path);
+      if (paths.length > 0) {
+        onOpenPaths(paths);
+        return;
+      }
+    }
+    if (!selected.has(row.path)) {
+      setSelected(new Set([row.path]));
+      setAnchor(row.path);
+      onOpenPaths([row.path]);
+      return;
+    }
+    const paths = rows.filter((one) => !one.dir && selected.has(one.path)).map((one) => one.path);
+    onOpenPaths(paths.length > 0 ? paths : [row.path]);
   };
 
   /** Shows a folder's contents in the table; the tree highlights it too. */
@@ -178,6 +272,7 @@ export function Welcome({
    * of its own history.
    */
   useEffect(() => {
+    if (hidden) return;
     const onMouseDown = (event: MouseEvent) => {
       if (event.button !== 3 && event.button !== 4) return;
       event.preventDefault();
@@ -187,10 +282,149 @@ export function Welcome({
     return () => window.removeEventListener("mousedown", onMouseDown);
     // The step reads the trail; everything else it closes over is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trail]);
+  }, [trail, hidden]);
+
+  /** Ctrl+A selects every row, Enter opens the selected workbooks. */
+  useEffect(() => {
+    if (hidden) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest("input, textarea, [contenteditable], [role='dialog']")
+      )
+        return;
+      if (
+        event.key === "Enter" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        if (
+          target instanceof Element &&
+          target.closest("button, a, select, [role='menu'], [role='menuitem']")
+        )
+          return;
+        const paths = rowsRef.current
+          .filter((row) => !row.dir && selectedRef.current.has(row.path))
+          .map((row) => row.path);
+        if (paths.length === 0) return;
+        event.preventDefault();
+        onOpenPathsRef.current(paths);
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== "a") return;
+      const visible = rowsRef.current;
+      if (visible.length === 0) return;
+      event.preventDefault();
+      collapsedSelection.current = null;
+      setSelected(new Set(visible.map((row) => row.path)));
+      setAnchor(visible[0].path);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hidden]);
 
   /** The scrolling list: Ctrl+wheel changes the view there, as Explorer's does. */
   const listRef = useRef<HTMLDivElement>(null);
+  /** The box drawn while the left button drags across the list. */
+  const marqueeRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * A left-button drag across the rows selects every row the box passes over,
+   * as Explorer's list does. Ctrl adds the box's rows to the selection instead
+   * of replacing it.
+   */
+  const startMarquee = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const list = listRef.current;
+    if (!list) return;
+    const box = list.getBoundingClientRect();
+    // The native scrollbars are the list's own to drag.
+    if (
+      event.clientX >= box.left + list.clientWidth ||
+      event.clientY >= box.top + list.clientHeight
+    )
+      return;
+    const additive = event.ctrlKey || event.metaKey;
+    const drag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      dragging: false,
+      lastKey: "\u0000",
+      base: additive ? new Set(selected) : new Set<string>(),
+      rows: Array.from(list.querySelectorAll<HTMLElement>("[data-home-row]")).map((el) => ({
+        path: el.dataset.homeRow ?? "",
+        rect: el.getBoundingClientRect(),
+      })),
+    };
+    const overlay = marqueeRef.current;
+    const swallowClick = (click: MouseEvent) => {
+      click.preventDefault();
+      click.stopPropagation();
+    };
+    const onMove = (move: PointerEvent) => {
+      if (move.pointerId !== drag.pointerId) return;
+      const dx = move.clientX - drag.startX;
+      const dy = move.clientY - drag.startY;
+      if (!drag.dragging) {
+        if (Math.hypot(dx, dy) < 4) return;
+        drag.dragging = true;
+        collapsedSelection.current = null;
+        // The release at the end is a selection gesture, not a click on the
+        // row or one of its buttons.
+        window.addEventListener("click", swallowClick, { capture: true, once: true });
+        try {
+          list.setPointerCapture(drag.pointerId);
+        } catch {
+          // A pointer that has already gone cannot be captured.
+        }
+      }
+      const left = Math.min(drag.startX, move.clientX);
+      const right = Math.max(drag.startX, move.clientX);
+      const top = Math.min(drag.startY, move.clientY);
+      const bottom = Math.max(drag.startY, move.clientY);
+      if (overlay) {
+        overlay.style.display = "block";
+        overlay.style.left = `${left}px`;
+        overlay.style.top = `${top}px`;
+        overlay.style.width = `${right - left}px`;
+        overlay.style.height = `${bottom - top}px`;
+      }
+      const hit = drag.rows.filter(
+        ({ rect }) =>
+          rect.right > left && rect.left < right && rect.bottom > top && rect.top < bottom,
+      );
+      const next = new Set(drag.base);
+      for (const row of hit) next.add(row.path);
+      const key = [...next].join("\n");
+      if (key === drag.lastKey) return;
+      drag.lastKey = key;
+      setSelected(next);
+      if (hit.length > 0) setAnchor(hit[0].path);
+    };
+    const finish = (up: PointerEvent) => {
+      if (up.pointerId !== drag.pointerId) return;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      if (overlay) overlay.style.display = "none";
+      if (drag.dragging) {
+        // Let the release's click be swallowed before taking the listener off.
+        window.setTimeout(() => {
+          window.removeEventListener("click", swallowClick, { capture: true });
+        }, 0);
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+  };
+
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
@@ -253,7 +487,7 @@ export function Welcome({
         onShowList={showList}
         folder={folder}
         onSelectFolder={selectFolder}
-        onOpenRecent={onOpenRecent}
+        onOpenRecent={(path) => onOpenPaths([path])}
         width={sidebarWidth}
         onOpenSettings={onOpenSettings}
         onOpenUpdates={onOpenUpdates}
@@ -295,7 +529,11 @@ export function Welcome({
 
         {/* The rows scroll, not the page: the search, the tabs and the column
             heads stay put, the way a file manager's list keeps its heads. */}
-        <div ref={listRef} className="mt-2 min-h-0 flex-1 overflow-auto">
+        <div
+          ref={listRef}
+          onPointerDown={startMarquee}
+          className="mt-2 min-h-0 flex-1 overflow-auto"
+        >
           {rows.length === 0 ? (
             <p className="py-12 text-center text-xs text-muted-foreground">{emptyLabel}</p>
           ) : view === "details" || view === "detailsMedium" || view === "detailsLarge" ? (
@@ -308,9 +546,9 @@ export function Welcome({
               onSort={(key) => setSort((current) => nextHomeSort(current, key))}
               density={rowSize}
               selected={selected}
-              onSelect={setSelected}
-              onOpen={onOpenRecent}
-              onEnter={selectFolder}
+              onSelect={selectRow}
+              onOpen={openRow}
+              onContextMenu={contextRow}
               onToggle={togglePinned}
               onForget={forget}
               onRefresh={folder ? refresh : undefined}
@@ -320,20 +558,28 @@ export function Welcome({
               rows={rows}
               density={listSize}
               selected={selected}
-              onSelect={setSelected}
+              onSelect={selectRow}
               onOpen={openRow}
+              onContextMenu={contextRow}
             />
           ) : (
             <TilesView
               rows={rows}
               iconSize={iconSize}
               selected={selected}
-              onSelect={setSelected}
+              onSelect={selectRow}
               onOpen={openRow}
+              onContextMenu={contextRow}
             />
           )}
         </div>
       </main>
+      <div
+        ref={marqueeRef}
+        aria-hidden
+        className="pointer-events-none fixed z-50 border border-[#107C41] bg-[#107C41]/10"
+        style={{ display: "none" }}
+      />
     </div>
   );
 }
