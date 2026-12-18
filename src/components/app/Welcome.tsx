@@ -27,8 +27,6 @@ interface WelcomeProps {
   /** A folder picked in the page's tree, which the app's open dialogs start in. */
   onFolderPicked: (path: string) => void;
   error: string | null;
-  /** Whether the sidebar draws the folder tree. */
-  treeShown: boolean;
   /** The sidebar's width, shared with the workbook's file tree panel. */
   sidebarWidth: number;
   onStartSidebarResize: (event: ReactPointerEvent<HTMLDivElement>) => void;
@@ -60,7 +58,6 @@ export function Welcome({
   onOpenRecent,
   onFolderPicked,
   error,
-  treeShown,
   sidebarWidth,
   onStartSidebarResize,
   onOpenSettings,
@@ -257,7 +254,6 @@ export function Welcome({
         folder={folder}
         onSelectFolder={selectFolder}
         onOpenRecent={onOpenRecent}
-        treeShown={treeShown}
         width={sidebarWidth}
         onOpenSettings={onOpenSettings}
         onOpenUpdates={onOpenUpdates}

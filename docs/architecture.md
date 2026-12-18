@@ -184,7 +184,6 @@ src/
 │       ├── i18n.ts                   # i18next 初始化与语言记忆
 │       ├── zoom.ts                   # 缩放范围与步进
 │       ├── focusCell.ts              # 焦点单元格的行列高亮设置
-│       ├── welcomeColumns.ts         # 起始页各列的显示开关
 │       ├── debugPanels.ts            # Ctrl+Shift+D 的调试读数开关（仅开发构建）
 │       └── utils.ts                  # cn 的出口
 └── locales/                          # 界面文案；en / zh-CN / ja 三份键名必须一致

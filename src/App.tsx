@@ -33,7 +33,7 @@ import { useAppUpdater } from "@/hooks/app/useAppUpdater";
 import { useGridReports } from "@/hooks/app/useGridReports";
 import { useSessionEdits } from "@/hooks/app/useSessionEdits";
 import { DEFAULT_ZOOM } from "@/lib/ui/zoom";
-import { readAutoUpdate, storeAutoUpdate } from "@/lib/ui/autoUpdate";
+import { readUpdatePreferences, storeUpdatePreferences } from "@/lib/ui/autoUpdate";
 import type { ViewMode } from "@/lib/core/viewMode";
 import { useUndo, type SessionSnapshot, type UndoTabState } from "@/hooks/app/useUndo";
 import { useShortcuts } from "@/hooks/app/useShortcuts";
@@ -49,8 +49,6 @@ export default function App() {
     setFocusCell,
     treeShown,
     setTreeShown,
-    welcomeColumns,
-    setWelcomeColumns,
     sheetListWidth,
     treeWidth,
     searchWidth,
@@ -59,8 +57,8 @@ export default function App() {
     startPanelDrag,
     startSheetBarDrag,
   } = usePanels();
-  const [autoUpdate, setAutoUpdate] = useState(readAutoUpdate);
-  const updater = useAppUpdater(i18n.language, autoUpdate);
+  const [updatePreferences, setUpdatePreferences] = useState(readUpdatePreferences);
+  const updater = useAppUpdater(i18n.language, updatePreferences);
   const {
     searchOpen,
     setSearchOpen,
@@ -524,10 +522,6 @@ export default function App() {
                   onCloseWorkbook={handleCloseWorkbook}
                   fileTreeOpen={treeShown}
                   onToggleFileTree={() => setTreeShown((shown) => !shown)}
-                  welcomeTreeOpen={welcomeColumns.tree}
-                  onToggleWelcomeTree={() =>
-                    setWelcomeColumns((columns) => ({ ...columns, tree: !columns.tree }))
-                  }
                   sidebarOpen={panels.list}
                   onToggleSidebar={() => togglePanel("list")}
                   sheetTabsOpen={panels.tabs}
@@ -803,7 +797,6 @@ export default function App() {
                   onOpenRecent={handleOpenRecent}
                   onFolderPicked={rememberFolder}
                   error={error}
-                  treeShown={welcomeColumns.tree}
                   sidebarWidth={treeWidth}
                   onStartSidebarResize={(event) => startPanelDrag("fileTree", event)}
                   onOpenSettings={() => openSettings("general")}
@@ -843,8 +836,8 @@ export default function App() {
           setSettingsOpen={setSettingsOpen}
           settingsSection={settingsSection}
           updater={updater}
-          autoUpdate={autoUpdate}
-          onToggleAutoUpdate={(on) => setAutoUpdate(storeAutoUpdate(on))}
+          updatePreferences={updatePreferences}
+          onChangeUpdatePreferences={(next) => setUpdatePreferences(storeUpdatePreferences(next))}
           shortcutsOpen={shortcutsOpen}
           setShortcutsOpen={setShortcutsOpen}
         />

@@ -4,7 +4,6 @@ import {
   File,
   FolderOpen,
   FolderTree,
-  House,
   Keyboard,
   Menu,
   PanelBottom,
@@ -19,7 +18,6 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuSub,
@@ -66,9 +64,6 @@ interface AppMenuProps {
   onToggleSidebar: () => void;
   sheetTabsOpen: boolean;
   onToggleSheetTabs: () => void;
-  /** The start page's sidebar tree; its switch is separate from the workbook's. */
-  welcomeTreeOpen: boolean;
-  onToggleWelcomeTree: () => void;
   /** Opens the keyboard-shortcut reference. */
   onShowShortcuts: () => void;
 }
@@ -95,8 +90,6 @@ export function AppMenu({
   onToggleSidebar,
   sheetTabsOpen,
   onToggleSheetTabs,
-  welcomeTreeOpen,
-  onToggleWelcomeTree,
   onShowShortcuts,
 }: AppMenuProps) {
   const { t } = useTranslation();
@@ -200,8 +193,7 @@ export function AppMenu({
         </DropdownMenuSub>
 
         {/* Each View entry is a panel, ticked while it shows. The panels a
-            screen does not draw are greyed. The start page's tree is a switch
-            of its own, so it sits under its own heading. */}
+            screen does not draw are greyed. */}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger className="text-xs" icon={<Eye />}>
             {t("toolbar.view")}
@@ -234,16 +226,6 @@ export function AppMenu({
             >
               <PanelBottom />
               {t("toolbar.sheetTabs")}
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-[10px]">{t("toolbar.home")}</DropdownMenuLabel>
-            <DropdownMenuCheckboxItem
-              className="text-xs"
-              checked={welcomeTreeOpen}
-              onCheckedChange={onToggleWelcomeTree}
-            >
-              <House />
-              {t("toolbar.fileTree")}
             </DropdownMenuCheckboxItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>

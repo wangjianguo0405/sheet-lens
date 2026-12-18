@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { AppUpdater } from "@/hooks/app/useAppUpdater";
 import { isNewerVersion, listReleases, type ReleaseNote } from "@/lib/data/update";
+import { UPDATE_INTERVAL_HOURS, type UpdatePreferences } from "@/lib/ui/autoUpdate";
 import { LOCALES, setLocale, type Locale } from "@/lib/ui/i18n";
 import { cn } from "@/lib/ui/utils";
 
@@ -40,9 +41,9 @@ interface SettingsDialogProps {
   /** The section to show when the page opens, from whichever button asked for it. */
   initialSection?: SettingsSection;
   updater: AppUpdater;
-  /** Whether updates are checked and downloaded automatically, and the switch for it. */
-  autoUpdate: boolean;
-  onToggleAutoUpdate: (on: boolean) => void;
+  /** How updates are checked and downloaded in the background, and the switches for it. */
+  updatePreferences: UpdatePreferences;
+  onChangeUpdatePreferences: (preferences: UpdatePreferences) => void;
 }
 
 /**
@@ -55,8 +56,8 @@ export function SettingsDialog({
   onOpenChange,
   initialSection = "general",
   updater,
-  autoUpdate,
-  onToggleAutoUpdate,
+  updatePreferences,
+  onChangeUpdatePreferences,
 }: SettingsDialogProps) {
   const { t, i18n } = useTranslation();
   const [section, setSection] = useState<SettingsSection>("general");
@@ -116,7 +117,7 @@ export function SettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogTitle className="sr-only">{t("settings.title")}</DialogTitle>
-        <div className="flex h-[28rem]">
+        <div className="flex h-[32rem]">
           <aside className="flex w-48 shrink-0 flex-col gap-0.5 border-r border-border bg-muted/30 p-2">
             <span className="px-2 pt-1 pb-2 text-base font-semibold">{t("settings.title")}</span>
             {sections.map(({ key, icon }) => (
@@ -306,6 +307,80 @@ export function SettingsDialog({
                   </div>
                 )}
 
+                <div className="divide-y divide-border rounded-md border border-border">
+                  <div className="flex items-start justify-between gap-6 px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="text-xs">{t("settings.autoCheck")}</div>
+                      <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                        {t("settings.autoCheckHint")}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={updatePreferences.check}
+                      onChange={(on) =>
+                        onChangeUpdatePreferences({ ...updatePreferences, check: on })
+                      }
+                      label={t("settings.autoCheck")}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-6 px-3 py-2">
+                    <span
+                      className={cn("text-xs", !updatePreferences.check && "text-muted-foreground")}
+                    >
+                      {t("settings.checkInterval")}
+                    </span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 gap-1.5 text-xs"
+                          disabled={!updatePreferences.check}
+                        >
+                          {t("settings.everyHours", { count: updatePreferences.intervalHours })}
+                          <ChevronDown className="size-3 opacity-60" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="min-w-32">
+                        <DropdownMenuRadioGroup
+                          value={String(updatePreferences.intervalHours)}
+                          onValueChange={(value) =>
+                            onChangeUpdatePreferences({
+                              ...updatePreferences,
+                              intervalHours: Number(value),
+                            })
+                          }
+                        >
+                          {UPDATE_INTERVAL_HOURS.map((hours) => (
+                            <DropdownMenuRadioItem
+                              key={hours}
+                              value={String(hours)}
+                              className="text-xs"
+                            >
+                              {t("settings.everyHours", { count: hours })}
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                  <div className="flex items-start justify-between gap-6 px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="text-xs">{t("settings.autoDownload")}</div>
+                      <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                        {t("settings.autoDownloadHint")}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={updatePreferences.download}
+                      onChange={(on) =>
+                        onChangeUpdatePreferences({ ...updatePreferences, download: on })
+                      }
+                      label={t("settings.autoDownload")}
+                    />
+                  </div>
+                </div>
+
                 <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
                   {releasesError && <p className="text-xs text-destructive">{releasesError}</p>}
                   {!releases && !releasesError && (
@@ -367,20 +442,6 @@ export function SettingsDialog({
                 <div className="flex items-center justify-between gap-3 border-b border-border pb-4 text-sm">
                   <span>{t("settings.version")}</span>
                   <span className="text-muted-foreground">{version ?? "—"}</span>
-                </div>
-
-                <div className="flex items-start justify-between gap-6 border-b border-border pb-4">
-                  <div className="min-w-0">
-                    <div className="text-sm">{t("settings.autoCheck")}</div>
-                    <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
-                      {t("settings.autoCheckHint")}
-                    </p>
-                  </div>
-                  <Switch
-                    checked={autoUpdate}
-                    onChange={onToggleAutoUpdate}
-                    label={t("settings.autoCheck")}
-                  />
                 </div>
 
                 <div className="flex items-center justify-between gap-3 text-sm">

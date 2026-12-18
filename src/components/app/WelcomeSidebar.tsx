@@ -61,7 +61,6 @@ export function WelcomeSidebar({
   folder,
   onSelectFolder,
   onOpenRecent,
-  treeShown,
   width,
   onOpenSettings,
   onOpenUpdates,
@@ -80,8 +79,6 @@ export function WelcomeSidebar({
   folder: string | null;
   onSelectFolder: (path: string) => void;
   onOpenRecent: (path: string) => void;
-  /** Whether the open column draws the folder tree. */
-  treeShown: boolean;
   width: number;
   onOpenSettings: () => void;
   onOpenUpdates: () => void;
@@ -251,18 +248,16 @@ export function WelcomeSidebar({
           onClick={() => onShowList("pinned")}
         />
       </nav>
-      {treeShown && (
-        <div className="flex min-h-0 flex-1 flex-col border-t border-border pt-1">
-          <FileTree
-            currentPath={null}
-            onOpenFile={onOpenRecent}
-            onSelectFolder={onSelectFolder}
-            selectedPath={folder}
-            hideFiles
-            onRefreshed={onTreeRefresh}
-          />
-        </div>
-      )}
+      <div className="flex min-h-0 flex-1 flex-col border-t border-border pt-1">
+        <FileTree
+          currentPath={null}
+          onOpenFile={onOpenRecent}
+          onSelectFolder={onSelectFolder}
+          selectedPath={folder}
+          hideFiles
+          onRefreshed={onTreeRefresh}
+        />
+      </div>
       {/* The foot of the column: the app's own row, opening the settings —
         the way WPS keeps its account strip at the foot of its sidebar. */}
       <div className="mt-auto flex items-center gap-1 border-t border-border p-2">

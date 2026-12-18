@@ -4,6 +4,7 @@ import { ShortcutsDialog } from "@/components/dialogs/ShortcutsDialog";
 import { UnhideDialog, type UnhideAnchor } from "@/components/dialogs/UnhideDialog";
 import type { Target } from "@/lib/core/column";
 import type { AppUpdater } from "@/hooks/app/useAppUpdater";
+import type { UpdatePreferences } from "@/lib/ui/autoUpdate";
 
 export interface AppDialogsProps {
   gotoOpen: boolean;
@@ -24,9 +25,9 @@ export interface AppDialogsProps {
   /** The section the settings page opens on, from whichever button asked for it. */
   settingsSection: SettingsSection;
   updater: AppUpdater;
-  /** Whether updates are checked and downloaded automatically, and the switch for it. */
-  autoUpdate: boolean;
-  onToggleAutoUpdate: (on: boolean) => void;
+  /** How updates are checked and downloaded in the background, and the switches for it. */
+  updatePreferences: UpdatePreferences;
+  onChangeUpdatePreferences: (preferences: UpdatePreferences) => void;
 
   shortcutsOpen: boolean;
   setShortcutsOpen: (open: boolean) => void;
@@ -52,8 +53,8 @@ export function AppDialogs({
   setSettingsOpen,
   settingsSection,
   updater,
-  autoUpdate,
-  onToggleAutoUpdate,
+  updatePreferences,
+  onChangeUpdatePreferences,
   shortcutsOpen,
   setShortcutsOpen,
 }: AppDialogsProps) {
@@ -80,8 +81,8 @@ export function AppDialogs({
         onOpenChange={setSettingsOpen}
         initialSection={settingsSection}
         updater={updater}
-        autoUpdate={autoUpdate}
-        onToggleAutoUpdate={onToggleAutoUpdate}
+        updatePreferences={updatePreferences}
+        onChangeUpdatePreferences={onChangeUpdatePreferences}
       />
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />

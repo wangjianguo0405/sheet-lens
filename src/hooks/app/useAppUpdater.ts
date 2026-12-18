@@ -16,9 +16,8 @@ import {
   type Release,
   type UpdateStatus,
 } from "@/lib/data/update";
+import type { UpdatePreferences } from "@/lib/ui/autoUpdate";
 
-/** How often a running copy asks again, as before. */
-const RECHECK_MS = 4 * 60 * 60 * 1000;
 const POLL_MS = 500;
 
 export type UpdatePhase = "idle" | "checking" | "downloading" | "installing" | "restarting";
@@ -40,7 +39,8 @@ function newAttemptId(): string {
  * the reader to install and restart. The same split DBX uses — checking and
  * downloading are automatic when the switch is on, installing never is.
  */
-export function useAppUpdater(language: string, autoUpdate: boolean) {
+export function useAppUpdater(language: string, preferences: UpdatePreferences) {
+  const { check: autoCheck, intervalHours, download: autoDownload } = preferences;
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [release, setRelease] = useState<Release | null>(null);
   const [downloaded, setDownloaded] = useState<DownloadedUpdate | null>(null);
@@ -50,8 +50,8 @@ export function useAppUpdater(language: string, autoUpdate: boolean) {
   const [error, setError] = useState<string | null>(null);
 
   const generation = useRef(0);
-  const autoRef = useRef(autoUpdate);
-  autoRef.current = autoUpdate;
+  const autoDownloadRef = useRef(autoDownload);
+  autoDownloadRef.current = autoDownload;
   const languageRef = useRef(language);
   languageRef.current = language;
   const statusRef = useRef<UpdateStatus | null>(null);
@@ -226,7 +226,7 @@ export function useAppUpdater(language: string, autoUpdate: boolean) {
           return;
         }
         applyRelease(found);
-        if (autoRef.current) {
+        if (autoDownloadRef.current) {
           await startDownload(found.version, true);
         } else {
           setPhase("idle");
@@ -267,23 +267,24 @@ export function useAppUpdater(language: string, autoUpdate: boolean) {
     };
 
     void restore().then(() => {
-      if (cancelled || !autoRef.current) return;
+      if (cancelled || !autoCheck) return;
       void runCheck(false);
     });
-
-    if (!autoUpdate) {
-      return () => {
-        cancelled = true;
-      };
-    }
-    const timer = window.setInterval(() => {
-      if (autoRef.current) void runCheck(false);
-    }, RECHECK_MS);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
     };
-  }, [autoUpdate, language, runCheck, applyDownloaded, applyRelease]);
+  }, [autoCheck, language, runCheck, applyDownloaded, applyRelease]);
+
+  useEffect(() => {
+    if (!autoCheck) return;
+    const timer = window.setInterval(
+      () => {
+        void runCheck(false);
+      },
+      intervalHours * 60 * 60 * 1000,
+    );
+    return () => window.clearInterval(timer);
+  }, [autoCheck, intervalHours, runCheck]);
 
   const cancelDownload = useCallback(async () => {
     const current = active.current;
@@ -296,8 +297,8 @@ export function useAppUpdater(language: string, autoUpdate: boolean) {
   }, []);
 
   useEffect(() => {
-    if (!autoUpdate && active.current?.automatic) void cancelDownload();
-  }, [autoUpdate, cancelDownload]);
+    if (!autoDownload && active.current?.automatic) void cancelDownload();
+  }, [autoDownload, cancelDownload]);
 
   const checkUpdates = useCallback(async () => {
     await runCheck(true);

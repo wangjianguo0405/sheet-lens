@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { initialFocusCell, storeFocusCell } from "@/lib/ui/focusCell";
 import { initialSheetPanels, storeSheetPanels, type SheetPanels } from "@/lib/model/sheetPanels";
 import { readTreeShown, storeTreeShown } from "@/lib/data/fileTree";
-import { readWelcomeColumns, storeWelcomeColumns } from "@/lib/ui/welcomeColumns";
 
 const DEFAULT_SHEET_LIST_W = 240;
 const MIN_SHEET_LIST_W = 160;
@@ -54,8 +53,6 @@ export function usePanels() {
   const [focusCell, setFocusCell] = useState(initialFocusCell);
   /** Whether the reader's folder tree sits beside the sheet list, kept between sessions. */
   const [treeShown, setTreeShown] = useState(readTreeShown);
-  /** The start page's sidebar tree; the workbook's tree is `treeShown`. */
-  const [welcomeColumns, setWelcomeColumns] = useState(readWelcomeColumns);
   const [sheetListWidth, setSheetListWidth] = useState(DEFAULT_SHEET_LIST_W);
   const [treeWidth, setTreeWidth] = useState(DEFAULT_TREE_W);
   const [searchWidth, setSearchWidth] = useState(DEFAULT_SEARCH_W);
@@ -88,10 +85,6 @@ export function usePanels() {
   useEffect(() => {
     storeTreeShown(treeShown);
   }, [treeShown]);
-
-  useEffect(() => {
-    storeWelcomeColumns(welcomeColumns);
-  }, [welcomeColumns]);
 
   useEffect(() => {
     storeFocusCell(focusCell);
@@ -197,8 +190,6 @@ export function usePanels() {
     setFocusCell,
     treeShown,
     setTreeShown,
-    welcomeColumns,
-    setWelcomeColumns,
     sheetListWidth,
     treeWidth,
     searchWidth,
