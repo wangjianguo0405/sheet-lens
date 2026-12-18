@@ -1,144 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import {
-  Activity,
-  AlertCircle,
-  AlignCenter,
-  AlignCenterVertical,
-  AlignEndVertical,
-  AlignLeft,
-  AlignRight,
-  AlignStartVertical,
-  ArrowDown,
-  ArrowDownAZ,
-  ArrowDownUp,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  BarChart3,
-  BetweenHorizontalStart,
-  Bold,
-  Bookmark,
-  BookMarked,
-  BookOpen,
-  Calculator,
-  CalendarDays,
-  ChartSpline,
-  ChevronDown,
-  ChevronUp,
-  CircleDollarSign,
-  ClipboardPaste,
-  Columns3,
-  Copy,
-  CopyX,
-  Crosshair,
-  Eraser,
-  File,
-  FileSpreadsheet,
-  FileText,
-  FunctionSquare,
-  Funnel,
-  Grid2x2Plus,
-  Grid2x2X,
-  Highlighter,
-  Image,
-  Italic,
-  Languages,
-  LassoSelect,
-  LayoutGrid,
-  LineChart,
-  Link2,
-  ListMinus,
-  ListOrdered,
-  ListPlus,
-  Lock,
-  Maximize,
-  Merge,
-  MessageSquare,
-  MessageSquarePlus,
-  MousePointer2,
-  MoveHorizontal,
-  MoveVertical,
-  Omega,
-  Paintbrush,
-  Palette,
-  PanelTop,
-  Percent,
-  Pen,
-  PenTool,
-  Plus,
-  Printer,
-  RectangleHorizontal,
-  RefreshCw,
-  Redo2,
-  RotateCw,
-  Rows3,
-  Ruler,
-  Scaling,
-  Scissors,
-  Scan,
-  Search,
-  Settings2,
-  Shapes,
-  Shield,
-  ShieldCheck,
-  Sigma,
-  SlidersHorizontal,
-  Snowflake,
-  Sparkles,
-  SpellCheck,
-  SplitSquareHorizontal,
-  SquareArrowDown,
-  SquareCheck,
-  SquareDashed,
-  Strikethrough,
-  Superscript,
-  Table,
-  Table2,
-  TableCellsMerge,
-  TableProperties,
-  Tag,
-  TextCursorInput,
-  Trash2,
-  Type,
-  Underline,
-  Undo2,
-  Ungroup,
-  WrapText,
-  X,
-  Zap,
-  ZoomIn,
-} from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Redo2, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/shared/Hint";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { stepFontSizePx, type ActiveCellStyle, type CellFormat } from "@/lib/model/formats";
-import type { PageSetup } from "@/lib/data/excel";
-import type { ViewMode } from "@/lib/core/viewMode";
-import type { Point } from "@/lib/core/geometry";
-import { listFonts } from "@/lib/data/fonts";
-import { cn } from "@/lib/ui/utils";
-import {
-  FONT_FAMILIES,
-  BordersSplit,
-  FillColorSplit,
-  FontColorSplit,
-  FontFamilySelect,
-  Group,
-  RibbonButton,
-  RibbonCheck,
-  RibbonCombo,
-  RibbonField,
-  RibbonIcon,
-  RibbonLarge,
-  RibbonLargeMenu,
-  RibbonLargeSplit,
-  RibbonMenuButton,
-  RibbonSmall,
-  SizeBox,
-} from "@/components/app/RibbonParts";
+import { FONT_FAMILIES } from "@/components/app/RibbonParts";
 import { MiniToolbar } from "@/components/app/MiniToolbar";
+import { RibbonData } from "@/components/app/RibbonData";
+import { RibbonDraw } from "@/components/app/RibbonDraw";
+import { RibbonFormulas } from "@/components/app/RibbonFormulas";
+import { RibbonHome } from "@/components/app/RibbonHome";
+import { RibbonInsert } from "@/components/app/RibbonInsert";
+import { RibbonPageLayout } from "@/components/app/RibbonPageLayout";
+import { RibbonReview } from "@/components/app/RibbonReview";
+import { RibbonView } from "@/components/app/RibbonView";
+import type { Point } from "@/lib/core/geometry";
+import type { ViewMode } from "@/lib/core/viewMode";
+import type { PageSetup } from "@/lib/data/excel";
+import { listFonts } from "@/lib/data/fonts";
+import type { ActiveCellStyle, CellFormat } from "@/lib/model/formats";
+import { cn } from "@/lib/ui/utils";
 
 /** Whether the ribbon body is folded away, remembered across sessions. */
 const COLLAPSED_KEY = "sheetlens.ribbonCollapsed";
@@ -172,8 +53,6 @@ const TABS = [
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
-
-const ZOOMS = [50, 75, 100, 125, 150, 200];
 
 interface RibbonProps {
   /** The session's own edits, taken back and put again; greyed when empty. */
@@ -245,9 +124,10 @@ interface RibbonProps {
  * yet keep their place and are greyed, so the strip reads the same as Excel's
  * and lights up a tile at a time as the commands land.
  *
- * The controls themselves live in `RibbonParts`, and the floating strip a
- * cell's right-click brings up in `MiniToolbar`; this file lays the groups out
- * and feeds them the reader's current style.
+ * Each tab's groups live in its own file (`RibbonHome`, `RibbonInsert`, …),
+ * the controls themselves in `RibbonParts`, and the floating strip a cell's
+ * right-click brings up in `MiniToolbar`; this file owns the tab strip, the
+ * fold, the fit, and feeds the groups the reader's current style.
  */
 export function Ribbon({
   canUndo,
@@ -290,25 +170,7 @@ export function Ribbon({
 }: RibbonProps) {
   const { t } = useTranslation();
 
-  const style = activeStyle?.style ?? null;
   const family = activeStyle?.family ?? null;
-  const horizontal = style?.horizontal ?? null;
-  const vertical = style?.vertical ?? "bottom";
-  /**
-   * Scale to Fit's three values, as the sheet on screen has them: a width or
-   * height is a page count only while fit-to-page is on, and the percentage is
-   * the paper scale the file carries.
-   */
-  const fitPages = (count: number) => t("ribbon.pageCount", { count });
-  const widthValue =
-    pageSetup?.fitToPage && pageSetup.fitToWidth > 0
-      ? fitPages(pageSetup.fitToWidth)
-      : t("ribbon.automatic");
-  const heightValue =
-    pageSetup?.fitToPage && pageSetup.fitToHeight > 0
-      ? fitPages(pageSetup.fitToHeight)
-      : t("ribbon.automatic");
-  const scaleValue = `${pageSetup?.scale ?? 100}%`;
   /**
    * What the machine actually has, asked for once. The built-in list stands
    * until the answer arrives, and for good if there is none.
@@ -447,597 +309,6 @@ export function Ribbon({
     };
   }, [collapsed, tab]);
 
-  /** A greyed command: the place it will take, waiting for its command. */
-  const tile = (icon: ReactNode, label: string) => (
-    <RibbonButton icon={icon} label={label} disabled />
-  );
-
-  const home = (
-    <>
-      <Group label={t("ribbon.clipboard")}>
-        <Hint label={t("ribbon.paste")}>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={t("ribbon.paste")}
-            data-ribbon-large
-            disabled
-            className="relative flex h-[58px] min-w-[56px] flex-col items-center justify-center gap-1 rounded-[3px] px-2 pb-2.5 text-xs leading-none font-normal"
-          >
-            <ClipboardPaste className="size-[26px]" />
-            <span className="whitespace-nowrap">{t("ribbon.paste")}</span>
-            <ChevronDown className="absolute bottom-0 left-1/2 size-3 -translate-x-1/2 opacity-60" />
-          </Button>
-        </Hint>
-        <div className="flex flex-col justify-center gap-0.5">
-          <RibbonSmall icon={<Scissors />} label={t("ribbon.cut")} disabled />
-          <RibbonSmall icon={<Copy />} label={t("ribbon.copy")} disabled caret />
-          <RibbonSmall icon={<Paintbrush />} label={t("ribbon.formatPainter")} disabled />
-        </div>
-      </Group>
-
-      <Group label={t("ribbon.font")}>
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-0.5">
-            <FontFamilySelect
-              family={family}
-              fonts={fonts}
-              onPick={(value) => onFormat({ family: value })}
-            />
-            <SizeBox sizePx={activeStyle?.sizePx ?? 12} onPick={(sizePx) => onFormat({ sizePx })} />
-
-            <RibbonIcon
-              title={t("ribbon.increaseFont")}
-              onClick={() => onFormat({ sizePx: stepFontSizePx(activeStyle?.sizePx ?? 12, 1) })}
-            >
-              <span className="flex items-baseline text-[11px] font-semibold">
-                A<ArrowUp className="size-2.5" />
-              </span>
-            </RibbonIcon>
-            <RibbonIcon
-              title={t("ribbon.decreaseFont")}
-              onClick={() => onFormat({ sizePx: stepFontSizePx(activeStyle?.sizePx ?? 12, -1) })}
-            >
-              <span className="flex items-baseline text-[11px] font-semibold">
-                A<ArrowDown className="size-2.5" />
-              </span>
-            </RibbonIcon>
-          </div>
-
-          <div className="flex items-center gap-0.5">
-            <RibbonIcon
-              pressed={style?.bold ?? false}
-              onClick={() => onFormat({ bold: !(style?.bold ?? false) })}
-              title={t("ribbon.bold")}
-            >
-              <Bold />
-            </RibbonIcon>
-            <RibbonIcon
-              pressed={style?.italic ?? false}
-              onClick={() => onFormat({ italic: !(style?.italic ?? false) })}
-              title={t("ribbon.italic")}
-            >
-              <Italic />
-            </RibbonIcon>
-            <RibbonIcon
-              pressed={style?.underline === "single" || style?.underline === "double"}
-              onClick={() => onFormat({ underline: style?.underline ? null : "single" })}
-              title={t("ribbon.underline")}
-            >
-              <Underline />
-            </RibbonIcon>
-            <RibbonIcon
-              pressed={style?.strike ?? false}
-              onClick={() => onFormat({ strike: !(style?.strike ?? false) })}
-              title={t("ribbon.strike")}
-            >
-              <Strikethrough />
-            </RibbonIcon>
-            <RibbonIcon title={t("ribbon.superscript")} disabled>
-              <Superscript />
-            </RibbonIcon>
-
-            <BordersSplit title={t("ribbon.borders")} />
-            <FillColorSplit color={markColor} onPick={onMark} />
-            <FontColorSplit color={fontColor} onPick={onFontColor} />
-          </div>
-        </div>
-      </Group>
-
-      <Group label={t("ribbon.align")}>
-        <div className="flex items-center gap-1">
-          <div className="flex flex-col gap-0.5">
-            <div className="flex items-center gap-0.5">
-              <RibbonIcon
-                pressed={vertical === "top"}
-                onClick={() => onFormat({ vertical: "top" })}
-                title={t("ribbon.alignTop")}
-              >
-                <AlignStartVertical />
-              </RibbonIcon>
-              <RibbonIcon
-                pressed={vertical === "middle"}
-                onClick={() => onFormat({ vertical: "middle" })}
-                title={t("ribbon.alignMiddle")}
-              >
-                <AlignCenterVertical />
-              </RibbonIcon>
-              <RibbonIcon
-                pressed={vertical === "bottom"}
-                onClick={() => onFormat({ vertical: "bottom" })}
-                title={t("ribbon.alignBottom")}
-              >
-                <AlignEndVertical />
-              </RibbonIcon>
-            </div>
-
-            <div className="flex items-center gap-0.5">
-              <RibbonIcon
-                pressed={horizontal === "left"}
-                onClick={() => onFormat({ horizontal: "left" })}
-                title={t("ribbon.alignLeft")}
-              >
-                <AlignLeft />
-              </RibbonIcon>
-              <RibbonIcon
-                pressed={horizontal === "center"}
-                onClick={() => onFormat({ horizontal: "center" })}
-                title={t("ribbon.alignCenter")}
-              >
-                <AlignCenter />
-              </RibbonIcon>
-              <RibbonIcon
-                pressed={horizontal === "right"}
-                onClick={() => onFormat({ horizontal: "right" })}
-                title={t("ribbon.alignRight")}
-              >
-                <AlignRight />
-              </RibbonIcon>
-            </div>
-          </div>
-
-          <span aria-hidden className="h-[58px] w-px bg-border" />
-
-          <div className="flex flex-col gap-0.5">
-            <RibbonButton
-              icon={<WrapText />}
-              label={t("ribbon.wrap")}
-              pressed={style?.wrap ?? false}
-              onClick={() => onFormat({ wrap: !(style?.wrap ?? false) })}
-            />
-            <RibbonMenuButton icon={<TableCellsMerge />} label={t("ribbon.mergeCells")} disabled />
-          </div>
-        </div>
-      </Group>
-
-      <Group label={t("ribbon.number")}>
-        <div className="flex flex-col gap-0.5 self-stretch">
-          <RibbonCombo
-            text={t("ribbon.general")}
-            title={t("ribbon.numberFormat")}
-            disabled
-            className="w-full"
-          />
-          <div className="flex flex-1 items-center gap-0.5">
-            <RibbonMenuButton icon={<CircleDollarSign />} title={t("ribbon.currency")} disabled />
-            <RibbonIcon title={t("ribbon.percent")} disabled>
-              <Percent />
-            </RibbonIcon>
-            <RibbonIcon title={t("ribbon.comma")} disabled>
-              <span className="text-[11px] font-semibold">,</span>
-            </RibbonIcon>
-            <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />
-            <RibbonIcon title={t("ribbon.decreaseDecimal")} disabled>
-              <span className="flex items-center text-[10px] font-semibold tabular-nums">
-                <ArrowLeft className="size-2.5" />
-                .00
-              </span>
-            </RibbonIcon>
-            <RibbonIcon title={t("ribbon.increaseDecimal")} disabled>
-              <span className="flex items-center text-[10px] font-semibold tabular-nums">
-                .00
-                <ArrowRight className="size-2.5" />
-              </span>
-            </RibbonIcon>
-          </div>
-        </div>
-      </Group>
-
-      <Group label={t("ribbon.styles")}>
-        <div className="flex flex-col gap-0.5">
-          <RibbonMenuButton
-            icon={<Sparkles />}
-            label={t("ribbon.conditionalFormatting")}
-            compact
-            disabled
-          />
-          <RibbonMenuButton icon={<Table />} label={t("ribbon.tableStyles")} compact disabled />
-          <RibbonMenuButton icon={<LayoutGrid />} label={t("ribbon.cellStyles")} compact disabled />
-        </div>
-      </Group>
-
-      <Group label={t("ribbon.cells")}>
-        <div className="flex flex-col gap-0.5">
-          <RibbonMenuButton icon={<Grid2x2Plus />} label={t("ribbon.insert")} compact disabled />
-          <RibbonMenuButton icon={<Grid2x2X />} label={t("ribbon.delete")} compact disabled />
-          <RibbonMenuButton icon={<Settings2 />} label={t("ribbon.format")} compact disabled />
-        </div>
-      </Group>
-
-      <Group label={t("ribbon.editing")}>
-        <div className="grid gap-0.5">
-          <RibbonSmall icon={<Sigma />} label={t("ribbon.autoSum")} caret disabled />
-          <RibbonSmall icon={<SquareArrowDown />} label={t("ribbon.fill")} caret disabled />
-          <RibbonSmall icon={<Eraser />} label={t("ribbon.clear")} caret disabled />
-        </div>
-
-        <RibbonLargeMenu icon={<ArrowDownAZ />} label={t("ribbon.sortFilter")} caret>
-          <DropdownMenuItem className="text-xs" icon={<ArrowUp />} disabled>
-            {t("ribbon.sortAsc")}
-          </DropdownMenuItem>
-          <DropdownMenuItem className="text-xs" icon={<ArrowDown />} disabled>
-            {t("ribbon.sortDesc")}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-xs" icon={<Funnel />} onSelect={onToggleFilter}>
-            {filterOn ? t("ribbon.clearFilter") : t("ribbon.filter")}
-          </DropdownMenuItem>
-        </RibbonLargeMenu>
-
-        <RibbonLargeMenu icon={<Search />} label={t("ribbon.findSelect")} caret>
-          <DropdownMenuItem className="text-xs" icon={<Search />} onSelect={onFind}>
-            {t("ribbon.find")}
-          </DropdownMenuItem>
-          <DropdownMenuItem className="text-xs" icon={<Crosshair />} onSelect={onGoTo}>
-            {t("ribbon.goTo")}
-          </DropdownMenuItem>
-        </RibbonLargeMenu>
-      </Group>
-    </>
-  );
-
-  const insert = (
-    <>
-      <Group label={t("ribbon.table")}>
-        <RibbonLarge icon={<Table2 />} label={t("ribbon.pivotTable")} disabled />
-        <RibbonLarge icon={<TableProperties />} label={t("ribbon.pivotTableEdit")} disabled />
-        <RibbonLarge icon={<Table />} label={t("ribbon.table")} disabled />
-      </Group>
-      <Group label={t("ribbon.illustrations")}>
-        <RibbonLarge icon={<Image />} label={t("ribbon.picture")} disabled />
-        <div className="flex flex-col gap-0.5 self-start pt-0.5">
-          <RibbonMenuButton icon={<Shapes />} label={t("ribbon.shapes")} compact disabled />
-          <RibbonMenuButton icon={<Sparkles />} label={t("ribbon.icons")} compact disabled />
-          <RibbonMenuButton icon={<Scan />} label={t("ribbon.screenshot")} compact disabled />
-        </div>
-      </Group>
-      <Group label={t("ribbon.checkbox")}>
-        <RibbonLarge icon={<SquareCheck />} label={t("ribbon.checkbox")} disabled />
-      </Group>
-      <Group label={t("ribbon.charts")}>
-        <RibbonLarge icon={<BarChart3 />} label={t("ribbon.recommendedCharts")} disabled />
-        <RibbonLarge icon={<ChartSpline />} label={t("ribbon.pivotChart")} disabled />
-      </Group>
-      <Group label={t("ribbon.sparklines")}>
-        <RibbonLarge icon={<Activity />} label={t("ribbon.sparklines")} disabled />
-      </Group>
-      <Group label={t("ribbon.filterTools")}>
-        <RibbonLarge icon={<SlidersHorizontal />} label={t("ribbon.slicer")} disabled />
-        <RibbonLarge icon={<CalendarDays />} label={t("ribbon.timeline")} disabled />
-      </Group>
-      <Group label={t("ribbon.links")}>
-        <RibbonLarge icon={<Link2 />} label={t("ribbon.hyperlink")} disabled />
-      </Group>
-      <Group label={t("ribbon.comments")}>
-        <RibbonLarge icon={<MessageSquarePlus />} label={t("ribbon.newComment")} disabled />
-      </Group>
-      <Group label={t("ribbon.textTools")}>
-        <RibbonLarge icon={<Type />} label={t("ribbon.textBox")} disabled />
-        <RibbonLarge icon={<PanelTop />} label={t("ribbon.headerFooter")} disabled />
-        <RibbonLarge icon={<TextCursorInput />} label={t("ribbon.wordArt")} disabled />
-      </Group>
-      <Group label={t("ribbon.symbols")}>
-        <RibbonLarge icon={<FunctionSquare />} label={t("ribbon.equation")} disabled />
-        <RibbonLarge icon={<Omega />} label={t("ribbon.symbol")} disabled />
-      </Group>
-    </>
-  );
-
-  const drawTab = (
-    <>
-      <Group label={t("ribbon.drawTools")}>
-        <RibbonLarge icon={<Pen />} label={t("ribbon.pen")} disabled />
-        <RibbonLarge icon={<Eraser />} label={t("ribbon.eraser")} disabled />
-        <RibbonLarge icon={<LassoSelect />} label={t("ribbon.lasso")} disabled />
-      </Group>
-      <Group label={t("ribbon.selectGroup")}>
-        {tile(<MousePointer2 />, t("ribbon.selectObjects"))}
-      </Group>
-      <Group label={t("ribbon.pens")}>
-        <RibbonLarge icon={<Highlighter />} label={t("ribbon.highlighter")} disabled />
-        <RibbonLarge icon={<PenTool />} label={t("ribbon.inkPen")} disabled />
-      </Group>
-      <Group label={t("ribbon.convert")}>
-        {tile(<Shapes />, t("ribbon.inkToShape"))}
-        {tile(<FunctionSquare />, t("ribbon.inkToMath"))}
-      </Group>
-      <Group label={t("ribbon.inkActions")}>
-        {tile(<Trash2 />, t("ribbon.clearInk"))}
-        {tile(<X />, t("ribbon.exitDrawing"))}
-      </Group>
-    </>
-  );
-
-  const pageLayout = (
-    <>
-      <Group label={t("ribbon.themes")}>
-        <RibbonLarge icon={<Palette />} label={t("ribbon.theme")} disabled />
-        <RibbonLarge icon={<Paintbrush />} label={t("ribbon.themeColors")} disabled />
-        <RibbonLarge icon={<Type />} label={t("ribbon.themeFonts")} disabled />
-      </Group>
-      <Group label={t("ribbon.pageSetup")}>
-        <RibbonLarge icon={<Ruler />} label={t("ribbon.margins")} disabled />
-        <RibbonLarge icon={<RectangleHorizontal />} label={t("ribbon.orientation")} disabled />
-        <RibbonLarge icon={<File />} label={t("ribbon.paperSize")} disabled />
-        <RibbonLarge icon={<Printer />} label={t("ribbon.printArea")} disabled />
-        <RibbonLarge icon={<BetweenHorizontalStart />} label={t("ribbon.breaks")} disabled />
-        <RibbonLarge icon={<ListOrdered />} label={t("ribbon.printTitles")} disabled />
-      </Group>
-      <Group label={t("ribbon.scaleToFit")}>
-        <div className="grid grid-cols-[1rem_auto_auto] items-center gap-x-1.5 gap-y-0.5">
-          <RibbonField icon={<MoveHorizontal />} label={t("ribbon.width")} value={widthValue} />
-          <RibbonField icon={<MoveVertical />} label={t("ribbon.height")} value={heightValue} />
-          <RibbonField
-            icon={<Scaling />}
-            label={t("ribbon.scalePercent")}
-            value={scaleValue}
-            spinner
-          />
-        </div>
-      </Group>
-      <Group label={t("ribbon.sheetOptions")}>
-        <div className="flex items-stretch gap-2">
-          <div className="flex flex-col items-start gap-1">
-            <span className="text-[10px] leading-none text-muted-foreground/80">
-              {t("ribbon.gridlines")}
-            </span>
-            <RibbonCheck
-              label={t("ribbon.checkView")}
-              checked={showGrid}
-              onClick={onToggleGridLines}
-            />
-            <RibbonCheck label={t("ribbon.checkPrint")} />
-          </div>
-          <div className="w-px bg-border" />
-          <div className="flex flex-col items-start gap-1">
-            <span className="text-[10px] leading-none text-muted-foreground/80">
-              {t("ribbon.headings")}
-            </span>
-            <RibbonCheck
-              label={t("ribbon.checkView")}
-              checked={showHeadings}
-              onClick={onToggleHeadings}
-            />
-            <RibbonCheck label={t("ribbon.checkPrint")} />
-          </div>
-        </div>
-      </Group>
-    </>
-  );
-
-  const formulas = (
-    <>
-      <Group label={t("ribbon.functionLibrary")}>
-        <RibbonLarge icon={<Sigma />} label={t("ribbon.autoSum")} disabled />
-        <RibbonLarge icon={<FunctionSquare />} label={t("ribbon.insertFunction")} disabled />
-        <RibbonLarge icon={<BookMarked />} label={t("ribbon.recentFunctions")} disabled />
-      </Group>
-      <Group label={t("ribbon.definedNames")}>
-        <RibbonLarge icon={<Bookmark />} label={t("ribbon.nameManager")} disabled />
-        <RibbonLarge icon={<Tag />} label={t("ribbon.defineName")} disabled />
-        <RibbonLarge icon={<FunctionSquare />} label={t("ribbon.useInFormula")} disabled />
-      </Group>
-      <Group label={t("ribbon.formulaAuditing")}>
-        <RibbonLarge icon={<ArrowUp />} label={t("ribbon.tracePrecedents")} disabled />
-        <RibbonLarge icon={<ArrowDown />} label={t("ribbon.traceDependents")} disabled />
-        <RibbonLarge icon={<FunctionSquare />} label={t("ribbon.showFormulas")} disabled />
-        <RibbonLarge icon={<AlertCircle />} label={t("ribbon.errorChecking")} disabled />
-      </Group>
-      <Group label={t("ribbon.calculation")}>
-        <RibbonLarge icon={<Calculator />} label={t("ribbon.calculationOptions")} disabled />
-        <RibbonLarge icon={<RefreshCw />} label={t("ribbon.calculateNow")} disabled />
-      </Group>
-    </>
-  );
-
-  const data = (
-    <>
-      <Group label={t("ribbon.pivotTable")}>
-        <RibbonLarge icon={<Table2 />} label={t("ribbon.pivotTable")} disabled />
-        <RibbonLarge icon={<RefreshCw />} label={t("ribbon.refresh")} disabled />
-      </Group>
-      <Group label={t("ribbon.getData")}>
-        <RibbonLarge icon={<FileText />} label={t("ribbon.fromText")} disabled />
-        <RibbonLarge icon={<Merge />} label={t("ribbon.mergeWorkbooks")} disabled />
-        <RibbonLarge icon={<RefreshCw />} label={t("ribbon.refreshAll")} disabled />
-        <RibbonLarge icon={<Link2 />} label={t("ribbon.queriesConnections")} disabled />
-      </Group>
-      <Group label={t("ribbon.sortFilter")}>
-        <RibbonLarge icon={<ArrowDownUp />} label={t("ribbon.sort")} disabled />
-        <RibbonLarge
-          icon={<Funnel />}
-          label={filterOn ? t("ribbon.clearFilter") : t("ribbon.filter")}
-          pressed={filterOn}
-          onClick={onToggleFilter}
-        />
-        <RibbonLarge icon={<Eraser />} label={t("ribbon.clear")} disabled />
-        <RibbonLarge icon={<RotateCw />} label={t("ribbon.reapply")} disabled />
-        <RibbonLarge icon={<SlidersHorizontal />} label={t("ribbon.advanced")} disabled />
-      </Group>
-      <Group label={t("ribbon.dataTools")}>
-        <RibbonLarge icon={<SplitSquareHorizontal />} label={t("ribbon.textToColumns")} disabled />
-        <RibbonLarge icon={<Zap />} label={t("ribbon.flashFill")} disabled />
-        <RibbonLarge icon={<CopyX />} label={t("ribbon.removeDuplicates")} disabled />
-        <RibbonLarge icon={<ShieldCheck />} label={t("ribbon.dataValidation")} disabled />
-        <RibbonLarge icon={<Calculator />} label={t("ribbon.consolidate")} disabled />
-        <RibbonLarge icon={<LineChart />} label={t("ribbon.whatIf")} disabled />
-      </Group>
-      <Group label={t("ribbon.outline")}>
-        <RibbonLargeMenu icon={<Grid2x2Plus />} label={t("ribbon.group")} caret>
-          <DropdownMenuItem className="text-xs" icon={<Rows3 />} onSelect={() => onGroup("rows")}>
-            {t("ribbon.groupRows")}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            className="text-xs"
-            icon={<Columns3 />}
-            onSelect={() => onGroup("cols")}
-          >
-            {t("ribbon.groupCols")}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="text-xs"
-            icon={<Ungroup />}
-            onSelect={() => onGroup("ungroup")}
-          >
-            {t("ribbon.ungroup")}
-          </DropdownMenuItem>
-        </RibbonLargeMenu>
-        <RibbonLargeSplit
-          icon={<Grid2x2X />}
-          label={t("ribbon.ungroup")}
-          onClick={() => onGroup("ungroup")}
-        >
-          <DropdownMenuItem
-            className="text-xs"
-            icon={<Ungroup />}
-            onSelect={() => onGroup("ungroup")}
-          >
-            {t("ribbon.ungroup")}
-          </DropdownMenuItem>
-          <DropdownMenuItem className="text-xs" icon={<Eraser />} disabled>
-            {t("ribbon.clearOutline")}
-          </DropdownMenuItem>
-        </RibbonLargeSplit>
-        <RibbonLarge icon={<Sigma />} label={t("ribbon.subtotal")} disabled />
-        <div className="w-px self-stretch bg-border" />
-        <div className="flex flex-col justify-center gap-0.5">
-          <RibbonSmall icon={<ListPlus />} label={t("ribbon.showDetail")} disabled />
-          <RibbonSmall icon={<ListMinus />} label={t("ribbon.hideDetail")} disabled />
-        </div>
-      </Group>
-    </>
-  );
-
-  const review = (
-    <>
-      <Group label={t("ribbon.proofing")}>
-        <RibbonLarge icon={<SpellCheck />} label={t("ribbon.spelling")} disabled />
-        <RibbonLarge icon={<BookOpen />} label={t("ribbon.thesaurus")} disabled />
-        <RibbonLarge icon={<FileSpreadsheet />} label={t("ribbon.workbookStats")} disabled />
-      </Group>
-      <Group label={t("ribbon.comments")}>
-        <RibbonLarge icon={<MessageSquarePlus />} label={t("ribbon.newComment")} disabled />
-        <RibbonLarge icon={<MessageSquare />} label={t("ribbon.showComments")} disabled />
-      </Group>
-      <Group label={t("ribbon.protect")}>
-        <RibbonLarge icon={<Lock />} label={t("ribbon.protectSheet")} disabled />
-        <RibbonLarge icon={<Shield />} label={t("ribbon.protectWorkbook")} disabled />
-      </Group>
-      <Group label={t("ribbon.language")}>
-        <RibbonLarge icon={<Languages />} label={t("ribbon.translate")} disabled />
-      </Group>
-    </>
-  );
-
-  const viewTab = (
-    <>
-      <Group label={t("ribbon.workbookViews")}>
-        <RibbonLarge
-          icon={<LayoutGrid />}
-          label={t("ribbon.normalView")}
-          pressed={view === "normal"}
-          onClick={() => onView("normal")}
-        />
-        <RibbonLarge
-          icon={<SquareDashed />}
-          label={t("ribbon.pageBreakView")}
-          pressed={view === "pageBreak"}
-          onClick={() => onView("pageBreak")}
-        />
-        <RibbonLarge icon={<File />} label={t("ribbon.pageLayoutView")} disabled />
-      </Group>
-      <Group label={t("ribbon.show")}>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-          <RibbonCheck label={t("ribbon.ruler")} />
-          <RibbonCheck
-            label={t("ribbon.headings")}
-            checked={showHeadings}
-            onClick={onToggleHeadings}
-          />
-          <RibbonCheck
-            label={t("ribbon.gridlines")}
-            checked={showGrid}
-            onClick={onToggleGridLines}
-          />
-          <RibbonCheck
-            label={t("ribbon.focusCellShort")}
-            checked={focusCell}
-            onClick={onToggleFocusCell}
-          />
-          <RibbonCheck label={t("ribbon.formulaBar")} checked />
-          <RibbonCheck
-            label={t("ribbon.sidebar")}
-            checked={sidebarOpen}
-            onClick={onToggleSidebar}
-          />
-          <RibbonCheck
-            label={t("ribbon.sheetTabs")}
-            checked={sheetTabsOpen}
-            onClick={onToggleSheetTabs}
-          />
-        </div>
-      </Group>
-      <Group label={t("ribbon.zoomGroup")}>
-        <RibbonLargeMenu
-          icon={<ZoomIn />}
-          label={t("ribbon.zoomGroup")}
-          title={`${t("ribbon.zoomGroup")} ${Math.round(zoom)}%`}
-          caret
-        >
-          {ZOOMS.map((value) => (
-            <DropdownMenuItem key={value} className="text-xs" onSelect={() => onZoom(value)}>
-              {value}%
-            </DropdownMenuItem>
-          ))}
-        </RibbonLargeMenu>
-        <RibbonLarge icon={<Percent />} label={t("ribbon.zoom100")} onClick={() => onZoom(100)} />
-        <RibbonLarge
-          icon={<Maximize />}
-          label={t("ribbon.zoomToSelection")}
-          onClick={onZoomToSelection}
-        />
-      </Group>
-      <Group label={t("ribbon.window")}>
-        <RibbonLarge
-          icon={<Snowflake />}
-          label={t("ribbon.freezePanes")}
-          pressed={frozen}
-          onClick={onToggleFreeze}
-        />
-        <RibbonLarge
-          icon={<SplitSquareHorizontal />}
-          label={t("ribbon.splitPanes")}
-          pressed={splitOn}
-          onClick={onToggleSplit}
-        />
-        <RibbonLarge icon={<Plus />} label={t("ribbon.newWindow")} disabled />
-        <RibbonLarge icon={<LayoutGrid />} label={t("ribbon.arrangeAll")} disabled />
-        <RibbonLarge icon={<Columns3 />} label={t("ribbon.viewSideBySide")} disabled />
-      </Group>
-    </>
-  );
-
   return (
     <>
       <div data-ribbon className="flex shrink-0 flex-col bg-muted px-2 pb-2">
@@ -1116,14 +387,60 @@ export function Ribbon({
             data-ribbon-body
             className="mt-1 flex h-[104px] items-stretch gap-0.5 overflow-x-auto rounded-lg border border-border/60 bg-background px-3 py-1 shadow-sm"
           >
-            {tab === "home" && home}
-            {tab === "insert" && insert}
-            {tab === "draw" && drawTab}
-            {tab === "pageLayout" && pageLayout}
-            {tab === "formulas" && formulas}
-            {tab === "data" && data}
-            {tab === "review" && review}
-            {tab === "view" && viewTab}
+            {tab === "home" && (
+              <RibbonHome
+                activeStyle={activeStyle}
+                fonts={fonts}
+                onFormat={onFormat}
+                markColor={markColor}
+                onMark={onMark}
+                fontColor={fontColor}
+                onFontColor={onFontColor}
+                filterOn={filterOn}
+                onToggleFilter={onToggleFilter}
+                onFind={onFind}
+                onGoTo={onGoTo}
+              />
+            )}
+            {tab === "insert" && <RibbonInsert />}
+            {tab === "draw" && <RibbonDraw />}
+            {tab === "pageLayout" && (
+              <RibbonPageLayout
+                pageSetup={pageSetup}
+                showGrid={showGrid}
+                onToggleGridLines={onToggleGridLines}
+                showHeadings={showHeadings}
+                onToggleHeadings={onToggleHeadings}
+              />
+            )}
+            {tab === "formulas" && <RibbonFormulas />}
+            {tab === "data" && (
+              <RibbonData filterOn={filterOn} onToggleFilter={onToggleFilter} onGroup={onGroup} />
+            )}
+            {tab === "review" && <RibbonReview />}
+            {tab === "view" && (
+              <RibbonView
+                view={view}
+                onView={onView}
+                showGrid={showGrid}
+                onToggleGridLines={onToggleGridLines}
+                showHeadings={showHeadings}
+                onToggleHeadings={onToggleHeadings}
+                focusCell={focusCell}
+                onToggleFocusCell={onToggleFocusCell}
+                sidebarOpen={sidebarOpen}
+                onToggleSidebar={onToggleSidebar}
+                sheetTabsOpen={sheetTabsOpen}
+                onToggleSheetTabs={onToggleSheetTabs}
+                zoom={zoom}
+                onZoom={onZoom}
+                onZoomToSelection={onZoomToSelection}
+                frozen={frozen}
+                onToggleFreeze={onToggleFreeze}
+                splitOn={splitOn}
+                onToggleSplit={onToggleSplit}
+              />
+            )}
           </div>
         )}
       </div>

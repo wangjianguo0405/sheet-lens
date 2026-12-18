@@ -59,7 +59,15 @@ src/
 │   ├── app/                          # 窗口外壳（由 App 装配）
 │   │   ├── FileTabs.tsx              # 顶部工作簿标签条：切换、拖动排序、撕出为新窗口、右键菜单
 │   │   ├── FormulaBar.tsx            # 名称框与公式/值栏
-│   │   ├── Ribbon.tsx                # 功能区：字体、对齐、填充、冻结、拆分、筛选、大纲等
+│   │   ├── Ribbon.tsx                # 功能区外壳：tab 条、折叠、自适应 fit、挂载小工具条
+│   │   ├── RibbonHome.tsx            # Home tab：剪贴板、字体、对齐、数字、样式、单元格、编辑
+│   │   ├── RibbonInsert.tsx          # Insert tab：表格、插图、图表、文本等占位命令
+│   │   ├── RibbonDraw.tsx            # Draw tab：笔、套索与墨迹占位命令
+│   │   ├── RibbonPageLayout.tsx      # Page Layout tab：缩放到合适与 sheet 选项
+│   │   ├── RibbonFormulas.tsx        # Formulas tab：函数库、名称、公式审核占位命令
+│   │   ├── RibbonData.tsx            # Data tab：筛选开关与大纲分组命令
+│   │   ├── RibbonReview.tsx          # Review tab：校对、批注、保护、语言占位命令
+│   │   ├── RibbonView.tsx            # View tab：视图、显示开关、缩放、窗口
 │   │   ├── SearchPanel.tsx           # 工作簿搜索面板
 │   │   ├── SheetScrollBar.tsx        # sheet 标签行末尾的水平滚动条
 │   │   ├── SheetTabs.tsx             # 网格下方的 sheet 标签条
