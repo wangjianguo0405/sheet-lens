@@ -43,6 +43,8 @@ src/
 ├── components/                       # 界面部件
 │   ├── grid/                         # 网格本体与浮层（由 CanvasGrid 装配）
 │   │   ├── CanvasGrid.tsx            # 画布网格本体：组装各网格 hook，负责绘制与浮层的渲染
+│   │   ├── CanvasGridProps.ts        # 画布网格的 props 与右键菜单目标、输入提示类型
+│   │   ├── TabSplitBar.tsx           # 与 sheet 标签行同高的拆分滚动条
 │   │   ├── CellEditor.tsx            # 可选中复制单元格文本的浮层（只读，不写回）
 │   │   ├── FilterButton.tsx          # 列头筛选按钮与值列表
 │   │   ├── GridContextMenu.tsx       # 网格右键菜单（行/列头与单元格）
