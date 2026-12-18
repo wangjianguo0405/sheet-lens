@@ -66,6 +66,9 @@ interface ResizeDrag {
   originals: Map<number, number>;
   /** What the gesture last wrote, per line, so unchanged writes are skipped. */
   applied: Map<number, LineState>;
+  /** The viewport's scroll at the gesture's start, so edge scrolling counts as movement. */
+  startScrollLeft: number;
+  startScrollTop: number;
 }
 
 export interface ResizeGuide {
@@ -202,6 +205,9 @@ export function useGridPointer({
   const outlinePress = useRef(false);
   /** The column or row grip being dragged. */
   const drag = useRef<ResizeDrag | null>(null);
+  /** Where that resize pointer last was, and the frame scrolling it at an edge. */
+  const resizePointer = useRef<Point | null>(null);
+  const resizeAutoScroll = useRef(0);
   const dragTo = useCallback(
     (anchor: DragAnchor, hit: Exclude<Hit, null>): Area | null => {
       if (hit.kind === "corner") return null;
@@ -551,6 +557,9 @@ export function useGridPointer({
   // A sheet switch puts a grip that was being dragged away with the sheet.
   useEffect(() => {
     drag.current = null;
+    resizePointer.current = null;
+    cancelAnimationFrame(resizeAutoScroll.current);
+    resizeAutoScroll.current = 0;
     onResizeGuide?.(null);
   }, [sheetKey, onResizeGuide]);
 
@@ -572,7 +581,7 @@ export function useGridPointer({
   );
 
   useEffect(() => {
-    const onMove = (event: PointerEvent) => {
+    const apply = (clientX: number, clientY: number) => {
       const active = drag.current;
       if (!active) return;
       // The first move of a grip is the gesture's one undo step; the rest of
@@ -581,8 +590,13 @@ export function useGridPointer({
         active.recorded = true;
         onEdit?.();
       }
+      const el = viewportRef.current;
+      const scrolled =
+        active.kind === "col"
+          ? (el?.scrollLeft ?? active.startScrollLeft) - active.startScrollLeft
+          : (el?.scrollTop ?? active.startScrollTop) - active.startScrollTop;
       const moved =
-        (active.kind === "col" ? event.clientX - active.start : event.clientY - active.start) /
+        ((active.kind === "col" ? clientX - active.start : clientY - active.start) + scrolled) /
         zoomRef.current;
       const clamp = (size: number) =>
         active.kind === "col"
@@ -666,8 +680,8 @@ export function useGridPointer({
                 ? Math.max(rect.left, Math.min(rect.right, at))
                 : Math.max(rect.top, Math.min(rect.bottom, at)),
             ),
-            x: Math.round(event.clientX + 12),
-            y: Math.round(event.clientY + 12),
+            x: Math.round(clientX + 12),
+            y: Math.round(clientY + 12),
           });
         }
       }
@@ -692,25 +706,84 @@ export function useGridPointer({
         }
       }
     };
-    const onUp = () => {
+    // Carries a col or row resize on while the pointer rests at an edge of the
+    // sheet area, the way a drag-select does; the scrolled offset counts as
+    // pointer movement, so the boundary keeps following the pointer as the
+    // view moves under it.
+    const tick = () => {
+      resizeAutoScroll.current = 0;
+      const active = drag.current;
+      const point = resizePointer.current;
+      const el = viewportRef.current;
+      if (!active || !point || !el) return;
+      const rect = el.getBoundingClientRect();
+      const z = zoomRef.current;
+      const left = rect.left + headerW * z;
+      const top = rect.top + headerH * z;
+      const right = rect.left + el.clientWidth;
+      const bottom = rect.top + el.clientHeight;
+      const speed = (delta: number) => Math.max(-40, Math.min(40, delta * 0.6));
+      const beforeTop = el.scrollTop;
+      const beforeLeft = el.scrollLeft;
+      if (active.kind === "col") {
+        if (point.x < left) el.scrollLeft += speed(point.x - left);
+        else if (point.x > right) el.scrollLeft += speed(point.x - right);
+      } else if (point.y < top) {
+        el.scrollTop += speed(point.y - top);
+      } else if (point.y > bottom) {
+        el.scrollTop += speed(point.y - bottom);
+      }
+      if (el.scrollTop !== beforeTop || el.scrollLeft !== beforeLeft) {
+        scrollRef.current = { top: el.scrollTop / z, left: el.scrollLeft / z };
+        schedule("both");
+        apply(point.x, point.y);
+      }
+      resizeAutoScroll.current = requestAnimationFrame(tick);
+    };
+    const onMove = (event: PointerEvent) => {
       if (!drag.current) return;
+      resizePointer.current = { x: event.clientX, y: event.clientY };
+      if (!resizeAutoScroll.current) resizeAutoScroll.current = requestAnimationFrame(tick);
+      apply(event.clientX, event.clientY);
+    };
+    const onUp = () => {
+      const active = drag.current;
+      if (!active) return;
+      // A resize that moved is a drag, not a click on whatever it was let go
+      // over — the viewport scrolls under the pointer while it is held at an
+      // edge, so the release can land on a header or the corner.
+      if (active.recorded) suppressClick.current = true;
       drag.current = null;
+      resizePointer.current = null;
+      cancelAnimationFrame(resizeAutoScroll.current);
+      resizeAutoScroll.current = 0;
       onResizeGuide?.(null);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
+    // Resizing a line reruns this effect as the metrics change under the drag;
+    // the frame that was carrying it is cancelled above and picked up again.
+    if (drag.current && resizePointer.current && !resizeAutoScroll.current) {
+      resizeAutoScroll.current = requestAnimationFrame(tick);
+    }
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      cancelAnimationFrame(resizeAutoScroll.current);
+      resizeAutoScroll.current = 0;
     };
   }, [
+    headerH,
+    headerW,
     lineSize,
     onEdit,
     onResizeGuide,
     resizeColumns,
     resizeRows,
+    schedule,
+    scrollRef,
     setLinesHidden,
     skippedInCascade,
     viewportRef,
@@ -850,6 +923,8 @@ export function useGridPointer({
       hiddenStart,
       originals,
       applied,
+      startScrollLeft: el?.scrollLeft ?? 0,
+      startScrollTop: el?.scrollTop ?? 0,
     };
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
