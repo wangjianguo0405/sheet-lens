@@ -1977,6 +1977,10 @@ export function CanvasGrid({
       if (left < el.scrollLeft + frozen) el.scrollLeft = left - frozen;
       else if (right > el.scrollLeft + viewW) el.scrollLeft = right - viewW;
     }
+    // Keep the sheet-space position in step with the scroller the reveal just
+    // moved: a layout correction arriving before the scroll event would
+    // otherwise put the scroller back where it was before the jump.
+    scrollRef.current = { top: el.scrollTop / factor, left: el.scrollLeft / factor };
   }, [
     selection,
     rows,
