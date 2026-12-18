@@ -12,6 +12,25 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.56] - 2026-12-18
+
+### Added
+
+- Multiple files can be selected on the start page with Ctrl/Shift-clicks, Ctrl+A, or by dragging a box with the left mouse button, and opened together with double-click, Enter, or Open.
+
+### Improved
+
+- Settings → Update management now has separate switches for automatically checking for updates and automatically downloading them, plus a check interval (1, 4, 12 or 24 hours; default 4 hours).
+- The start page's file tree is always shown; its View menu entry is gone.
+- The start page keeps its state while a workbook is open: on returning, the sort, filter tab, search text, selected rows, scroll position and loaded folder/file information are as they were left instead of reloading.
+- The row of open workbook tabs along the top no longer loses height to a horizontal scrollbar; rolling the mouse wheel over the tabs or sliding a trackpad sideways scrolls them left and right.
+- Dragging a column or row boundary to an edge of the sheet scrolls the sheet in that direction, and dragging past zero keeps hiding lines as it scrolls; releasing at the edge no longer selects a row or column.
+
+### Fixed
+
+- Opening a cell's edit field with double-click or F2 now puts the keyboard focus in it right away, so Escape closes it without clicking into it first, and closing the field returns the keys to the grid.
+- Clicking the first search result when it lies on another sheet now scrolls that sheet to the hit immediately.
+
 ## [1.0.55] - 2026-12-17
 
 ### Fixed
