@@ -207,3 +207,91 @@ fn an_undrawable_part_answers_no_type() {
     assert_eq!(image_mime(b""), None);
     assert_eq!(image_mime(b"not an image"), None);
 }
+
+/// Embedded images reach the renderer as `data:` URLs, so the encoder has to be
+/// standard base64: padded to a multiple of four, with the six-bit tail in the
+/// low bits and `+` and `/` where the URL-safe alphabet would not do.
+#[test]
+fn base64_pads_every_tail_to_a_multiple_of_four() {
+    assert_eq!(base64(b""), "");
+    assert_eq!(base64(b"f"), "Zg==");
+    assert_eq!(base64(b"fo"), "Zm8=");
+    assert_eq!(base64(b"foo"), "Zm9v");
+    assert_eq!(base64(b"foob"), "Zm9vYg==");
+    assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    assert_eq!(base64(&[0x00, 0xff, 0x10]), "AP8Q");
+    assert_eq!(base64(&[0xfb, 0xff]), "+/8=");
+}
+
+/// The start page asks about every file it lists in one call; a file that has
+/// moved or been deleted answers nulls for its own row rather than taking the
+/// rest of the list down with it.
+#[test]
+fn file_info_reports_a_missing_file_as_nulls_beside_the_ones_that_are_there() {
+    let dir = scratch("file-info");
+    let book = dir.join("a.xlsx");
+    std::fs::write(&book, b"hello").unwrap();
+    let missing = dir.join("gone.xlsx");
+
+    let asked = vec![
+        book.to_string_lossy().into_owned(),
+        missing.to_string_lossy().into_owned(),
+    ];
+    let answered = file_info(asked.clone());
+    assert_eq!(answered.len(), 2);
+    assert_eq!(answered[0].path, asked[0]);
+    assert_eq!(answered[0].size, Some(5));
+    assert!(answered[0].modified.is_some());
+    assert_eq!(answered[1].path, asked[1]);
+    assert_eq!(answered[1].size, None);
+    assert_eq!(answered[1].modified, None);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A window that goes away takes its claim on every workbook with it, and a
+/// workbook goes only when the last window holding it has let go — another
+/// window that still has a tab on the same file keeps it open.
+#[test]
+fn a_closed_window_lets_go_of_its_workbooks_and_only_those() {
+    let empty_book = |path: &str| Book {
+        info: WorkbookInfo {
+            path: path.to_owned(),
+            file_name: path.to_owned(),
+            sheets: Vec::new(),
+            theme_colors: Vec::new(),
+        },
+        sheets: HashMap::new(),
+        layouts: HashMap::new(),
+        layout_cache: layout::Cache::default(),
+        recalculate: false,
+    };
+    let store = Arc::new(Store::default());
+    {
+        let mut books = store.0.lock().unwrap();
+        books.insert(
+            "shared.xlsx".to_owned(),
+            Held {
+                book: empty_book("shared.xlsx"),
+                owners: HashSet::from(["main".to_owned(), "file-1".to_owned()]),
+            },
+        );
+        books.insert(
+            "own.xlsx".to_owned(),
+            Held {
+                book: empty_book("own.xlsx"),
+                owners: HashSet::from(["file-1".to_owned()]),
+            },
+        );
+    }
+
+    release_window(&store, "file-1");
+    {
+        let books = store.0.lock().unwrap();
+        assert!(!books.contains_key("own.xlsx"));
+        let held = books.get("shared.xlsx").expect("shared workbook still open");
+        assert_eq!(held.owners, HashSet::from(["main".to_owned()]));
+    }
+
+    release_window(&store, "main");
+    assert!(store.0.lock().unwrap().is_empty());
+}

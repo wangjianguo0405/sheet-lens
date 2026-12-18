@@ -573,7 +573,7 @@ fn search_leaves_the_hidden_sheets_alone() {
         print_area: false,
         state: layout::SheetState::default(),
     };
-    let mut book = Book {
+    let book = Book {
         info: WorkbookInfo {
             path: "fixture".to_owned(),
             file_name: "fixture".to_owned(),
