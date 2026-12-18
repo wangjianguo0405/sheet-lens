@@ -121,18 +121,38 @@ export function useGridEditing({
     setEditing(null);
   }, [path, sheet]);
 
-  /** Focused as it opens, with the caret at the end of the text. */
+  /**
+   * Focused as it opens, with the caret at the end of the text.
+   *
+   * A frame later: the field mounts hidden and the paint pass shows it, and an
+   * element with `display: none` cannot take the focus. Focusing straight away
+   * left the keys on the sheet, so Escape did not close the field until it had
+   * been clicked into. The paint pass was scheduled by the effect just above,
+   * so its frame runs before this one.
+   */
   useEffect(() => {
     const el = editorRef.current;
     if (!editing || !el) return;
-    el.focus({ preventScroll: true });
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    range.collapse(false);
-    const selection = window.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-  }, [editing]);
+    const view = viewportRef.current;
+    const frame = requestAnimationFrame(() => {
+      el.focus({ preventScroll: true });
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      // Hand the keys back to the sheet when the field goes, unless the press
+      // that closed it already gave them to something else.
+      const active = document.activeElement;
+      if (!active || active === document.body || el.contains(active)) {
+        view?.focus({ preventScroll: true });
+      }
+    };
+  }, [editing, viewportRef]);
 
   /**
    * Nothing may change the text. A native listener, because this is the one
