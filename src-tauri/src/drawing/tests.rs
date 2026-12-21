@@ -525,35 +525,42 @@ fn dump_drawings() {
                 })
                 .unwrap_or_default();
             println!(
-                    "  {:<15} c{}.{:>4.0} r{}.{:>4.0} → c{}.{:>4.0} r{}.{:>4.0}  rot={:.0}{}{} fill={:?} line={:?} adj={:?} media={:?} text=[{}]",
-                    shape.kind,
-                    shape.from_col,
-                    shape.from_x,
-                    shape.from_row,
-                    shape.from_y,
-                    shape.to_col,
-                    shape.to_x,
-                    shape.to_row,
-                    shape.to_y,
-                    shape.rot,
-                    if shape.flip_h { " flipH" } else { "" },
-                    if shape.flip_v { " flipV" } else { "" },
-                    shape
-                        .fill
+                "  {:<15} c{}.{:>4.0} r{}.{:>4.0} → c{}.{:>4.0} r{}.{:>4.0}  rot={:.0}{}{} fill={:?} line={:?} adj={:?} media={:?} text=[{}]",
+                shape.kind,
+                shape.from_col,
+                shape.from_x,
+                shape.from_row,
+                shape.from_y,
+                shape.to_col,
+                shape.to_x,
+                shape.to_row,
+                shape.to_y,
+                shape.rot,
+                if shape.flip_h { " flipH" } else { "" },
+                if shape.flip_v { " flipV" } else { "" },
+                shape
+                    .fill
+                    .as_ref()
+                    .map(|fill| format!("{} a{}", fill.color, fill.alpha)),
+                shape.line.as_ref().map(|line| format!(
+                    "{} {}px {:?} head={:?} tail={:?}",
+                    line.color,
+                    line.width,
+                    line.dash,
+                    line.head
                         .as_ref()
-                        .map(|fill| format!("{} a{}", fill.color, fill.alpha)),
-                    shape.line.as_ref().map(|line| format!(
-                        "{} {}px {:?} head={:?} tail={:?}",
-                        line.color,
-                        line.width,
-                        line.dash,
-                        line.head.as_ref().map(|a| format!("{}/{}/{}", a.kind, a.width, a.length)),
-                        line.tail.as_ref().map(|a| format!("{}/{}/{}", a.kind, a.width, a.length)),
-                    )),
-                    shape.adjust,
-                    shape.media.as_deref().map(|media| media.rsplit('/').next().unwrap_or(media)),
-                    text,
-                );
+                        .map(|a| format!("{}/{}/{}", a.kind, a.width, a.length)),
+                    line.tail
+                        .as_ref()
+                        .map(|a| format!("{}/{}/{}", a.kind, a.width, a.length)),
+                )),
+                shape.adjust,
+                shape
+                    .media
+                    .as_deref()
+                    .map(|media| media.rsplit('/').next().unwrap_or(media)),
+                text,
+            );
         }
     }
 }

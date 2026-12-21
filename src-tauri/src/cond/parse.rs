@@ -107,10 +107,10 @@ pub fn rules(xml: &str, palette: Palette) -> Vec<Rule> {
                 b"colorScale" | b"dataBar" | b"iconSet" => collecting = None,
                 b"cfRule" => {
                     collecting = None;
-                    if let Some(pending) = current.take() {
-                        if let Some(rule) = finish(pending, &sqref) {
-                            out.push(rule);
-                        }
+                    if let Some(pending) = current.take()
+                        && let Some(rule) = finish(pending, &sqref)
+                    {
+                        out.push(rule);
                     }
                 }
                 _ => {}
@@ -376,10 +376,8 @@ pub fn x14_bars(xml: &str, palette: Palette) -> Vec<(String, X14Settings)> {
             },
             Ok(Event::End(element)) => match element.local_name().as_ref() {
                 b"conditionalFormatting" if inside => {
-                    if is_bar {
-                        if let Some(id) = id.take() {
-                            out.push((id, std::mem::take(&mut settings)));
-                        }
+                    if is_bar && let Some(id) = id.take() {
+                        out.push((id, std::mem::take(&mut settings)));
                     }
                 }
                 b"conditionalFormattings" => inside = false,

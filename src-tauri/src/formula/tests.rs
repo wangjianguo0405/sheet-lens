@@ -314,7 +314,7 @@ fn counts_conditionally_and_substitutes_the_way_excel_does() {
 /// "x", these are the counts `COUNTIF` gives.
 #[test]
 fn counts_blanks_the_way_excel_does() {
-    let values = vec![Value::Blank, string(""), number(0.0), number(1.0), string("x")];
+    let values = [Value::Blank, string(""), number(0.0), number(1.0), string("x")];
     let count = |criteria: Value| values.iter().filter(|value| criteria_holds(value, &criteria)).count();
     assert_eq!(count(number(0.0)), 1, "a numeric criterion skips blanks");
     assert_eq!(count(Value::Blank), 1, "an empty criterion cell is zero");

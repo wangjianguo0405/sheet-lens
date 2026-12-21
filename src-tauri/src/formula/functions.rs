@@ -170,7 +170,7 @@ pub fn call(name: &str, args: &[Formula], context: &dyn Context) -> Option<Value
         // The ranges have to be the same size; Excel refuses the call when
         // they are not.
         "COUNTIFS" => {
-            if args.is_empty() || args.len() % 2 != 0 {
+            if args.is_empty() || !args.len().is_multiple_of(2) {
                 return None;
             }
             let mut columns: Vec<Vec<Value>> = Vec::new();
@@ -490,10 +490,10 @@ pub fn wildcard(pattern: &str, text: &str) -> bool {
 /// Exact `VLOOKUP` matching: text against text ignores case and honors the
 /// same wildcards `COUNTIF` does; everything else compares by value.
 pub fn lookup_matches(key: &Value, wanted: &Value) -> bool {
-    if let (Value::Text(key), Value::Text(wanted)) = (key, wanted) {
-        if wanted.contains(['*', '?']) {
-            return wildcard(wanted, key);
-        }
+    if let (Value::Text(key), Value::Text(wanted)) = (key, wanted)
+        && wanted.contains(['*', '?'])
+    {
+        return wildcard(wanted, key);
     }
     compare(key, wanted).is_some_and(|order| order.is_eq())
 }

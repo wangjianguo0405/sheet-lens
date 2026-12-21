@@ -56,12 +56,12 @@ pub fn tokenize(source: &str) -> Option<Vec<Token>> {
         let start = prefix.as_ref().map_or(at, |(_, next)| *next);
         if let Some((from, next)) = reference(&chars, start) {
             let sheet = prefix.map(|(name, _)| name);
-            if chars.get(next) == Some(&':') {
-                if let Some((to, end)) = reference(&chars, next + 1) {
-                    out.push(Token::Area(sheet, from, to));
-                    at = end;
-                    continue;
-                }
+            if chars.get(next) == Some(&':')
+                && let Some((to, end)) = reference(&chars, next + 1)
+            {
+                out.push(Token::Area(sheet, from, to));
+                at = end;
+                continue;
             }
             out.push(Token::Cell(sheet, from));
             at = next;

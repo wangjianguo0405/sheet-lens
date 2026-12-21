@@ -19,7 +19,7 @@ pub fn list_fonts() -> Vec<String> {
 mod platform {
     use windows::Win32::Foundation::LPARAM;
     use windows::Win32::Graphics::Gdi::{
-        EnumFontFamiliesExW, GetDC, ReleaseDC, DEFAULT_CHARSET, LOGFONTW, TEXTMETRICW, TRUETYPE_FONTTYPE,
+        DEFAULT_CHARSET, EnumFontFamiliesExW, GetDC, LOGFONTW, ReleaseDC, TEXTMETRICW, TRUETYPE_FONTTYPE,
     };
 
     pub fn families() -> Vec<String> {
@@ -53,19 +53,21 @@ mod platform {
         font_type: u32,
         names: LPARAM,
     ) -> i32 {
-        // Bitmap and vector faces are not families a document can name.
-        if font_type & TRUETYPE_FONTTYPE == 0 {
-            return 1;
+        unsafe {
+            // Bitmap and vector faces are not families a document can name.
+            if font_type & TRUETYPE_FONTTYPE == 0 {
+                return 1;
+            }
+            let face = &(*logfont).lfFaceName;
+            let len = face.iter().position(|&ch| ch == 0).unwrap_or(face.len());
+            let name = String::from_utf16_lossy(&face[..len]);
+            // An '@' name is the vertical-writing twin of a face, not a family of
+            // its own — Excel does not offer them either.
+            if !name.is_empty() && !name.starts_with('@') {
+                (*(names.0 as *mut Vec<String>)).push(name);
+            }
+            1
         }
-        let face = &(*logfont).lfFaceName;
-        let len = face.iter().position(|&ch| ch == 0).unwrap_or(face.len());
-        let name = String::from_utf16_lossy(&face[..len]);
-        // An '@' name is the vertical-writing twin of a face, not a family of
-        // its own — Excel does not offer them either.
-        if !name.is_empty() && !name.starts_with('@') {
-            (*(names.0 as *mut Vec<String>)).push(name);
-        }
-        1
     }
 }
 

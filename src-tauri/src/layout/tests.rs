@@ -232,19 +232,25 @@ fn reads_the_autofilter_range_and_applied_values() {
     // B:C group beside it stays hidden while the filter is active.
     assert_eq!(layout.hidden_cols, vec![1, 2]);
     let outline = layout.outline.as_ref().expect("the sheet should have column groups");
-    assert!(outline
-        .cols
-        .iter()
-        .any(|col| col.from == 1 && col.to == 1 && col.level == 1));
-    assert!(outline
-        .cols
-        .iter()
-        .any(|col| col.from == 2 && col.to == 2 && col.level == 1));
+    assert!(
+        outline
+            .cols
+            .iter()
+            .any(|col| col.from == 1 && col.to == 1 && col.level == 1)
+    );
+    assert!(
+        outline
+            .cols
+            .iter()
+            .any(|col| col.from == 2 && col.to == 2 && col.level == 1)
+    );
     assert!(outline.cols.iter().any(|col| col.from == 3 && col.collapsed));
-    assert!(outline
-        .cols
-        .iter()
-        .any(|col| col.from == 4 && col.to == 4 && col.level == 1));
+    assert!(
+        outline
+            .cols
+            .iter()
+            .any(|col| col.from == 4 && col.to == 4 && col.level == 1)
+    );
 }
 
 #[test]
@@ -879,19 +885,25 @@ fn reads_the_view_sheet() {
     assert!(!outline.summary_right);
     assert!(outline.rows.iter().any(|row| row.row == 6 && row.level == 1));
     assert!(outline.rows.iter().any(|row| row.row == 9 && row.level == 2));
-    assert!(outline
-        .rows
-        .iter()
-        .any(|row| row.row == 11 && row.level == 1 && !row.collapsed));
+    assert!(
+        outline
+            .rows
+            .iter()
+            .any(|row| row.row == 11 && row.level == 1 && !row.collapsed)
+    );
     assert!(outline.rows.iter().any(|row| row.row == 12 && row.collapsed));
-    assert!(outline
-        .cols
-        .iter()
-        .any(|col| col.from == 3 && col.to == 4 && col.level == 2 && col.collapsed));
-    assert!(outline
-        .cols
-        .iter()
-        .any(|col| col.from == 5 && col.to == 5 && col.level == 1 && !col.collapsed));
+    assert!(
+        outline
+            .cols
+            .iter()
+            .any(|col| col.from == 3 && col.to == 4 && col.level == 2 && col.collapsed)
+    );
+    assert!(
+        outline
+            .cols
+            .iter()
+            .any(|col| col.from == 5 && col.to == 5 && col.level == 1 && !col.collapsed)
+    );
 }
 
 #[test]
@@ -911,14 +923,18 @@ fn reads_the_print_sheet() {
     let Some(layout) = sample("Print") else { return };
     let area = layout.print_area.expect("the print area should be read");
     assert_eq!((area.row, area.col, area.rows, area.cols), (0, 0, 40, 12));
-    assert!(layout
-        .merges
-        .iter()
-        .any(|merge| (merge.row, merge.col, merge.rows, merge.cols) == (1, 0, 1, 2)));
-    assert!(layout
-        .merges
-        .iter()
-        .any(|merge| (merge.row, merge.col, merge.rows, merge.cols) == (19, 0, 1, 4)));
+    assert!(
+        layout
+            .merges
+            .iter()
+            .any(|merge| (merge.row, merge.col, merge.rows, merge.cols) == (1, 0, 1, 2))
+    );
+    assert!(
+        layout
+            .merges
+            .iter()
+            .any(|merge| (merge.row, merge.col, merge.rows, merge.cols) == (19, 0, 1, 4))
+    );
 
     let setup = &layout.page_setup;
     assert_eq!(setup.paper_size, 9);
@@ -1076,10 +1092,12 @@ fn reads_the_combos_sheet() {
     assert_eq!(border.left.as_ref().unwrap().line, "solid");
     assert_eq!(border.top.as_ref().unwrap().line, "solid");
 
-    assert!(layout
-        .merges
-        .iter()
-        .any(|merge| (merge.row, merge.col, merge.rows, merge.cols) == (9, 0, 2, 3)));
+    assert!(
+        layout
+            .merges
+            .iter()
+            .any(|merge| (merge.row, merge.col, merge.rows, merge.cols) == (9, 0, 2, 3))
+    );
     assert_eq!(style_at(&layout, 9, 0).unwrap().fill.as_deref(), Some("#00B0F0"));
     assert_eq!(style_at(&layout, 10, 2).unwrap().fill.as_deref(), Some("#FFFF00"));
 
@@ -2118,7 +2136,7 @@ fn dump_rich_text() {
                 );
             }
         }
-        let plain = cells.iter().flatten().filter(|cell| cell.text != "").count();
+        let plain = cells.iter().flatten().filter(|cell| !cell.text.is_empty()).count();
         println!(
             "    {landed} of the first 5 rich cells sit on a non-empty cell; {plain} non-empty cells in the window"
         );

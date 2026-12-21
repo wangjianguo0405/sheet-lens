@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use calamine::{open_workbook_auto, Data, ExcelDateTime, Range, Reader};
+use calamine::{Data, ExcelDateTime, Range, Reader, open_workbook_auto};
 use regex::{Regex, RegexBuilder};
 use serde::Serialize;
 

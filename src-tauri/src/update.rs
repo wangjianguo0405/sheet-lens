@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tauri::async_runtime::{channel as mpsc_channel, spawn, JoinHandle};
+use tauri::async_runtime::{JoinHandle, channel as mpsc_channel, spawn};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::UpdaterExt;
 
@@ -183,7 +183,9 @@ pub enum UpdateDownloadState {
     },
 }
 
+#[derive(Default)]
 enum PendingUpdate {
+    #[default]
     Idle,
     Downloading {
         attempt_id: String,
@@ -198,12 +200,6 @@ enum PendingUpdate {
 #[derive(Default)]
 pub struct UpdateState {
     pending: Mutex<PendingUpdate>,
-}
-
-impl Default for PendingUpdate {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 const CANCELLED_UPDATE: &str = "The update was cancelled.";
@@ -417,17 +413,15 @@ fn publish_progress(app: &AppHandle, attempt_id: &str, version: &str, downloaded
         attempt_id: attempt_id.to_string(),
         version: version.to_string(),
     };
-    if let Ok(mut pending) = app.state::<UpdateState>().pending.lock() {
-        if let PendingUpdate::Downloading {
+    if let Ok(mut pending) = app.state::<UpdateState>().pending.lock()
+        && let PendingUpdate::Downloading {
             attempt_id: active,
             progress: slot,
             ..
         } = &mut *pending
-        {
-            if active == attempt_id {
-                *slot = Some(progress.clone());
-            }
-        }
+        && active == attempt_id
+    {
+        *slot = Some(progress.clone());
     }
     let _ = app.emit(PROGRESS_EVENT, progress);
 }
@@ -887,38 +881,35 @@ pub async fn update_download(
     let task = spawn(async move {
         let result = download_package(&app_task, &attempt, &target).await;
         let state = app_task.state::<UpdateState>();
-        if let Ok(mut pending) = state.pending.lock() {
-            if matches!(&*pending, PendingUpdate::Downloading { attempt_id: current, .. } if current == &attempt) {
-                *pending = match &result {
-                    Ok(info) => PendingUpdate::Ready(info.clone()),
-                    Err(_) => PendingUpdate::Idle,
-                };
-            }
+        if let Ok(mut pending) = state.pending.lock()
+            && matches!(&*pending, PendingUpdate::Downloading { attempt_id: current, .. } if current == &attempt)
+        {
+            *pending = match &result {
+                Ok(info) => PendingUpdate::Ready(info.clone()),
+                Err(_) => PendingUpdate::Idle,
+            };
         }
         let _ = sender.send(result).await;
     });
-    if let Ok(mut pending) = state.pending.lock() {
-        if let PendingUpdate::Downloading {
+    if let Ok(mut pending) = state.pending.lock()
+        && let PendingUpdate::Downloading {
             attempt_id: current,
             task: slot,
             ..
         } = &mut *pending
-        {
-            if current == &attempt_id {
-                *slot = Some(task);
-            }
-        }
+        && current == &attempt_id
+    {
+        *slot = Some(task);
     }
     let result = receiver
         .recv()
         .await
         .unwrap_or_else(|| Err(CANCELLED_UPDATE.to_string()));
-    if result.is_err() {
-        if let Ok(mut pending) = state.pending.lock() {
-            if matches!(&*pending, PendingUpdate::Downloading { attempt_id: current, .. } if current == &attempt_id) {
-                *pending = PendingUpdate::Idle;
-            }
-        }
+    if result.is_err()
+        && let Ok(mut pending) = state.pending.lock()
+        && matches!(&*pending, PendingUpdate::Downloading { attempt_id: current, .. } if current == &attempt_id)
+    {
+        *pending = PendingUpdate::Idle;
     }
     result
 }
@@ -1170,8 +1161,8 @@ pub fn update_restart(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::{
-        documents_in, extract_executable, is_document, localised_notes, manifest_in, refresh_documents, release_notes,
-        PAYLOAD_EXECUTABLE, PAYLOAD_MANIFEST,
+        PAYLOAD_EXECUTABLE, PAYLOAD_MANIFEST, documents_in, extract_executable, is_document, localised_notes,
+        manifest_in, refresh_documents, release_notes,
     };
     use std::io::{Cursor, Write};
 

@@ -16,14 +16,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::{Datelike, Duration, Local, NaiveDate};
-use quick_xml::events::Event;
 use quick_xml::Reader as XmlReader;
 use quick_xml::XmlVersion;
+use quick_xml::events::Event;
 
-use crate::formula::{compare, number, Formula, Value};
+use crate::formula::{Formula, Value, compare, number};
 use crate::layout::{
-    attr, color_edge, color_of, entity_text, intern, parse_cell, parse_range, set_edge, Cache, CellBorder, CellStyle,
-    MergeRect, Palette, SheetLayout, Side,
+    Cache, CellBorder, CellStyle, MergeRect, Palette, SheetLayout, Side, attr, color_edge, color_of, entity_text,
+    intern, parse_cell, parse_range, set_edge,
 };
 
 /// The most cells any one sheet's rules may be evaluated over. A rule written

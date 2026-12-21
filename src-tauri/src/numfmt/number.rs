@@ -60,10 +60,10 @@ pub fn choose<'a>(sections: &'a [&'a str], value: f64) -> Option<(&'a str, bool)
     let conditions: Vec<Option<(&'static str, f64)>> = sections.iter().map(|section| condition(section)).collect();
     if conditions.iter().any(Option::is_some) {
         for (index, test) in conditions.iter().enumerate() {
-            if let Some((op, number)) = test {
-                if holds(op, value, *number) {
-                    return Some((sections[index], value < 0.0));
-                }
+            if let Some((op, number)) = test
+                && holds(op, value, *number)
+            {
+                return Some((sections[index], value < 0.0));
             }
         }
         // The last section without a test is the one that catches the rest.
@@ -103,10 +103,10 @@ pub fn condition(section: &str) -> Option<(&'static str, f64)> {
     let end = rest.find(']')?;
     let inside = &rest[..end];
     for op in ["<=", ">=", "<>", "=", "<", ">"] {
-        if let Some(number) = inside.strip_prefix(op) {
-            if let Ok(number) = number.trim().parse::<f64>() {
-                return Some((op, number));
-            }
+        if let Some(number) = inside.strip_prefix(op)
+            && let Ok(number) = number.trim().parse::<f64>()
+        {
+            return Some((op, number));
         }
     }
     None
@@ -175,10 +175,10 @@ pub fn tokens(section: &str) -> Vec<Token> {
                     end += 1;
                 }
                 let inside: String = chars[start..end].iter().collect();
-                if let Some(symbol) = currency_symbol(&inside) {
-                    if !symbol.is_empty() {
-                        out.push(Token::Text(symbol));
-                    }
+                if let Some(symbol) = currency_symbol(&inside)
+                    && !symbol.is_empty()
+                {
+                    out.push(Token::Text(symbol));
                 }
                 index = end + 1;
             }
@@ -578,9 +578,9 @@ pub fn render_fraction(
     if mixed {
         let whole_text = format!("{}", whole as u64);
         let text = if whole == 0.0 && !blank {
-            if integer_pattern.iter().any(|ch| *ch == '0') {
+            if integer_pattern.contains(&'0') {
                 "0".to_owned()
-            } else if integer_pattern.iter().any(|ch| *ch == '?') {
+            } else if integer_pattern.contains(&'?') {
                 " ".repeat(integer_pattern.len())
             } else {
                 String::new()
@@ -641,9 +641,9 @@ pub fn fraction_from(digits: &str, pattern: &[char]) -> String {
 /// with spaces, `#` not at all.
 pub fn pad_number(text: &str, pattern: &[char], right_align: bool) -> String {
     let width = pattern.len();
-    let pad = if pattern.iter().any(|ch| *ch == '0') {
+    let pad = if pattern.contains(&'0') {
         '0'
-    } else if pattern.iter().any(|ch| *ch == '?') {
+    } else if pattern.contains(&'?') {
         ' '
     } else {
         return text.to_owned();
@@ -713,7 +713,7 @@ pub fn round_scaled(value: f64, places: usize) -> String {
 pub fn group(digits: &str) -> String {
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (index, ch) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index) % 3 == 0 {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);

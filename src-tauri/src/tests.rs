@@ -140,9 +140,11 @@ fn search_directory_walks_below_the_folder_for_folders_and_workbooks() {
     // Each hit names the file it is, and one from the deepest folder carries
     // the whole path it is opened by.
     assert!(found.iter().all(|e| e.path.ends_with(&e.name)));
-    assert!(found
-        .iter()
-        .any(|e| e.name == "cost final.ods" && e.path.contains("Deep")));
+    assert!(
+        found
+            .iter()
+            .any(|e| e.name == "cost final.ods" && e.path.contains("Deep"))
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

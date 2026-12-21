@@ -445,11 +445,7 @@ pub fn field(value: &Parts, letter: char, width: usize, minutes: bool, twelve_ho
         'h' => {
             let hour = if twelve_hour {
                 let hour = value.hour % 12;
-                if hour == 0 {
-                    12
-                } else {
-                    hour
-                }
+                if hour == 0 { 12 } else { hour }
             } else {
                 value.hour
             };

@@ -55,7 +55,7 @@ pub fn parse_styles(xml: &str, palette: Palette) -> Styles {
                     })
                 }
                 b"left" | b"right" | b"top" | b"bottom" | b"diagonal" if in_borders => {
-                    edge = set_edge(&element, border.as_mut(), &element.local_name().as_ref());
+                    edge = set_edge(&element, border.as_mut(), element.local_name().as_ref());
                 }
                 b"color" if in_borders => color_edge(&element, border.as_mut(), edge, palette),
                 // A solid `<patternFill>` paints its `fgColor`; gradients and
@@ -137,7 +137,7 @@ pub fn parse_styles(xml: &str, palette: Palette) -> Styles {
                         || b.diagonal.is_some()
                 })),
                 b"left" | b"right" | b"top" | b"bottom" | b"diagonal" if in_borders => {
-                    set_edge(&element, border.as_mut(), &element.local_name().as_ref());
+                    set_edge(&element, border.as_mut(), element.local_name().as_ref());
                 }
                 // Excel writes the colour self-closing, e.g. `<color rgb="FF000000"/>`.
                 b"color" if in_borders => color_edge(&element, border.as_mut(), edge, palette),

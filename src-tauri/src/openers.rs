@@ -1,9 +1,9 @@
 use super::*;
 use std::path::Path;
 #[cfg(windows)]
-use winreg::enums::{HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
-#[cfg(windows)]
 use winreg::RegKey;
+#[cfg(windows)]
+use winreg::enums::{HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 
 /// A program the open-with submenu can hand a workbook to.
 #[derive(Serialize, Clone)]
@@ -109,10 +109,10 @@ fn app_path(exe: &str) -> Option<String> {
         let Ok(key) = RegKey::predef(hive).open_subkey(subkey) else {
             continue;
         };
-        if let Ok(value) = key.get_value::<String, _>("") {
-            if !value.trim().is_empty() {
-                return Some(value);
-            }
+        if let Ok(value) = key.get_value::<String, _>("")
+            && !value.trim().is_empty()
+        {
+            return Some(value);
         }
     }
     None
@@ -187,12 +187,12 @@ fn display_name(exe: &str) -> String {
     if let Some((_, name)) = KNOWN.iter().find(|(known, _)| known.eq_ignore_ascii_case(file)) {
         return (*name).to_owned();
     }
-    if let Ok(key) = RegKey::predef(HKEY_CLASSES_ROOT).open_subkey(format!(r"Applications\{file}")) {
-        if let Ok(friendly) = key.get_value::<String, _>("FriendlyAppName") {
-            let friendly = friendly.trim();
-            if !friendly.is_empty() && !friendly.starts_with('@') {
-                return friendly.to_owned();
-            }
+    if let Ok(key) = RegKey::predef(HKEY_CLASSES_ROOT).open_subkey(format!(r"Applications\{file}"))
+        && let Ok(friendly) = key.get_value::<String, _>("FriendlyAppName")
+    {
+        let friendly = friendly.trim();
+        if !friendly.is_empty() && !friendly.starts_with('@') {
+            return friendly.to_owned();
         }
     }
     Path::new(file)

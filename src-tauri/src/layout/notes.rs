@@ -19,14 +19,14 @@ pub fn read_notes<R: Read + Seek>(zip: &mut ZipArchive<R>, part: &str, layout: &
     };
     let mut notes = parse_notes(&xml);
     // The wording is a part of its own; a note without one still gets its mark.
-    if let Some(comments_part) = part_by_type(zip, part, "/comments") {
-        if let Ok(comments) = read_entry(zip, &comments_part) {
-            let by_cell = parse_comments(&comments);
-            for note in notes.iter_mut() {
-                if let Some((text, font)) = by_cell.get(&(note.row, note.col)) {
-                    note.text = text.clone();
-                    note.font = font.clone();
-                }
+    if let Some(comments_part) = part_by_type(zip, part, "/comments")
+        && let Ok(comments) = read_entry(zip, &comments_part)
+    {
+        let by_cell = parse_comments(&comments);
+        for note in notes.iter_mut() {
+            if let Some((text, font)) = by_cell.get(&(note.row, note.col)) {
+                note.text = text.clone();
+                note.font = font.clone();
             }
         }
     }
@@ -72,16 +72,14 @@ pub fn parse_notes(xml: &str) -> Vec<NoteCell> {
                 b"Row" | b"Column" => number_slot = None,
                 b"Anchor" => in_anchor = false,
                 b"shape" => {
-                    if is_note {
-                        if let (Some(row), Some(col)) = (row, col) {
-                            notes.push(NoteCell {
-                                row,
-                                col,
-                                text: String::new(),
-                                font: None,
-                                anchor: parse_anchor(&anchor_text, row, col),
-                            });
-                        }
+                    if is_note && let (Some(row), Some(col)) = (row, col) {
+                        notes.push(NoteCell {
+                            row,
+                            col,
+                            text: String::new(),
+                            font: None,
+                            anchor: parse_anchor(&anchor_text, row, col),
+                        });
                     }
                     in_shape = false;
                 }
@@ -97,10 +95,8 @@ pub fn parse_notes(xml: &str) -> Vec<NoteCell> {
                             col = parsed;
                         }
                     }
-                } else if in_anchor {
-                    if let Ok(value) = content.xml_content(XmlVersion::default()) {
-                        anchor_text.push_str(&value);
-                    }
+                } else if in_anchor && let Ok(value) = content.xml_content(XmlVersion::default()) {
+                    anchor_text.push_str(&value);
                 }
             }
             Ok(Event::Eof) => break,

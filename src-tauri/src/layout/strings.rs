@@ -176,12 +176,11 @@ pub fn rich_strings(xml: &str, palette: Palette) -> Vec<Option<Vec<RichRun>>> {
                     }
                 }
                 b"si" => {
-                    if let Some(list) = runs.take() {
-                        if list.iter().any(|run| run.color.is_some() || run.font.is_some()) {
-                            if let Some(slot) = out.last_mut() {
-                                *slot = Some(list);
-                            }
-                        }
+                    if let Some(list) = runs.take()
+                        && list.iter().any(|run| run.color.is_some() || run.font.is_some())
+                        && let Some(slot) = out.last_mut()
+                    {
+                        *slot = Some(list);
                     }
                 }
                 _ => {}
@@ -283,12 +282,11 @@ pub fn inline_rich_cells(xml: &str, palette: Palette) -> Vec<RichCell> {
                     inline = false;
                     // Only runs that say something; one restating the cell's
                     // own colour draws exactly like the plain text.
-                    if let Some(list) = runs.take() {
-                        if let Some((row, col)) = place {
-                            if list.iter().any(|run| run.color.is_some() || run.font.is_some()) {
-                                out.push(RichCell { row, col, runs: list });
-                            }
-                        }
+                    if let Some(list) = runs.take()
+                        && let Some((row, col)) = place
+                        && list.iter().any(|run| run.color.is_some() || run.font.is_some())
+                    {
+                        out.push(RichCell { row, col, runs: list });
                     }
                 }
                 b"c" => {

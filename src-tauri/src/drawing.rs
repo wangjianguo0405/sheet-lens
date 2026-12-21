@@ -11,12 +11,12 @@
 
 use std::collections::HashMap;
 
-use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader as XmlReader;
 use quick_xml::XmlVersion;
+use quick_xml::events::{BytesStart, Event};
 use serde::Serialize;
 
-use crate::layout::{attr, num_attr, tint, BLACK};
+use crate::layout::{BLACK, attr, num_attr, tint};
 
 /// English Metric Units per CSS pixel: 914400 to the inch, 96 pixels to the inch.
 const EMU_PER_PX: f64 = 9525.0;

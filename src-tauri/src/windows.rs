@@ -132,7 +132,7 @@ pub fn move_tab_to_window(path: String, app: tauri::AppHandle, source: tauri::We
 #[cfg(windows)]
 pub fn window_under_pointer(app: &tauri::AppHandle, at: tauri::PhysicalPosition<f64>) -> Option<tauri::WebviewWindow> {
     use ::windows::Win32::Foundation::POINT;
-    use ::windows::Win32::UI::WindowsAndMessaging::{GetAncestor, WindowFromPoint, GA_ROOT};
+    use ::windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, WindowFromPoint};
 
     // The point may be over the webview's own child window; the top-level
     // window it belongs to is the one the app knows.

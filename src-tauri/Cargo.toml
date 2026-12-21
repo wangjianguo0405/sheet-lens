@@ -3,7 +3,7 @@ name = "sheet-lens"
 version = "1.0.56"
 description = "Fast, local-first Excel viewer for developers and QA"
 authors = ["SheetLens"]
-edition = "2021"
+edition = "2024"
 
 [lib]
 # The `_lib` suffix keeps the lib name distinct from the bin name on Windows.

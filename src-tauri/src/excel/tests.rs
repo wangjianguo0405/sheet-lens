@@ -116,10 +116,10 @@ fn dump_web_fixture() {
     let mut book = load(&path).expect("workbook should load");
     let mut sheets = serde_json::Map::new();
     for info in book.info.sheets.clone() {
-        if let Some(names) = &only {
-            if !names.iter().any(|n| n == &info.name) {
-                continue;
-            }
+        if let Some(names) = &only
+            && !names.iter().any(|n| n == &info.name)
+        {
+            continue;
         }
         let layout = book.layout(&info.name).expect("layout");
         if layout_only {
@@ -551,9 +551,10 @@ fn search_regex_reads_patterns() {
     let exact = book.search(Some("Query"), &Matcher::new("tbl_0399", true, false, true));
     assert!(exact.is_empty());
 
-    assert!(book
-        .search(Some("Query"), &Matcher::new("(", false, false, true))
-        .is_empty());
+    assert!(
+        book.search(Some("Query"), &Matcher::new("(", false, false, true))
+            .is_empty()
+    );
 }
 
 /// A hidden sheet is not searched. Excel cannot put the cursor on one — the
@@ -606,17 +607,27 @@ fn search_leaves_the_hidden_sheets_alone() {
     assert_eq!(hits[0].sheet, "表示");
     // Named outright it is still not read: the search panel can be pointed
     // at a sheet, and the answer is not a cursor on a hidden one.
-    assert!(book
-        .search(Some("非表示"), &Matcher::new("さがす", false, false, false))
-        .is_empty());
+    assert!(
+        book.search(Some("非表示"), &Matcher::new("さがす", false, false, false))
+            .is_empty()
+    );
+}
+
+/// The "Query" sheet's autofilter covers A1:E401, so data rows are 1..=400.
+fn query_scope(criteria: &[(u32, Vec<String>)]) -> FilterScope<'_> {
+    FilterScope {
+        sheet: "Query",
+        first_row: 1,
+        last_row: 400,
+        criteria,
+    }
 }
 
 #[test]
 fn lists_distinct_column_values_by_frequency() {
     let Some(book) = sample() else { return };
 
-    // The autofilter covers A1:E401, so data rows are 1..=400.
-    let values = book.column_values("Query", 4, 1, 400, &[], None, 50).unwrap();
+    let values = book.column_values(&query_scope(&[]), 4, None, 50).unwrap();
     let flagged = values
         .iter()
         .find(|entry| entry.value == "要確認")
@@ -624,7 +635,7 @@ fn lists_distinct_column_values_by_frequency() {
     // Every 11th row, 11..=396.
     assert_eq!(flagged.count, 36);
 
-    let filtered = book.column_values("Query", 4, 1, 400, &[], Some("要確"), 50).unwrap();
+    let filtered = book.column_values(&query_scope(&[]), 4, Some("要確"), 50).unwrap();
     assert_eq!(filtered.len(), 1);
     assert_eq!(filtered[0].value, "要確認");
 }
@@ -635,12 +646,12 @@ fn column_values_follow_the_other_columns_filters() {
     let criteria = [(4, vec!["要確認".to_owned()])];
 
     // Another column lists only the rows the filter leaves — 36 of them.
-    let ids = book.column_values("Query", 0, 1, 400, &criteria, None, 500).unwrap();
+    let ids = book.column_values(&query_scope(&criteria), 0, None, 500).unwrap();
     assert_eq!(ids.iter().map(|entry| entry.count).sum::<u32>(), 36);
 
     // The filtered column keeps its own full list: its criterion is how the
     // list gets changed, so it must not narrow it.
-    let own = book.column_values("Query", 4, 1, 400, &criteria, None, 50).unwrap();
+    let own = book.column_values(&query_scope(&criteria), 4, None, 50).unwrap();
     let flagged = own
         .iter()
         .find(|entry| entry.value == "要確認")
@@ -654,23 +665,20 @@ fn filters_rows_by_column_value() {
     let Some(book) = sample() else { return };
 
     let matching = book
-        .filter_rows("Query", 1, 400, &[(4, vec!["要確認".to_owned()])], 1000)
+        .filter_rows(&query_scope(&[(4, vec!["要確認".to_owned()])]), 1000)
         .unwrap();
     assert_eq!(matching.len(), 36);
     assert_eq!(matching[0], 11);
     assert_eq!(matching[35], 396);
 
     // An empty criterion list matches every row in range.
-    let all = book.filter_rows("Query", 1, 400, &[], 1000).unwrap();
+    let all = book.filter_rows(&query_scope(&[]), 1000).unwrap();
     assert_eq!(all.len(), 400);
 
     // Two criteria must both hold, so nothing survives here.
     let none = book
         .filter_rows(
-            "Query",
-            1,
-            400,
-            &[(4, vec!["要確認".to_owned()]), (0, vec!["999".to_owned()])],
+            &query_scope(&[(4, vec!["要確認".to_owned()]), (0, vec!["999".to_owned()])]),
             1000,
         )
         .unwrap();

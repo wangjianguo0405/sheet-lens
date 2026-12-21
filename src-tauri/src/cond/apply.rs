@@ -63,15 +63,15 @@ pub fn values(xml: &str, columns: &HashSet<u32>, shared: &[String]) -> HashMap<(
                 b"rPh" => in_phonetic = false,
                 b"v" => in_value = false,
                 b"c" => {
-                    if let Some((row, col, kind)) = cell.take() {
-                        if columns.contains(&col) {
-                            let text = match kind.as_deref() {
-                                Some("inlineStr") => &inline,
-                                _ => &cached,
-                            };
-                            if let Some(value) = cell_value(kind.as_deref(), text, shared) {
-                                out.insert((row, col), value);
-                            }
+                    if let Some((row, col, kind)) = cell.take()
+                        && columns.contains(&col)
+                    {
+                        let text = match kind.as_deref() {
+                            Some("inlineStr") => &inline,
+                            _ => &cached,
+                        };
+                        if let Some(value) = cell_value(kind.as_deref(), text, shared) {
+                            out.insert((row, col), value);
                         }
                     }
                     in_value = false;
@@ -273,18 +273,18 @@ pub fn fold(layout: &mut SheetLayout, patches: &[Patch], rules: &[Rule], values:
                     Paint::DataBar(bar) => {
                         // Only the first bar to reach a cell is drawn; the rules
                         // are already in priority order.
-                        if !barred.contains_key(&col) {
-                            if let Some(cell) = bar.cell(&context, numbers) {
-                                barred.insert(col, cell);
-                            }
+                        if let std::collections::btree_map::Entry::Vacant(e) = barred.entry(col)
+                            && let Some(cell) = bar.cell(&context, numbers)
+                        {
+                            e.insert(cell);
                         }
                     }
                     Paint::IconSet(set) => {
                         // Likewise, only the first icon set to reach a cell.
-                        if !marked.contains_key(&col) {
-                            if let Some(level) = set.level(&context, numbers) {
-                                marked.insert(col, (set.family.clone(), level));
-                            }
+                        if let std::collections::btree_map::Entry::Vacant(e) = marked.entry(col)
+                            && let Some(level) = set.level(&context, numbers)
+                        {
+                            e.insert((set.family.clone(), level));
                         }
                     }
                 }
@@ -560,11 +560,7 @@ impl Matcher {
                         };
                         let inside = order(&first).is_some_and(|order| order.is_ge())
                             && compare(&value, &second).is_some_and(|order| order.is_le());
-                        if *op == CellOp::Between {
-                            inside
-                        } else {
-                            !inside
-                        }
+                        if *op == CellOp::Between { inside } else { !inside }
                     }
                 }
             }
@@ -586,11 +582,7 @@ impl Matcher {
                     return false;
                 };
                 let count = duplicates.and_then(|counts| counts.get(&key)).copied().unwrap_or(0);
-                if *keep_duplicates {
-                    count > 1
-                } else {
-                    count == 1
-                }
+                if *keep_duplicates { count > 1 } else { count == 1 }
             }
             Matcher::Top { bottom, rank, percent } => {
                 let Value::Number(value) = context.value() else {
@@ -635,11 +627,7 @@ impl Matcher {
                 let spread = *deviations as f64 * variance.sqrt();
                 let threshold = if *above { mean + spread } else { mean - spread };
                 if *above {
-                    if *equal {
-                        value >= threshold
-                    } else {
-                        value > threshold
-                    }
+                    if *equal { value >= threshold } else { value > threshold }
                 } else if *equal {
                     value <= threshold
                 } else {

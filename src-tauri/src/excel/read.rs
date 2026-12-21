@@ -135,6 +135,16 @@ pub fn sheets_named(formula: &str) -> Vec<String> {
     out
 }
 
+/// The rows a filter looks over and the criteria on the other columns — the
+/// Rust side of the front end's `FilterScope`.
+#[derive(Clone, Copy)]
+pub struct FilterScope<'a> {
+    pub sheet: &'a str,
+    pub first_row: u32,
+    pub last_row: u32,
+    pub criteria: &'a [(u32, Vec<String>)],
+}
+
 impl Book {
     /// A window of cells, addressed by zero-based offset from the sheet's top-left.
     pub fn cells(&mut self, sheet: &str, row: u32, col: u32, rows: u32, cols: u32) -> Result<Vec<Vec<Cell>>, String> {
@@ -209,7 +219,7 @@ impl Book {
                 // without a value needs it.
                 let worked = layout
                     .and_then(|found| found.formulas.get(&(r, c)))
-                    .filter(|_| self.recalculate || value.map_or(true, |value| matches!(value, Data::Empty)))
+                    .filter(|_| self.recalculate || value.is_none_or(|value| matches!(value, Data::Empty)))
                     .and_then(|text| {
                         values.here.set((r, c));
                         Formula::parse(text).and_then(|formula| formula.eval(&values))
@@ -416,14 +426,17 @@ impl Book {
     /// off — while every other column's is.
     pub fn column_values(
         &self,
-        sheet: &str,
+        scope: &FilterScope,
         col: u32,
-        first_row: u32,
-        last_row: u32,
-        criteria: &[(u32, Vec<String>)],
         query: Option<&str>,
         limit: usize,
     ) -> Result<Vec<ValueCount>, String> {
+        let FilterScope {
+            sheet,
+            first_row,
+            last_row,
+            criteria,
+        } = *scope;
         let data = self
             .sheets
             .get(sheet)
@@ -458,10 +471,10 @@ impl Book {
                 }
             }
             write_text(data.range.get_value((r, col)), &mut text);
-            if let Some(needle) = &needle {
-                if !text.to_lowercase().contains(needle) {
-                    continue;
-                }
+            if let Some(needle) = &needle
+                && !text.to_lowercase().contains(needle)
+            {
+                continue;
             }
             *counts.entry(text.clone()).or_insert(0) += 1;
         }
@@ -479,14 +492,13 @@ impl Book {
 
     /// Rows where every criterion matches on its column's display text.
     /// An empty criterion list matches everything.
-    pub fn filter_rows(
-        &self,
-        sheet: &str,
-        first_row: u32,
-        last_row: u32,
-        criteria: &[(u32, Vec<String>)],
-        limit: usize,
-    ) -> Result<Vec<u32>, String> {
+    pub fn filter_rows(&self, scope: &FilterScope, limit: usize) -> Result<Vec<u32>, String> {
+        let FilterScope {
+            sheet,
+            first_row,
+            last_row,
+            criteria,
+        } = *scope;
         let data = self
             .sheets
             .get(sheet)
@@ -667,29 +679,28 @@ impl CellValues<'_> {
         // A workbook that recalculates at open shows the formula's answer, not
         // the value the file cached beside it; anywhere else the cached value
         // is what Excel shows, and only a cell without one needs the formula.
-        if self.recalculate || stored.is_none() {
-            if let Some(text) = layout.and_then(|found| found.formulas.get(&(row, col))) {
-                if let Some(formula) = Formula::parse(text) {
-                    let nested = CellValues {
-                        book: self.book,
-                        sheet: sheet.to_owned(),
-                        here: std::cell::Cell::new((row, col)),
-                        known: self.known,
-                        open: self.open,
-                        depth: self.depth,
-                        recalculate: self.recalculate,
-                    };
-                    if let Some(value) = formula.eval(&nested) {
-                        // An error travels with the value it came from, so a
-                        // formula that leans on a broken one stays blank rather
-                        // than counting it as zero. A blank answer is a zero:
-                        // the formula points at an empty cell.
-                        return match value {
-                            Value::Blank => Value::Number(0.0),
-                            other => other,
-                        };
-                    }
-                }
+        if (self.recalculate || stored.is_none())
+            && let Some(text) = layout.and_then(|found| found.formulas.get(&(row, col)))
+            && let Some(formula) = Formula::parse(text)
+        {
+            let nested = CellValues {
+                book: self.book,
+                sheet: sheet.to_owned(),
+                here: std::cell::Cell::new((row, col)),
+                known: self.known,
+                open: self.open,
+                depth: self.depth,
+                recalculate: self.recalculate,
+            };
+            if let Some(value) = formula.eval(&nested) {
+                // An error travels with the value it came from, so a
+                // formula that leans on a broken one stays blank rather
+                // than counting it as zero. A blank answer is a zero:
+                // the formula points at an empty cell.
+                return match value {
+                    Value::Blank => Value::Number(0.0),
+                    other => other,
+                };
             }
         }
         stored.unwrap_or(Value::Blank)
@@ -832,12 +843,12 @@ pub fn fill_text(text: String, fills: &[(usize, char)], width: Option<f64>, fami
     let mut out = String::with_capacity(text.len() + count);
     for (index, ch) in text.chars().enumerate() {
         if index == at {
-            out.extend(std::iter::repeat(fill).take(count));
+            out.extend(std::iter::repeat_n(fill, count));
         }
         out.push(ch);
     }
     if at >= text.chars().count() {
-        out.extend(std::iter::repeat(fill).take(count));
+        out.extend(std::iter::repeat_n(fill, count));
     }
     out
 }

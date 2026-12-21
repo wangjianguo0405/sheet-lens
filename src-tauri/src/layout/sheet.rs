@@ -194,13 +194,13 @@ pub fn parse_sheet<R: BufRead>(
                                 };
                                 layout.frozen_rows = split(b"ySplit");
                                 layout.frozen_cols = split(b"xSplit");
-                                if layout.frozen_rows == 0 && layout.frozen_cols == 0 {
-                                    if let Some((row, col)) =
+                                if layout.frozen_rows == 0
+                                    && layout.frozen_cols == 0
+                                    && let Some((row, col)) =
                                         attr(&element, b"topLeftCell").and_then(|cell| parse_cell(&cell))
-                                    {
-                                        layout.frozen_rows = row;
-                                        layout.frozen_cols = col;
-                                    }
+                                {
+                                    layout.frozen_rows = row;
+                                    layout.frozen_cols = col;
                                 }
                                 // A frozen pane's `topLeftCell` is the scrolling
                                 // region's first cell — where the sheet is left.
@@ -296,15 +296,15 @@ pub fn parse_sheet<R: BufRead>(
                     // `man="0"` entry would add a second line where the paper
                     // already breaks.
                     b"brk" if in_row_breaks || in_col_breaks => {
-                        if flag_attr(&element, b"man").unwrap_or(false) {
-                            if let Some(id) = attr(&element, b"id").and_then(|v| v.parse::<u32>().ok()) {
-                                let list = if in_row_breaks {
-                                    &mut layout.page_setup.row_breaks
-                                } else {
-                                    &mut layout.page_setup.col_breaks
-                                };
-                                list.push(id.saturating_sub(1));
-                            }
+                        if flag_attr(&element, b"man").unwrap_or(false)
+                            && let Some(id) = attr(&element, b"id").and_then(|v| v.parse::<u32>().ok())
+                        {
+                            let list = if in_row_breaks {
+                                &mut layout.page_setup.row_breaks
+                            } else {
+                                &mut layout.page_setup.col_breaks
+                            };
+                            list.push(id.saturating_sub(1));
                         }
                     }
                     b"col" => {
@@ -335,15 +335,15 @@ pub fn parse_sheet<R: BufRead>(
 
                         // A column run carries its default style in `style`,
                         // which is not the `s` a cell uses.
-                        if let Some(index) = attr(&element, b"style").and_then(|v| v.parse::<usize>().ok()) {
-                            if let Some(style) = styles.cell_style(index, default_font_px) {
-                                let style = intern(&mut layout.styles, &mut style_ids, style);
-                                layout.col_styles.push(ColumnStyle {
-                                    from: min - 1,
-                                    to: last - 1,
-                                    style,
-                                });
-                            }
+                        if let Some(index) = attr(&element, b"style").and_then(|v| v.parse::<usize>().ok())
+                            && let Some(style) = styles.cell_style(index, default_font_px)
+                        {
+                            let style = intern(&mut layout.styles, &mut style_ids, style);
+                            layout.col_styles.push(ColumnStyle {
+                                from: min - 1,
+                                to: last - 1,
+                                style,
+                            });
                         }
 
                         // Excel writes `width="0"` on a hidden column as well,
@@ -404,13 +404,12 @@ pub fn parse_sheet<R: BufRead>(
                         // writes the flag on every row it styles (10,655 rows
                         // across 40 workbooks, none without it), so this only
                         // tells other writers' output apart.
-                        if flag_attr(&element, b"customFormat").unwrap_or(false) {
-                            if let Some(index) = attr(&element, b"s").and_then(|v| v.parse::<usize>().ok()) {
-                                if let Some(style) = styles.cell_style(index, default_font_px) {
-                                    let style = intern(&mut layout.styles, &mut style_ids, style);
-                                    layout.row_styles.insert(row - 1, style);
-                                }
-                            }
+                        if flag_attr(&element, b"customFormat").unwrap_or(false)
+                            && let Some(index) = attr(&element, b"s").and_then(|v| v.parse::<usize>().ok())
+                            && let Some(style) = styles.cell_style(index, default_font_px)
+                        {
+                            let style = intern(&mut layout.styles, &mut style_ids, style);
+                            layout.row_styles.insert(row - 1, style);
                         }
                         if let Some(height) = attr(&element, b"ht").and_then(|v| v.parse::<f64>().ok()) {
                             layout.row_heights_px.insert(row - 1, points_to_px(height));
@@ -486,28 +485,28 @@ pub fn parse_sheet<R: BufRead>(
                         if layout.merges.len() >= MAX_MERGES {
                             continue;
                         }
-                        if let Some(reference) = attr(&element, b"ref") {
-                            if let Some(rect) = parse_range(&reference) {
-                                extent_rows = extent_rows.max(rect.row + rect.rows);
-                                extent_cols = extent_cols.max(rect.col + rect.cols);
-                                layout.merges.push(rect);
-                            }
+                        if let Some(reference) = attr(&element, b"ref")
+                            && let Some(rect) = parse_range(&reference)
+                        {
+                            extent_rows = extent_rows.max(rect.row + rect.rows);
+                            extent_cols = extent_cols.max(rect.col + rect.cols);
+                            layout.merges.push(rect);
                         }
                     }
                     b"customSheetViews" | b"extLst" => borrowed_filters += 1,
                     b"autoFilter" => {
-                        if borrowed_filters == 0 {
-                            if let Some(rect) = attr(&element, b"ref").and_then(|r| parse_range(&r)) {
-                                layout.auto_filter = Some(AutoFilter {
-                                    row: rect.row,
-                                    col: rect.col,
-                                    rows: rect.rows,
-                                    cols: rect.cols,
-                                    applied: HashMap::new(),
-                                    custom: Vec::new(),
-                                    hidden_buttons: Vec::new(),
-                                });
-                            }
+                        if borrowed_filters == 0
+                            && let Some(rect) = attr(&element, b"ref").and_then(|r| parse_range(&r))
+                        {
+                            layout.auto_filter = Some(AutoFilter {
+                                row: rect.row,
+                                col: rect.col,
+                                rows: rect.rows,
+                                cols: rect.cols,
+                                applied: HashMap::new(),
+                                custom: Vec::new(),
+                                hidden_buttons: Vec::new(),
+                            });
                         }
                     }
                     // The sheet only points at its shapes; the part itself is read
@@ -553,10 +552,10 @@ pub fn parse_sheet<R: BufRead>(
                     b"filter" => {
                         // `<filter val="…"/>` only carries a value when the file
                         // was saved with that column filtered.
-                        if let (Some(offset), Some(value)) = (filter_col, attr(&element, b"val")) {
-                            if let Some(filter) = layout.auto_filter.as_mut() {
-                                filter.applied.entry(filter.col + offset).or_default().push(value);
-                            }
+                        if let (Some(offset), Some(value)) = (filter_col, attr(&element, b"val"))
+                            && let Some(filter) = layout.auto_filter.as_mut()
+                        {
+                            filter.applied.entry(filter.col + offset).or_default().push(value);
                         }
                     }
                     b"dataValidation" => {
@@ -596,12 +595,13 @@ pub fn parse_sheet<R: BufRead>(
                         rich_cell = None;
                         // A cell only widens the autofilter's range when it
                         // holds something; the style alone does not count.
-                        if cell_start && cell_value_seen {
-                            if let Some((row, col)) = cell_place {
-                                let span = filled_rows.entry(row).or_insert((col, col));
-                                span.0 = span.0.min(col);
-                                span.1 = span.1.max(col);
-                            }
+                        if cell_start
+                            && cell_value_seen
+                            && let Some((row, col)) = cell_place
+                        {
+                            let span = filled_rows.entry(row).or_insert((col, col));
+                            span.0 = span.0.min(col);
+                            span.1 = span.1.max(col);
                         }
                         // The formula is kept whether or not the file shipped a
                         // value beside it: a workbook that recalculates on load
@@ -662,14 +662,14 @@ pub fn parse_sheet<R: BufRead>(
                 }
             }
             Ok(Event::Text(text)) if in_cell_value => {
-                if let (Some((row, col)), Ok(value)) = (rich_cell, text.xml_content(XmlVersion::default())) {
-                    if let Some(Some(runs)) = value.trim().parse::<usize>().ok().and_then(|index| rich.get(index)) {
-                        layout.rich_cells.push(RichCell {
-                            row,
-                            col,
-                            runs: runs.clone(),
-                        });
-                    }
+                if let (Some((row, col)), Ok(value)) = (rich_cell, text.xml_content(XmlVersion::default()))
+                    && let Some(Some(runs)) = value.trim().parse::<usize>().ok().and_then(|index| rich.get(index))
+                {
+                    layout.rich_cells.push(RichCell {
+                        row,
+                        col,
+                        runs: runs.clone(),
+                    });
                 }
                 in_cell_value = false;
             }

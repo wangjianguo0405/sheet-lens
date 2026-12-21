@@ -138,6 +138,7 @@ pub fn apply_reader_locale(tag: &str) {
 }
 
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)] // the front end invokes it by argument name
 pub fn column_values(
     path: String,
     sheet: String,
@@ -154,15 +155,13 @@ pub fn column_values(
         .into_iter()
         .map(|criterion| (criterion.col, criterion.values))
         .collect();
-    held.book.column_values(
-        &sheet,
-        col,
+    let scope = excel::FilterScope {
+        sheet: &sheet,
         first_row,
         last_row,
-        &criteria,
-        query.as_deref(),
-        MAX_VALUES,
-    )
+        criteria: &criteria,
+    };
+    held.book.column_values(&scope, col, query.as_deref(), MAX_VALUES)
 }
 
 #[tauri::command(async)]
@@ -180,8 +179,13 @@ pub fn filter_rows(
         .into_iter()
         .map(|criterion| (criterion.col, criterion.values))
         .collect();
-    held.book
-        .filter_rows(&sheet, first_row, last_row, &criteria, MAX_FILTER_ROWS)
+    let scope = excel::FilterScope {
+        sheet: &sheet,
+        first_row,
+        last_row,
+        criteria: &criteria,
+    };
+    held.book.filter_rows(&scope, MAX_FILTER_ROWS)
 }
 
 #[tauri::command(async)]
@@ -540,16 +544,16 @@ pub fn read_media(path: String, parts: Vec<String>) -> Result<HashMap<String, Me
             continue;
         };
         let mut bytes = Vec::new();
-        if entry.read_to_end(&mut bytes).is_ok() {
-            if let Some(mime) = image_mime(&bytes) {
-                out.insert(
-                    part,
-                    MediaPart {
-                        mime,
-                        data: base64(&bytes),
-                    },
-                );
-            }
+        if entry.read_to_end(&mut bytes).is_ok()
+            && let Some(mime) = image_mime(&bytes)
+        {
+            out.insert(
+                part,
+                MediaPart {
+                    mime,
+                    data: base64(&bytes),
+                },
+            );
         }
     }
     Ok(out)
@@ -602,7 +606,7 @@ fn is_svg(bytes: &[u8]) -> bool {
 /// Standard base64, so the renderer can put the bytes straight into a `data:` URL.
 pub fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let group = (u32::from(chunk[0]) << 16)
             | (u32::from(chunk.get(1).copied().unwrap_or(0)) << 8)

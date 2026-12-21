@@ -53,6 +53,13 @@ pub struct StyleRefs {
     pub font: Option<Fill>,
 }
 
+/// A corner of an anchor's box: column, offset into that column in px, row and
+/// offset into that row in px.
+pub type BoxCorner = (u32, f64, u32, f64);
+
+/// An anchor's box as its two corners: top-left and bottom-right.
+pub type AnchorBox = (BoxCorner, BoxCorner);
+
 /// Where a group's children live. A group carries a child coordinate space
 /// (`chOff`/`chExt`) that maps onto the group's own box, and Excel places that
 /// box from the anchor — its `xfrm` is a cached copy that a resized sheet can
@@ -65,7 +72,7 @@ pub struct GroupXform {
     /// `[left, top, width, height]` as fractions of the anchor's box.
     pub frame: [f64; 4],
     /// The innermost enclosing anchor, whose box the fractions are against.
-    pub anchor: ((u32, f64, u32, f64), (u32, f64, u32, f64)),
+    pub anchor: AnchorBox,
     /// The group's own fill, which a child with `<a:grpFill/>` draws with.
     pub fill: Option<Fill>,
 }
@@ -522,10 +529,10 @@ impl<'a> Parser<'a> {
                 );
             }
             b"prstGeom" => {
-                if let Some(shape) = self.current.as_mut() {
-                    if shape.kind.is_empty() {
-                        shape.kind = attr(element, b"prst").unwrap_or_else(|| "rect".to_owned());
-                    }
+                if let Some(shape) = self.current.as_mut()
+                    && shape.kind.is_empty()
+                {
+                    shape.kind = attr(element, b"prst").unwrap_or_else(|| "rect".to_owned());
                 }
             }
             b"custGeom" => self.custom = Some(CustomGeometry::default()),
@@ -713,15 +720,15 @@ impl<'a> Parser<'a> {
                     .push(self.list_style_align.clone().unwrap_or_else(|| "left".to_owned()));
             }
             b"pPr" => {
-                if let Some(align) = attr(element, b"algn") {
-                    if let Some(slot) = self.para_align.last_mut() {
-                        *slot = align_of(&align);
-                    }
+                if let Some(align) = attr(element, b"algn")
+                    && let Some(slot) = self.para_align.last_mut()
+                {
+                    *slot = align_of(&align);
                 }
-                if let Some(rtl) = bool_attr(element, b"rtl") {
-                    if let Some(flag) = self.para_rtl.last_mut() {
-                        *flag = rtl;
-                    }
+                if let Some(rtl) = bool_attr(element, b"rtl")
+                    && let Some(flag) = self.para_rtl.last_mut()
+                {
+                    *flag = rtl;
                 }
             }
             // The level properties in `lstStyle` are the defaults a paragraph
@@ -768,22 +775,22 @@ impl<'a> Parser<'a> {
                         }
                     }
                     None => {
-                        if let Some(bold) = bool_attr(element, b"b") {
-                            if !in_list_style || self.text_bold.is_none() {
-                                self.text_bold = Some(bold);
-                            }
+                        if let Some(bold) = bool_attr(element, b"b")
+                            && (!in_list_style || self.text_bold.is_none())
+                        {
+                            self.text_bold = Some(bold);
                         }
-                        if let Some(italic) = bool_attr(element, b"i") {
-                            if !in_list_style || self.text_italic.is_none() {
-                                self.text_italic = Some(italic);
-                            }
+                        if let Some(italic) = bool_attr(element, b"i")
+                            && (!in_list_style || self.text_italic.is_none())
+                        {
+                            self.text_italic = Some(italic);
                         }
                     }
                 }
-                if let Some(size) = num_attr(element, b"sz") {
-                    if self.run.is_some() || !in_list_style || self.text_size.is_none() {
-                        self.text_size = Some(size / 100.0);
-                    }
+                if let Some(size) = num_attr(element, b"sz")
+                    && (self.run.is_some() || !in_list_style || self.text_size.is_none())
+                {
+                    self.text_size = Some(size / 100.0);
                 }
             }
             // `<a:latin typeface>` names the run's font. In a `defRPr` there is
@@ -892,12 +899,11 @@ impl<'a> Parser<'a> {
                 };
             }
             b"r" => {
-                if let Some(run) = self.run.take() {
-                    if let Some(para) = self.paras.last_mut() {
-                        if !run.text.is_empty() {
-                            para.push(run);
-                        }
-                    }
+                if let Some(run) = self.run.take()
+                    && let Some(para) = self.paras.last_mut()
+                    && !run.text.is_empty()
+                {
+                    para.push(run);
                 }
             }
             // A group's transform and fill are both known once its `grpSpPr`
@@ -910,13 +916,13 @@ impl<'a> Parser<'a> {
             }
             b"sp" | b"cxnSp" | b"pic" | b"graphicFrame" => self.finish(),
             b"custGeom" => {
-                if let Some(shape) = self.current.as_mut() {
-                    if let Some(custom) = self.custom.take() {
-                        if shape.kind.is_empty() {
-                            shape.kind = "custom".to_owned();
-                        }
-                        shape.custom = Some(custom);
+                if let Some(shape) = self.current.as_mut()
+                    && let Some(custom) = self.custom.take()
+                {
+                    if shape.kind.is_empty() {
+                        shape.kind = "custom".to_owned();
                     }
+                    shape.custom = Some(custom);
                 }
             }
             _ => {}
@@ -988,14 +994,14 @@ impl<'a> Parser<'a> {
             Some(group) => {
                 let frame = group.child_frame(self.sp_off, self.sp_ext);
                 shape.group = Some(GroupFrame {
-                    from_col: group.anchor.0 .0,
-                    from_x: group.anchor.0 .1,
-                    from_row: group.anchor.0 .2,
-                    from_y: group.anchor.0 .3,
-                    to_col: group.anchor.1 .0,
-                    to_x: group.anchor.1 .1,
-                    to_row: group.anchor.1 .2,
-                    to_y: group.anchor.1 .3,
+                    from_col: group.anchor.0.0,
+                    from_x: group.anchor.0.1,
+                    from_row: group.anchor.0.2,
+                    from_y: group.anchor.0.3,
+                    to_col: group.anchor.1.0,
+                    to_x: group.anchor.1.1,
+                    to_row: group.anchor.1.2,
+                    to_y: group.anchor.1.3,
                     fx: frame[0],
                     fy: frame[1],
                     fw: frame[2],
@@ -1003,10 +1009,10 @@ impl<'a> Parser<'a> {
                 });
                 // Only a fallback: the renderer resolves `group` against the
                 // real column widths, and these are the parser's approximation.
-                let left = self.grid.col_start(group.anchor.0 .0) + group.anchor.0 .1;
-                let top = self.grid.row_start(group.anchor.0 .2) + group.anchor.0 .3;
-                let width = self.grid.col_start(group.anchor.1 .0) + group.anchor.1 .1 - left;
-                let height = self.grid.row_start(group.anchor.1 .2) + group.anchor.1 .3 - top;
+                let left = self.grid.col_start(group.anchor.0.0) + group.anchor.0.1;
+                let top = self.grid.row_start(group.anchor.0.2) + group.anchor.0.3;
+                let width = self.grid.col_start(group.anchor.1.0) + group.anchor.1.1 - left;
+                let height = self.grid.row_start(group.anchor.1.2) + group.anchor.1.3 - top;
                 let (from_col, from_x) = self.grid.col_at(left + frame[0] * width);
                 let (from_row, from_y) = self.grid.row_at(top + frame[1] * height);
                 let (to_col, to_x) = self.grid.col_at(left + (frame[0] + frame[2]) * width);
@@ -1102,7 +1108,7 @@ impl<'a> Parser<'a> {
     /// The shape's box as (col, x, row, y) for each corner. Two-cell anchors name
     /// both corners; the others carry a size, which has to be walked back into a
     /// second cell.
-    fn resolve_box(&self) -> ((u32, f64, u32, f64), (u32, f64, u32, f64)) {
+    fn resolve_box(&self) -> AnchorBox {
         let (start_col, start_col_off, start_row, start_row_off) = match self.anchor {
             Some(AnchorKind::Absolute) => {
                 let (col, x) = self.grid.col_at(self.pos.0);
@@ -1213,14 +1219,14 @@ impl<'a> Parser<'a> {
             Target::LnRef => self.refs.ln = Some((self.ref_index, fill)),
             Target::FillRef => self.refs.fill = Some((self.ref_index, fill)),
             Target::GradientStop => {
-                if let Some((stops, _)) = self.gradient.as_mut() {
-                    if let Some(stop) = stops.last_mut() {
-                        *stop = Stop {
-                            pos: stop.pos,
-                            color: fill.color,
-                            alpha: fill.alpha,
-                        };
-                    }
+                if let Some((stops, _)) = self.gradient.as_mut()
+                    && let Some(stop) = stops.last_mut()
+                {
+                    *stop = Stop {
+                        pos: stop.pos,
+                        color: fill.color,
+                        alpha: fill.alpha,
+                    };
                 }
             }
             Target::FontRef => {
