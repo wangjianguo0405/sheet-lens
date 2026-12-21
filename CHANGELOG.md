@@ -12,6 +12,12 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.57] - 2026-12-21
+
+### Fixed
+
+- Clicking a folder in the start page's file tree search results now opens that folder in the list beside it, instead of only folding or unfolding the result tree.
+
 ## [1.0.56] - 2026-12-18
 
 ### Added
