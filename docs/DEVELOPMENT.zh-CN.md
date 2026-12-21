@@ -12,6 +12,8 @@ pnpm tauri dev                   # 开发，带热重载
 pnpm tauri build --no-bundle     # 绿色版 exe 输出到 src-tauri/target/release
 ```
 
+cargo 的产物文件名带 crate 版本号，每个发布版本都会在 `src-tauri/target/debug` 留下一份自己的 dev 构建产物。`pnpm clean` 清空 `src-tauri/target`；release 由 CI 构建。
+
 ## 测试
 
 ```bash

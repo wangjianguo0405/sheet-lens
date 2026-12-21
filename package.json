@@ -12,6 +12,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "clean": "cargo clean --manifest-path src-tauri/Cargo.toml",
     "fmt": "prettier --write \"src/**/*.{ts,tsx,css}\" eslint.config.js .prettierrc.json",
     "fmt:check": "prettier --check \"src/**/*.{ts,tsx,css}\" && cargo fmt --manifest-path src-tauri/Cargo.toml --check && eslint .",
     "tauri": "tauri",

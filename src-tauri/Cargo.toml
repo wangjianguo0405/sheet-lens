@@ -9,7 +9,9 @@ edition = "2024"
 # The `_lib` suffix keeps the lib name distinct from the bin name on Windows.
 # https://github.com/rust-lang/cargo/issues/8519
 name = "sheet_lens_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Only the mobile targets need staticlib and cdylib; on desktop the binary
+# links the rlib, and the staticlib is a gigabyte rewritten on every build.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "=2.7.1", features = [] }
@@ -55,6 +57,11 @@ windows = { version = "=0.62.2", features = [
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+# Only file and line are ever wanted from a dev build; the full debuginfo is
+# most of what each build's .pdb, object files and incremental cache weigh.
+[profile.dev]
+debug = "line-tables-only"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -12,6 +12,8 @@ pnpm tauri dev                   # development, with hot reload
 pnpm tauri build --no-bundle     # portable exe written to src-tauri/target/release
 ```
 
+Cargo names artifacts after the crate version, so each released version leaves its own copy of the dev build in `src-tauri/target/debug`. `pnpm clean` clears `src-tauri/target`; releases are built in CI.
+
 ## Tests
 
 ```bash
