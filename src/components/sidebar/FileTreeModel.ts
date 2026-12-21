@@ -76,17 +76,21 @@ export function foldersTo(root: string, file: string): string[] {
   const sep = file.includes("\\") ? "\\" : "/";
   const rootKey = folderKey(root);
   if (!folderKey(file).startsWith(rootKey + sep)) return [];
-  const join = (base: string, name: string) =>
-    base.endsWith("\\") || base.endsWith("/") ? base + name : base + sep + name;
   const parts = file.slice(rootKey.length + sep.length).split(/[\\/]/);
   parts.pop(); // the workbook itself
   const folders = [root];
   let at = root;
   for (const part of parts) {
-    at = join(at, part);
+    at = childKey(at, part);
     folders.push(at);
   }
   return folders;
+}
+
+/** A folder's full path, spelled with the separator `base` already uses. */
+export function childKey(base: string, name: string): string {
+  if (base.endsWith("\\") || base.endsWith("/")) return base + name;
+  return base + (base.includes("\\") ? "\\" : "/") + name;
 }
 
 /** Whether folder key `other` sits inside `key` — the separator matters, so `work\ab` is not under `work\a`. */
@@ -107,7 +111,7 @@ export function parentOf(path: string): string {
 export function searchKeys(key: string, node: SearchNode): string[] {
   const keys = [key];
   for (const [name, child] of node.folders) {
-    keys.push(...searchKeys(`${key}\\${name}`, child));
+    keys.push(...searchKeys(childKey(key, name), child));
   }
   return keys;
 }

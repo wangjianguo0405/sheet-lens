@@ -29,6 +29,7 @@ import { cn } from "@/lib/ui/utils";
 import {
   ACTION,
   LINK,
+  childKey,
   type FoldActions,
   type Node,
   type SearchNode,
@@ -405,8 +406,9 @@ export function searchFolderRow(
   depth: number,
   key: string,
 ) {
-  const { data, actions, menus } = props;
+  const { t, data, actions, menus } = props;
   const expanded = !data.folded.has(key);
+  const selected = data.selectedPath === key;
   /** Nothing visible under it — with files hidden, a chain of only matches. */
   const canExpand = node.folders.size > 0 || (!data.hideFiles && node.files.length > 0);
   const Chevron = expanded && canExpand ? ChevronDown : ChevronRight;
@@ -416,22 +418,46 @@ export function searchFolderRow(
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div
-            className="flex items-center rounded-sm hover:bg-accent/50"
+            className={cn(
+              "flex items-center rounded-sm",
+              selected
+                ? "bg-[#107C41]/15 font-medium ring-1 ring-[#107C41]/50 ring-inset"
+                : "hover:bg-accent/50",
+            )}
+            data-current={selected || undefined}
             style={{ paddingLeft: 4 + depth * 12 }}
           >
+            {canExpand ? (
+              <button
+                type="button"
+                onClick={() => actions.toggleFold(key)}
+                aria-expanded={expanded}
+                aria-label={expanded ? t("tree.collapse") : t("tree.expand")}
+                className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
+              >
+                <Chevron className="size-3 shrink-0" />
+              </button>
+            ) : (
+              <span className="flex size-4 shrink-0 items-center justify-center">
+                <span className="size-3" />
+              </span>
+            )}
             <button
               type="button"
               onClick={() => {
-                if (canExpand) actions.toggleFold(key);
+                if (actions.onSelectFolder) actions.onSelectFolder(key);
+                if (canExpand && (data.clickExpands || !actions.onSelectFolder)) {
+                  actions.toggleFold(key);
+                }
               }}
-              aria-expanded={canExpand ? expanded : undefined}
+              onDoubleClick={() => {
+                if (actions.onSelectFolder && !data.clickExpands && canExpand) {
+                  actions.toggleFold(key);
+                }
+              }}
+              title={key}
               className="flex min-w-0 flex-1 items-center gap-1 px-1.5 py-1.5 text-left text-[13px]"
             >
-              {canExpand ? (
-                <Chevron className="size-3 shrink-0 text-muted-foreground" />
-              ) : (
-                <span className="size-3 shrink-0" />
-              )}
               <Face className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="whitespace-nowrap">{name}</span>
             </button>
@@ -442,7 +468,7 @@ export function searchFolderRow(
       {expanded && canExpand && (
         <ul>
           {[...node.folders].map(([childName, child]) =>
-            searchFolderRow(props, childName, child, depth + 1, `${key}\\${childName}`),
+            searchFolderRow(props, childName, child, depth + 1, childKey(key, childName)),
           )}
           {!data.hideFiles &&
             node.files.map((file) =>
@@ -456,8 +482,9 @@ export function searchFolderRow(
 
 /** A root the search found something under, with its own name and where it is. */
 export function searchRootRow(props: TreeRowsProps, root: string, node: SearchNode) {
-  const { data, actions, menus } = props;
+  const { t, data, actions, menus } = props;
   const expanded = !data.folded.has(root);
+  const selected = data.selectedPath === root;
   /** Nothing visible under it — with files hidden, a chain of only matches. */
   const canExpand = node.folders.size > 0 || (!data.hideFiles && node.files.length > 0);
   const Chevron = expanded && canExpand ? ChevronDown : ChevronRight;
@@ -467,22 +494,46 @@ export function searchRootRow(props: TreeRowsProps, root: string, node: SearchNo
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div
-            className="flex items-center rounded-sm hover:bg-accent/50"
+            className={cn(
+              "flex items-center rounded-sm",
+              selected
+                ? "bg-[#107C41]/15 font-medium ring-1 ring-[#107C41]/50 ring-inset"
+                : "hover:bg-accent/50",
+            )}
+            data-current={selected || undefined}
             style={{ paddingLeft: 4 }}
           >
+            {canExpand ? (
+              <button
+                type="button"
+                onClick={() => actions.toggleFold(root)}
+                aria-expanded={expanded}
+                aria-label={expanded ? t("tree.collapse") : t("tree.expand")}
+                className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
+              >
+                <Chevron className="size-3 shrink-0" />
+              </button>
+            ) : (
+              <span className="flex size-4 shrink-0 items-center justify-center">
+                <span className="size-3" />
+              </span>
+            )}
             <button
               type="button"
               onClick={() => {
-                if (canExpand) actions.toggleFold(root);
+                if (actions.onSelectFolder) actions.onSelectFolder(root);
+                if (canExpand && (data.clickExpands || !actions.onSelectFolder)) {
+                  actions.toggleFold(root);
+                }
               }}
-              aria-expanded={canExpand ? expanded : undefined}
+              onDoubleClick={() => {
+                if (actions.onSelectFolder && !data.clickExpands && canExpand) {
+                  actions.toggleFold(root);
+                }
+              }}
+              title={root}
               className="flex min-w-0 flex-1 items-center gap-1 px-1.5 py-1.5 text-left text-[13px]"
             >
-              {canExpand ? (
-                <Chevron className="size-3 shrink-0 text-muted-foreground" />
-              ) : (
-                <span className="size-3 shrink-0" />
-              )}
               <Face className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="whitespace-nowrap">
                 {data.names[folderKey(root)] ?? fileName(root)}
@@ -498,7 +549,7 @@ export function searchRootRow(props: TreeRowsProps, root: string, node: SearchNo
       {expanded && canExpand && (
         <ul>
           {[...node.folders].map(([name, child]) =>
-            searchFolderRow(props, name, child, 1, `${root}\\${name}`),
+            searchFolderRow(props, name, child, 1, childKey(root, name)),
           )}
           {!data.hideFiles &&
             node.files.map((file) => foundRow(props, file, 1, () => actions.toggleFold(root)))}
