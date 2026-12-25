@@ -12,6 +12,19 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.58] - 2026-12-25
+
+### Added
+
+- Clicking a cell with a hyperlink now follows it: a link to another cell or sheet takes you there and scrolls it into view, and a web address opens in your browser.
+
+### Fixed
+
+- Text boxes with vertical text now render the way Excel does — characters stacked upright, turned sideways or reading bottom to top, with the columns in the right order — and shape text follows Excel's line spacing, including paragraph line spacing such as 150%.
+- Shapes that take their look from the workbook theme now match Excel: gradient fills, the darker and lighter parts of preset shapes (such as a smiley's eyes or a cube's sides), and colours with tint/shade adjustments.
+- Connectors that run exactly along a row or column no longer disappear.
+- Shapes built around a full circle, such as a sun's core, no longer lose the circle.
+
 ## [1.0.57] - 2026-12-21
 
 ### Fixed
