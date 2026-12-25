@@ -542,6 +542,20 @@ export const ShapeLayer = memo(function ShapeLayer({
         ]
           .filter(Boolean)
           .join(" ");
+        // Excel reflects a flipped shape's geometry but never its text: glyphs
+        // stay upright and the lines or columns keep their order (measured on
+        // a flipH vertical text box and a flipV horizontal one). Both flips at
+        // once are a half turn, so that part still turns the text — the way
+        // Excel writes an unrotated-looking callout as `rot="180"` with both.
+        const textPlacement = [
+          shape.rot ? `rotate(${shape.rot} ${w / 2} ${h / 2})` : "",
+          quarter ? `translate(${(w - gw) / 2} ${(h - gh) / 2})` : "",
+          shape.flipH && shape.flipV
+            ? `translate(${gw / 2} ${gh / 2}) scale(-1 -1) translate(${-gw / 2} ${-gh / 2})`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
 
         const hatch = patternId(shape);
         const fillValue = shape.fill
@@ -643,8 +657,8 @@ export const ShapeLayer = memo(function ShapeLayer({
                   ))}
                 </g>
               )}
-              {textOf(shape, gw, gh)}
             </g>
+            <g transform={textPlacement || undefined}>{textOf(shape, gw, gh)}</g>
           </g>
         );
       })}
