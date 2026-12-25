@@ -12,6 +12,12 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.59] - 2026-12-25
+
+### Fixed
+
+- Flipping a shape horizontally or vertically no longer mirrors its text: glyphs stay upright and lines or columns keep their order and alignment, as in Excel.
+
 ## [1.0.58] - 2026-12-25
 
 ### Added
