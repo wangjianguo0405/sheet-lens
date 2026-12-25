@@ -164,6 +164,8 @@ pub struct Cache {
     theme: Vec<Option<String>>,
     /// The theme's own line widths, which a shape's `lnRef idx` selects from.
     ln_widths: Vec<f64>,
+    /// The theme's `fillStyleLst`, which a shape's `fillRef idx` selects from.
+    fill_styles: Vec<ThemeFill>,
     /// The faces the theme's font scheme names, which a shape's
     /// `a:latin typeface="+mn-ea"` and its like point at.
     theme_fonts: HashMap<String, String>,
@@ -204,6 +206,7 @@ impl Cache {
         let mut zip = ZipArchive::new(BufReader::new(file)).map_err(|e| e.to_string())?;
         self.theme = theme_slots(&read_theme(&mut zip));
         self.ln_widths = read_line_widths(&mut zip);
+        self.fill_styles = read_theme_fills(&mut zip);
         self.theme_fonts = read_theme_fonts(&mut zip);
         self.styles = read_styles(&mut zip, &self.theme);
         // Absent in a workbook that writes its strings inline, which is why
@@ -295,6 +298,7 @@ pub fn read_cached(cache: &mut Cache, path: &str, sheet: &str) -> Result<SheetLa
     layout.page_setup.print_dpi = read_print_dpi(&mut zip, &part);
     read_drawings(&mut zip, cache, &part, &mut layout);
     read_notes(&mut zip, &part, &mut layout);
+    layout.hyperlinks = read_hyperlinks(&mut zip, &part, &sheet_xml);
     // Last, so that the extent a rule is clamped to is the finished one.
     crate::cond::apply(&sheet_xml, cache, &mut layout);
     Ok(layout)

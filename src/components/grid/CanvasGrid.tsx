@@ -156,6 +156,7 @@ export function CanvasGrid({
   selection,
   views,
   onSelect,
+  onHyperlink,
   marks,
   formats,
   textColors,
@@ -1335,6 +1336,29 @@ export function CanvasGrid({
       });
     },
     [mergeAt, onSelect],
+  );
+
+  /**
+   * A plain click on a linked cell follows its hyperlink, as Excel does; a
+   * link written on a merged cell answers anywhere inside the merge.
+   */
+  const handleHyperlink = useCallback(
+    (row: number, col: number) => {
+      const links = layout?.hyperlinks;
+      if (!onHyperlink || !links?.length) return;
+      const merge = mergeAt(row, col);
+      const cellRow = merge ? merge.row : row;
+      const cellCol = merge ? merge.col : col;
+      const link = links.find(
+        (one) =>
+          cellRow >= one.row &&
+          cellRow < one.row + one.rows &&
+          cellCol >= one.col &&
+          cellCol < one.col + one.cols,
+      );
+      if (link) onHyperlink(link);
+    },
+    [layout, mergeAt, onHyperlink],
   );
 
   /**
@@ -2537,6 +2561,7 @@ export function CanvasGrid({
     clearHover,
     schedule,
     onEdit,
+    onHyperlink: handleHyperlink,
     onResizeGuide: setResizeGuide,
     editors: {
       resizeColumns,

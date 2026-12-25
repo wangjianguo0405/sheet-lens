@@ -41,6 +41,34 @@ export interface PresetPath {
   filled: boolean;
   /** False when the table marks the path `stroke="false"`. */
   stroked: boolean;
+  /**
+   * A shaded or lightened copy of the shape's own fill, for the parts of a
+   * preset that Excel paints darker or lighter than the body — a cube's side
+   * and top, a smiley's eyes. Absent for an ordinary path.
+   */
+  variant?: PathFill;
+}
+
+/** The path fill variants DrawingML names, as Excel shades them off the shape's fill. */
+export type PathFill = "darken" | "darkenLess" | "lighten" | "lightenLess" | null;
+
+function fillVariant(mode: string | null | undefined): PathFill {
+  if (mode === "darken" || mode === "darkenLess" || mode === "lighten" || mode === "lightenLess") {
+    return mode;
+  }
+  return null;
+}
+
+/** The fill variants a preset's paths ask for, so the layer can declare them. */
+export function presetVariants(name: string): Exclude<PathFill, null>[] {
+  const preset = presets?.[name];
+  if (!preset) return [];
+  const found = new Set<Exclude<PathFill, null>>();
+  for (const path of preset.p) {
+    const variant = fillVariant(path.f);
+    if (variant) found.add(variant);
+  }
+  return [...found];
 }
 
 let presets: Record<string, Preset> | null = null;
@@ -275,10 +303,10 @@ export function resolvePreset(
     // A path may be written in a space of its own, which maps onto the box —
     // the same rule `resolveCustom` follows for a file's own geometry. Every
     // other preset is in the shape's pixels already, where the factors are 1.
-    const pw = path.w && path.w > 0 ? path.w : w;
-    const ph = path.h && path.h > 0 ? path.h : h;
-    const sx = w / pw;
-    const sy = h / ph;
+    // A flat connector has a zero-sized box on one axis; dividing by it would
+    // make every coordinate `NaN` and the browser would draw nothing.
+    const sx = path.w && path.w > 0 ? w / path.w : 1;
+    const sy = path.h && path.h > 0 ? h / path.h : 1;
     let d = "";
     for (const command of path.c) {
       const [kind, ...values] = command as [string, ...(string | number)[]];
@@ -317,13 +345,7 @@ export function resolvePreset(
           const start = formula(tokens[2], vars) * ANGLE;
           const sweep = formula(tokens[3], vars) * ANGLE;
           const [cx, cy] = currentPoint(d, vars);
-          const centreX = cx - rx * Math.cos(start);
-          const centreY = cy - ry * Math.sin(start);
-          const endX = centreX + rx * Math.cos(start + sweep);
-          const endY = centreY + ry * Math.sin(start + sweep);
-          const large = Math.abs(sweep) > Math.PI ? 1 : 0;
-          const direction = sweep >= 0 ? 1 : 0;
-          d += `A${round(rx)} ${round(ry)} 0 ${large} ${direction} ${round(endX)} ${round(endY)}`;
+          d += arcTo(rx, ry, cx, cy, start, sweep);
           break;
         }
         default:
@@ -340,6 +362,7 @@ export function resolvePreset(
         d,
         filled: path.f !== "none",
         stroked: path.s !== "false",
+        variant: fillVariant(path.f),
       });
     }
   }
@@ -359,6 +382,8 @@ export function resolvePreset(
 export function resolveCustom(custom: ShapeCustom, w: number, h: number): PresetPath[] | null {
   const out: PresetPath[] = [];
   for (const path of custom.paths) {
+    // A custom path's own box is only ever the shape's box it maps onto; a
+    // zero-sized one stays in pixels rather than dividing by zero.
     const pw = path.w > 0 ? path.w : w;
     const ph = path.h > 0 ? path.h : h;
     const vars = new Map<string, number>();
@@ -366,8 +391,8 @@ export function resolveCustom(custom: ShapeCustom, w: number, h: number): Preset
     for (const guide of custom.guides) {
       vars.set(guide.name, formula(guide.formula, vars));
     }
-    const sx = w / pw;
-    const sy = h / ph;
+    const sx = path.w > 0 ? w / path.w : 1;
+    const sy = path.h > 0 ? h / path.h : 1;
     const x = (text: string) => formula(text, vars) * sx;
     const y = (text: string) => formula(text, vars) * sy;
 
@@ -403,13 +428,7 @@ export function resolveCustom(custom: ShapeCustom, w: number, h: number): Preset
           const start = formula(arc[2], vars) * ANGLE;
           const sweep = formula(arc[3], vars) * ANGLE;
           const [fromX, fromY] = currentPoint(d, vars);
-          const centreX = fromX - rx * Math.cos(start);
-          const centreY = fromY - ry * Math.sin(start);
-          const endX = centreX + rx * Math.cos(start + sweep);
-          const endY = centreY + ry * Math.sin(start + sweep);
-          const large = Math.abs(sweep) > Math.PI ? 1 : 0;
-          const direction = sweep >= 0 ? 1 : 0;
-          d += `A${round(rx)} ${round(ry)} 0 ${large} ${direction} ${round(endX)} ${round(endY)}`;
+          d += arcTo(rx, ry, fromX, fromY, start, sweep);
           break;
         }
         case "close":
@@ -422,6 +441,36 @@ export function resolveCustom(custom: ShapeCustom, w: number, h: number): Preset
     }
   }
   return out.length > 0 ? out : null;
+}
+
+/**
+ * An `arcTo` from `(fromX, fromY)` as SVG arc commands. A full turn ends where
+ * it starts, and an SVG `A` whose ends coincide draws nothing — browsers drop
+ * it — so a whole circle is written as two half turns instead. The sun's core
+ * is exactly this case.
+ */
+function arcTo(
+  rx: number,
+  ry: number,
+  fromX: number,
+  fromY: number,
+  start: number,
+  sweep: number,
+): string {
+  const centreX = fromX - rx * Math.cos(start);
+  const centreY = fromY - ry * Math.sin(start);
+  const turns = Math.abs(Math.abs(sweep) - Math.PI * 2) < 1e-3 ? 2 : 1;
+  const step = sweep / turns;
+  const large = Math.abs(step) > Math.PI ? 1 : 0;
+  const direction = step >= 0 ? 1 : 0;
+  let d = "";
+  for (let turn = 1; turn <= turns; turn += 1) {
+    const angle = start + step * turn;
+    const x = centreX + rx * Math.cos(angle);
+    const y = centreY + ry * Math.sin(angle);
+    d += `A${round(rx)} ${round(ry)} 0 ${large} ${direction} ${round(x)} ${round(y)}`;
+  }
+  return d;
 }
 
 /**

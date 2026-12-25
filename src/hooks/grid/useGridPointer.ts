@@ -125,6 +125,8 @@ export interface UseGridPointerOptions {
   pressOutline: (clientX: number, clientY: number) => boolean;
   schedule: (layers: PaintLayers) => void;
   onEdit?: () => void;
+  /** A plain click landed on a cell the sheet links somewhere; Excel follows it. */
+  onHyperlink?: (row: number, col: number) => void;
   /** The rule and width readout shown while a gutter border is being dragged. */
   onResizeGuide?: (guide: ResizeGuide | null) => void;
   /** The grip's own writes and the fits, so a pointer drag speaks of widths and heights. */
@@ -175,6 +177,7 @@ export function useGridPointer({
   pressOutline,
   schedule,
   onEdit,
+  onHyperlink,
   onResizeGuide,
   editors: { resizeColumns, resizeRows, setLinesHidden, openEditor, autofitColumn, autofitRows },
   updateHover,
@@ -359,6 +362,9 @@ export function useGridPointer({
         return;
       }
       select(hit.row, hit.col);
+      // A plain click on a linked cell follows it, the way Excel's does; the
+      // Ctrl- and Shift-clicks above keep selecting instead.
+      onHyperlink?.(hit.row, hit.col);
     } else if (add) {
       // A gutter takes a whole line into the selection, on its own or off it.
       if (hit.kind === "rowHeader") {

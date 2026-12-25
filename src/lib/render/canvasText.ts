@@ -156,6 +156,61 @@ export interface LineMetrics {
   lineHeight: number;
 }
 
+const WIN_HEIGHT = new Map<string, number>();
+
+/** Large enough that the canvas's whole-pixel answer keeps four decimals. */
+const WIN_PROBE_PX = 1024;
+
+/**
+ * The font's win ascent + descent as a multiple of its size.
+ *
+ * This is the height Excel's shape text builds on: an East Asian run is spaced
+ * 1.3 times it, and both a vertical column's thickness and the pitch it stacks
+ * characters by are 7/6 of it (see `ShapeText`). The canvas's font bounding box
+ * at a large size reports the same pair the font's OS/2 table holds, before the
+ * whole-pixel rounding that makes it drift at text sizes.
+ */
+export function fontWinHeight(font: string, probe = "金"): number {
+  const key = `${font}\u0000${probe}`;
+  const known = WIN_HEIGHT.get(key);
+  if (known !== undefined) return known;
+  let ratio = 1;
+  const context = measureContext();
+  if (context) {
+    context.font = `${WIN_PROBE_PX}px ${font}`;
+    const measured = context.measureText(probe);
+    const sum = measured.fontBoundingBoxAscent + measured.fontBoundingBoxDescent;
+    if (Number.isFinite(sum) && sum > 0) ratio = sum / WIN_PROBE_PX;
+  }
+  return bounded(WIN_HEIGHT, key, ratio);
+}
+
+const NORMAL_LINE = new Map<string, number>();
+
+/**
+ * The line box the browser gives `line-height: normal` in `font` at `sizePx` —
+ * the font's hhea height, which is what Excel uses for a Latin run. A probe
+ * element is needed because the canvas exposes only the win metrics, and for
+ * some faces the two disagree (Arial's win sum is 1.117 em against a 1.15 em
+ * line).
+ */
+export function normalLineHeight(font: string, sizePx: number): number {
+  const key = `${font}\u0000${sizePx}`;
+  const known = NORMAL_LINE.get(key);
+  if (known !== undefined) return known;
+  let height = sizePx * fontWinHeight(font);
+  if (typeof document !== "undefined") {
+    const probe = document.createElement("div");
+    probe.style.cssText = `position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;line-height:normal;font-family:${font};font-size:${sizePx}px;`;
+    probe.textContent = "M";
+    document.body.appendChild(probe);
+    const measured = probe.getBoundingClientRect().height;
+    probe.remove();
+    if (measured > 0) height = measured;
+  }
+  return bounded(NORMAL_LINE, key, height);
+}
+
 const METRICS = new Map<string, LineMetrics>();
 
 /**

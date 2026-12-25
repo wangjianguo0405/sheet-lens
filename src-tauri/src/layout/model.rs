@@ -590,6 +590,9 @@ pub struct SheetLayout {
     /// cell's top-right corner, which is all a note draws until it is hovered.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<NoteCell>,
+    /// Cells that jump somewhere when clicked, from the sheet's `<hyperlinks>`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hyperlinks: Vec<Hyperlink>,
     /// Cells whose text is written as several runs, each with its own colour or
     /// font. Per cell, not per string: a file may spell the same text twice with
     /// different formatting — a breadcrumb whose current page is red — and the
@@ -760,6 +763,32 @@ pub struct OutlineCol {
 
 /// One cell's note: where Excel marks it, and where hovering shows it.
 ///
+/// A cell, or a range, that jumps somewhere when clicked.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Hyperlink {
+    pub row: u32,
+    pub col: u32,
+    pub rows: u32,
+    pub cols: u32,
+    pub target: HyperlinkTarget,
+}
+
+/// Where a hyperlink leads.
+#[derive(Serialize, Clone, Debug)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum HyperlinkTarget {
+    /// A place in this workbook. No `sheet` means the sheet the link sits on.
+    Cell {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sheet: Option<String>,
+        row: u32,
+        col: u32,
+    },
+    /// Anything outside the workbook: an address or a file, as the file wrote it.
+    Url { url: String },
+}
+
 /// The wording comes from the sheet's `comments1.xml`; the VML only has the
 /// shape. The box is anchored in cells, as `[col, dx, row, dy, col, dx, row, dy]`
 /// — the offsets are pixels, which is what reproduces Excel's own `Left/Top/
@@ -935,6 +964,7 @@ impl SheetLayout {
             legacy_rel: None,
             formulas: HashMap::new(),
             notes: Vec::new(),
+            hyperlinks: Vec::new(),
             rich_cells: Vec::new(),
             data_bars: Vec::new(),
             icons: Vec::new(),

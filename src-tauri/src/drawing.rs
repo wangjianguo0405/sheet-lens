@@ -16,7 +16,7 @@ use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
 use serde::Serialize;
 
-use crate::layout::{BLACK, attr, num_attr, tint};
+use crate::layout::{BLACK, ThemeFill, attr, num_attr};
 
 /// English Metric Units per CSS pixel: 914400 to the inch, 96 pixels to the inch.
 const EMU_PER_PX: f64 = 9525.0;

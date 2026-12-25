@@ -696,6 +696,137 @@ pub fn read_theme_fonts<R: Read + Seek>(zip: &mut ZipArchive<R>) -> HashMap<Stri
     fonts
 }
 
+/// One colour transform inside a theme fill style's gradient stop, kept as the
+/// file spells it (`tint`, `shade`, `lumMod`, …) with its value as a fraction.
+#[derive(Clone, Debug)]
+pub struct ColorMod {
+    pub name: String,
+    pub value: f64,
+}
+
+/// One stop of a theme fill style's gradient: where it sits across the shape
+/// and the transforms applied to the shape's referenced colour to make it.
+#[derive(Clone, Debug, Default)]
+pub struct ThemeStop {
+    /// 0 to 1 across the shape.
+    pub pos: f64,
+    pub mods: Vec<ColorMod>,
+}
+
+/// One entry of the theme's `fillStyleLst`, which a shape's `fillRef idx="n"`
+/// counts into. No stops means a solid fill: the referenced colour goes in as
+/// it is.
+#[derive(Clone, Debug, Default)]
+pub struct ThemeFill {
+    pub stops: Vec<ThemeStop>,
+    /// Degrees clockwise from pointing right.
+    pub angle: f64,
+}
+
+/// The theme's `fillStyleLst` entries, in the order `fillRef idx` counts them.
+/// A shape that names a style and no fill of its own takes its gradient stops
+/// from here, with the referenced colour standing in for `phClr`.
+pub fn read_theme_fills<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Vec<ThemeFill> {
+    let Ok(xml) = read_entry(zip, "xl/theme/theme1.xml") else {
+        return Vec::new();
+    };
+    parse_theme_fills(&xml)
+}
+
+pub fn parse_theme_fills(xml: &str) -> Vec<ThemeFill> {
+    struct Walk {
+        inside: bool,
+        stack: Vec<Vec<u8>>,
+        fills: Vec<ThemeFill>,
+        grad: Option<ThemeFill>,
+        stop: Option<ThemeStop>,
+    }
+    impl Walk {
+        fn see(&mut self, element: &BytesStart) {
+            let name = element.local_name();
+            let name = name.as_ref();
+            let parent = self.stack.last().map(Vec::as_slice).unwrap_or(b"");
+            match name {
+                b"fillStyleLst" => self.inside = true,
+                b"solidFill" if self.inside && parent == b"fillStyleLst" => {
+                    self.fills.push(ThemeFill::default());
+                }
+                b"gradFill" if self.inside && parent == b"fillStyleLst" => {
+                    self.grad = Some(ThemeFill::default());
+                }
+                b"gs" if self.grad.is_some() && parent == b"gsLst" => {
+                    self.stop = Some(ThemeStop {
+                        pos: num_attr(element, b"pos").unwrap_or(0.0) / 100_000.0,
+                        mods: Vec::new(),
+                    });
+                }
+                b"lin" if self.grad.is_some() => {
+                    if let Some(grad) = self.grad.as_mut() {
+                        grad.angle = num_attr(element, b"ang").unwrap_or(0.0) / 60_000.0;
+                    }
+                }
+                b"tint" | b"shade" | b"lumMod" | b"lumOff" | b"satMod" | b"satOff" | b"alpha"
+                    if parent == b"schemeClr" =>
+                {
+                    if let (Some(stop), Some(value)) = (self.stop.as_mut(), num_attr(element, b"val")) {
+                        stop.mods.push(ColorMod {
+                            name: String::from_utf8_lossy(name).into_owned(),
+                            value: value / 100_000.0,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut reader = XmlReader::from_str(xml);
+    let mut buf = Vec::new();
+    let mut walk = Walk {
+        inside: false,
+        stack: Vec::new(),
+        fills: Vec::new(),
+        grad: None,
+        stop: None,
+    };
+    loop {
+        buf.clear();
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(element)) => {
+                let name = element.local_name().as_ref().to_vec();
+                walk.see(&element);
+                walk.stack.push(name);
+            }
+            // A container is never written empty here; the leaves that are
+            // (solidFill, lin, a colour transform) are all read the same.
+            Ok(Event::Empty(element)) => walk.see(&element),
+            Ok(Event::End(element)) => {
+                let name = element.local_name().as_ref().to_vec();
+                match name.as_slice() {
+                    b"gs" => {
+                        if let (Some(stop), Some(grad)) = (walk.stop.take(), walk.grad.as_mut()) {
+                            grad.stops.push(stop);
+                        }
+                    }
+                    b"gradFill" => {
+                        if let Some(grad) = walk.grad.take() {
+                            walk.fills.push(grad);
+                        }
+                    }
+                    b"fillStyleLst" => walk.inside = false,
+                    _ => {}
+                }
+                if walk.stack.last() == Some(&name) {
+                    walk.stack.pop();
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    walk.fills
+}
+
 /// The theme's `lnStyleLst` widths, in pixels, which a shape's `lnRef idx="n"`
 /// indexes. Excel's own theme ships 0.5pt, 1pt and 1.5pt, but a document may
 /// carry its own theme.

@@ -1,11 +1,27 @@
-import { memo, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  memo,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { shapeDebugEnabled, subscribeShapeDebug } from "@/lib/ui/debugPanels";
 import type { Shape, ShapeArrow, ShapeStroke } from "@/lib/data/excel";
 import type { Point } from "@/lib/core/geometry";
 import { SHAPE_PATTERN_TILES } from "@/lib/render/shapePatterns";
-import { loadPresets, presetsReady, resolveCustom, resolvePreset } from "@/lib/model/presetShapes";
+import {
+  loadPresets,
+  presetVariants,
+  presetsReady,
+  resolveCustom,
+  resolvePreset,
+  type PathFill,
+} from "@/lib/model/presetShapes";
 import {
   LINE_PRESET,
   PT_TO_PX,
@@ -21,6 +37,26 @@ import { textOf } from "@/components/grid/ShapeText";
 import { ShapeDebug, type ShapeDebugFacts } from "@/components/grid/ShapeDebug";
 
 export type { ShapeDebugFacts } from "@/components/grid/ShapeDebug";
+
+/**
+ * A preset path's fill variant as Excel paints it: `darken`/`darkenLess` scale
+ * the colour's channels to 60%/80%, `lighten`/`lightenLess` blend 40%/20%
+ * toward white. Measured off Excel's PDF for `smileyFace`, `cube` and `bevel`
+ * across accent colours — a smiley's eyes come out 205,174,117 on the
+ * #FFC000→#FFDD9C gradient, which is the gradient's own colours at 80%.
+ */
+function variantColor(color: string, variant: PathFill): string {
+  if (!variant || color.length !== 7) return color;
+  const shade = variant === "darken" ? 0.6 : variant === "darkenLess" ? 0.8 : null;
+  const tint = variant === "lighten" ? 0.4 : variant === "lightenLess" ? 0.2 : null;
+  const convert = (value: number) =>
+    shade !== null ? value * shade : value + (255 - value) * (tint ?? 0);
+  const byte = (index: number) =>
+    Math.round(convert(parseInt(color.slice(index, index + 2), 16)))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${byte(1)}${byte(3)}${byte(5)}`.toUpperCase();
+}
 
 /** The sheet geometry a shape is placed against. */
 export interface ShapeLayerGeometry {
@@ -331,22 +367,38 @@ export const ShapeLayer = memo(function ShapeLayer({
         {shapes.map((shape, index) => {
           const fill = shape.fill;
           if (!fill || fill.stops.length === 0) return null;
-          const stops = fill.stops.map((stop, stopIndex) => (
-            <stop
-              key={stopIndex}
-              offset={stop.pos}
-              stopColor={stop.color}
-              stopOpacity={stop.alpha}
-            />
-          ));
+          const stopsOf = (paint: (color: string) => string) =>
+            fill.stops.map((stop, stopIndex) => (
+              <stop
+                key={stopIndex}
+                offset={stop.pos}
+                stopColor={paint(stop.color)}
+                stopOpacity={stop.alpha}
+              />
+            ));
           const radial = fill.radial;
           if (!radial) {
+            const id = gradientId(ids, index);
             return (
-              <linearGradient key={index} id={gradientId(ids, index)} {...linearAttrs(fill.angle)}>
-                {stops}
-              </linearGradient>
+              <Fragment key={index}>
+                <linearGradient id={id} {...linearAttrs(fill.angle)}>
+                  {stopsOf((color) => color)}
+                </linearGradient>
+                {/* A preset's shaded or lightened parts (`smileyFace`'s eyes,
+                    `cube`'s sides) darken or lighten their own copy of the fill. */}
+                {presetVariants(shape.kind).map((variant) => (
+                  <linearGradient
+                    key={variant}
+                    id={`${id}-${variant}`}
+                    {...linearAttrs(fill.angle)}
+                  >
+                    {stopsOf((color) => variantColor(color, variant))}
+                  </linearGradient>
+                ))}
+              </Fragment>
             );
           }
+          const stops = stopsOf((color) => color);
           const [left, top, right, bottom] = radial.focus;
           const cx = left + (1 - left - right) / 2;
           const cy = top + (1 - top - bottom) / 2;
@@ -448,7 +500,7 @@ export const ShapeLayer = memo(function ShapeLayer({
             const [l, top, r, b] = t.insets;
             lines.push(
               `   insets l${l.toFixed(1)} t${top.toFixed(1)} r${r.toFixed(1)} b${b.toFixed(1)} → text ${(w - l - r).toFixed(1)}×${(h - top - b).toFixed(1)}`,
-              `   wrap=${t.wrap} size=${t.sizePt}pt (${(t.sizePt * PT_TO_PX).toFixed(2)}px) align=${t.align} valign=${t.valign}`,
+              `   wrap=${t.wrap} size=${t.sizePt}pt (${(t.sizePt * PT_TO_PX).toFixed(2)}px) align=${t.align} valign=${t.valign}${t.vert ? ` vert=${t.vert}` : ""}`,
               ...t.paras.map(
                 (para, i) => `   p${i}: ${para.map((run) => run.text).join("") || "(blank line)"}`,
               ),
@@ -499,6 +551,14 @@ export const ShapeLayer = memo(function ShapeLayer({
               ? `url(#${hatch})`
               : shape.fill.color
           : "none";
+        /** A path painted with its preset's fill variant, when it names one. */
+        const pathFill = (variant: PathFill | undefined): string => {
+          if (!variant || !shape.fill) return fillValue;
+          if (shape.fill.stops.length > 0 && !shape.fill.radial) {
+            return `url(#${gradientId(ids, index)}-${variant})`;
+          }
+          return variantColor(shape.fill.color, variant);
+        };
         /** The shape's own paths, else the preset's, else its outline. */
         const paths = (shape.custom ? resolveCustom(shape.custom, gw, gh) : null) ??
           resolvePreset(shape.kind, gw, gh, shape.adjust) ?? [boxOutline(gw, gh)];
@@ -576,7 +636,7 @@ export const ShapeLayer = memo(function ShapeLayer({
                     <path
                       key={part}
                       d={path.d}
-                      fill={path.filled ? fillValue : "none"}
+                      fill={path.filled ? pathFill(path.variant) : "none"}
                       fillOpacity={path.filled ? shape.fill?.alpha : undefined}
                       stroke={path.stroked ? undefined : "none"}
                     />

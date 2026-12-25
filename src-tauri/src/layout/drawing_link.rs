@@ -32,7 +32,14 @@ pub fn read_drawings<R: Read + Seek>(zip: &mut ZipArchive<R>, cache: &Cache, par
         &layout.row_heights_px,
         layout.default_row_height_px,
     );
-    let mut shapes = drawing::parse(&xml, &grid, &cache.theme, &cache.ln_widths, &cache.theme_fonts);
+    let mut shapes = drawing::parse(
+        &xml,
+        &grid,
+        &cache.theme,
+        &cache.ln_widths,
+        &cache.theme_fonts,
+        &cache.fill_styles,
+    );
 
     // A picture names its image by relationship id; resolve them all in one read.
     let media = part_rels(zip, &drawing_part);
@@ -109,4 +116,126 @@ pub fn entity_text(reference: &BytesRef) -> Option<char> {
         "quot" => Some('"'),
         _ => None,
     }
+}
+
+/// Reads a sheet's `<hyperlinks>`: where each linked cell or range leads.
+///
+/// An in-workbook jump reaches the file two ways. Excel writes a relationship
+/// whose target is `#'Sheet name'!A1` — marked `TargetMode="External"`, oddly —
+/// while other writers put that reference straight on the element as
+/// `location`. A relationship naming anything else (an http address, a mail
+/// link, a file) is an outside target.
+pub fn read_hyperlinks<R: Read + Seek>(zip: &mut ZipArchive<R>, part: &str, sheet_xml: &str) -> Vec<Hyperlink> {
+    let mut out = Vec::new();
+    let mut relationships: Option<HashMap<String, String>> = None;
+    for element in scanned_elements(sheet_xml, b"hyperlink") {
+        let Some(rect) = element.get("ref").and_then(|value| parse_range(value)) else {
+            continue;
+        };
+        let target = match element.get("location") {
+            Some(location) => match location_target(location) {
+                Some(target) => target,
+                None => continue,
+            },
+            None => {
+                let rels = relationships.get_or_insert_with(|| hyperlink_rels(zip, part));
+                let Some(target) = element.get("id").and_then(|id| rels.get(id)) else {
+                    continue;
+                };
+                match target.strip_prefix('#') {
+                    Some(location) => match location_target(location) {
+                        Some(target) => target,
+                        None => continue,
+                    },
+                    None if target.trim().is_empty() => continue,
+                    None => HyperlinkTarget::Url {
+                        url: target.trim().to_owned(),
+                    },
+                }
+            }
+        };
+        out.push(Hyperlink {
+            row: rect.row,
+            col: rect.col,
+            rows: rect.rows,
+            cols: rect.cols,
+            target,
+        });
+    }
+    out
+}
+
+/// The hyperlink relationships of a sheet, `r:id` -> the raw target. Unlike
+/// `part_rels`, the target is not resolved as a part path: a jump keeps its
+/// `#'Sheet'!A1` spelling, and a URL its scheme.
+fn hyperlink_rels<R: Read + Seek>(zip: &mut ZipArchive<R>, part: &str) -> HashMap<String, String> {
+    let Some((dir, base)) = part.rsplit_once('/') else {
+        return HashMap::new();
+    };
+    let Ok(rels) = read_entry(zip, &format!("{dir}/_rels/{base}.rels")) else {
+        return HashMap::new();
+    };
+    scanned_elements(&rels, b"Relationship")
+        .into_iter()
+        .filter(|element| element.get("type").is_some_and(|kind| kind.ends_with("/hyperlink")))
+        .filter_map(|element| Some((element.get("id")?.clone(), element.get("target")?.clone())))
+        .collect()
+}
+
+/// `'Sheet name'!$A$4`, `Sheet1!A4` or a bare `A4` (this sheet) into its sheet
+/// and top-left cell. A doubled apostrophe inside the quotes is one apostrophe,
+/// as Excel writes it.
+fn location_target(location: &str) -> Option<HyperlinkTarget> {
+    let location = location.trim();
+    let location = location.strip_prefix('#').unwrap_or(location);
+    let (sheet, address) = match location.rsplit_once('!') {
+        Some((sheet, address)) => {
+            let name = sheet
+                .strip_prefix('\'')
+                .and_then(|name| name.strip_suffix('\''))
+                .unwrap_or(sheet);
+            (Some(name.replace("''", "'")), address)
+        }
+        None => (None, location),
+    };
+    let rect = parse_range(address.trim())?;
+    Some(HyperlinkTarget::Cell {
+        sheet,
+        row: rect.row,
+        col: rect.col,
+    })
+}
+
+/// Elements with a given local name, their attributes unescaped and keyed by
+/// local name — `r:id` arrives as `id`, the way `scan` reads rels.
+fn scanned_elements(xml: &str, element: &[u8]) -> Vec<HashMap<String, String>> {
+    let mut reader = XmlReader::from_str(xml);
+    let mut out = Vec::new();
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
+                if e.local_name().as_ref() == element {
+                    out.push(
+                        e.attributes()
+                            .with_checks(false)
+                            .flatten()
+                            .filter_map(|attribute| {
+                                let key = String::from_utf8_lossy(attribute.key.local_name().as_ref()).to_lowercase();
+                                let value = attribute
+                                    .decoded_and_normalized_value(XmlVersion::default(), reader.decoder())
+                                    .ok()?
+                                    .into_owned();
+                                Some((key, value))
+                            })
+                            .collect(),
+                    );
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    out
 }

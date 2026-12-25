@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import type { Point } from "@/lib/core/geometry";
 import type { Freeze } from "@/lib/core/gridSplit";
-import type { Cell, CellPos, PageSetup, SheetInfo } from "@/lib/data/excel";
+import type { Cell, CellPos, PageSetup, SheetHyperlink, SheetInfo } from "@/lib/data/excel";
 import type {
   ActiveCellStyle,
   CharRange,
@@ -46,6 +46,12 @@ export interface GridProps {
    */
   views: SheetViews;
   onSelect: (selection: Selection) => void;
+  /**
+   * A cell with a hyperlink was clicked. Excel follows the link on a plain
+   * click, so the app jumps to the place it names or hands an outside address
+   * to the system.
+   */
+  onHyperlink?: (link: SheetHyperlink) => void;
   /**
    * The review marks this workbook carries, keyed by sheet and cell. They are
    * the app's own, so closing the tab is what forgets them.

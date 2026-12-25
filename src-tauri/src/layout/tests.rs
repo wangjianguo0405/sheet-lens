@@ -960,9 +960,74 @@ fn reads_the_print_sheet() {
 }
 
 #[test]
+fn reads_the_themes_fill_styles() {
+    let xml = r#"<a:theme xmlns:a="a"><a:themeElements><a:fmtScheme><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:schemeClr val="phClr"><a:lumMod val="110000"/><a:tint val="67000"/></a:schemeClr></a:gs><a:gs pos="100000"><a:schemeClr val="phClr"><a:tint val="81000"/></a:schemeClr></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill></a:fillStyleLst></a:fmtScheme></a:themeElements></a:theme>"#;
+    let fills = parse_theme_fills(xml);
+    assert_eq!(fills.len(), 2);
+    assert!(fills[0].stops.is_empty());
+    let gradient = &fills[1];
+    assert_eq!(gradient.angle, 90.0);
+    assert_eq!(gradient.stops.len(), 2);
+    assert_eq!(gradient.stops[0].pos, 0.0);
+    assert_eq!(gradient.stops[1].pos, 1.0);
+    let mods: Vec<(&str, f64)> = gradient.stops[0]
+        .mods
+        .iter()
+        .map(|m| (m.name.as_str(), m.value))
+        .collect();
+    assert_eq!(mods, vec![("lumMod", 1.1), ("tint", 0.67)]);
+}
+
+/// `<hyperlinks>`: Excel writes an in-workbook jump as a relationship targeting
+/// `#'Sheet'!A1` (marked External), other writers put the reference in
+/// `location`; anything else is an outside address. `r:id` resolves through
+/// the sheet's rels.
+#[test]
+fn reads_hyperlinks_of_both_forms() {
+    use std::io::{Cursor, Write};
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    zip.start_file("xl/worksheets/_rels/sheet1.xml.rels", options).unwrap();
+    zip.write_all(
+        br##"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="#'It''s a sheet'!$B$3" TargetMode="External"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/?a=1&amp;b=2" TargetMode="External"/></Relationships>"##,
+    )
+    .unwrap();
+    let bytes = zip.finish().unwrap().into_inner();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let xml = r#"<worksheet xmlns:r="r"><hyperlinks><hyperlink ref="A11" r:id="rId1"/><hyperlink ref="C2:D4" location="'Other'!A1"/><hyperlink ref="F1" r:id="rId2"/><hyperlink ref="G1" location="H5"/></hyperlinks></worksheet>"#;
+    let links = read_hyperlinks(&mut archive, "xl/worksheets/sheet1.xml", xml);
+    assert_eq!(links.len(), 4);
+    assert_eq!(
+        (links[0].row, links[0].col, links[0].rows, links[0].cols),
+        (10, 0, 1, 1)
+    );
+    assert!(matches!(
+        &links[0].target,
+        crate::layout::HyperlinkTarget::Cell { sheet: Some(sheet), row: 2, col: 1 } if sheet == "It's a sheet"
+    ));
+    assert_eq!((links[1].row, links[1].col, links[1].rows, links[1].cols), (1, 2, 3, 2));
+    assert!(matches!(
+        &links[1].target,
+        crate::layout::HyperlinkTarget::Cell { sheet: Some(sheet), row: 0, col: 0 } if sheet == "Other"
+    ));
+    assert!(matches!(
+        &links[2].target,
+        crate::layout::HyperlinkTarget::Url { url } if url == "https://example.com/?a=1&b=2"
+    ));
+    assert!(matches!(
+        &links[3].target,
+        crate::layout::HyperlinkTarget::Cell {
+            sheet: None,
+            row: 4,
+            col: 7
+        }
+    ));
+}
+
+#[test]
 fn reads_the_drawing_sheet() {
     let Some(layout) = sample("Drawing") else { return };
-    assert_eq!(layout.drawings.len(), 66);
+    assert_eq!(layout.drawings.len(), 70);
 
     let solid = layout
         .drawings
@@ -1001,6 +1066,39 @@ fn reads_the_drawing_sheet() {
     assert_eq!(line.dash.as_deref(), Some("sysDash"));
     assert!(line.head.is_some() && line.tail.is_some());
 
+    // A connector run along one row has a zero-height box, which the renderer
+    // must still draw rather than divide by.
+    let flat = layout
+        .drawings
+        .iter()
+        .find(|shape| shape.kind == "line" && shape.from_row == shape.to_row && shape.from_col != shape.to_col)
+        .expect("the flat connector should be read");
+    assert_eq!(flat.from_col, 2);
+
+    // A shape that names a style fill and no fill of its own takes the theme's
+    // fill style: a three-stop gradient on the referenced accent.
+    let styled = layout
+        .drawings
+        .iter()
+        .find(|shape| shape.kind == "bevel")
+        .expect("the bevel");
+    let styled_fill = styled.fill.as_ref().expect("the style's gradient");
+    assert_eq!(styled_fill.stops.len(), 3);
+    assert_eq!(styled_fill.angle, 270.0);
+    assert_eq!(styled_fill.color, styled_fill.stops[0].color);
+
+    // Both ways a hyperlink is written: `location` on the element, and an
+    // `r:id` whose relationship target is `#'Sheet'!A1`.
+    assert_eq!(layout.hyperlinks.len(), 2);
+    assert!(matches!(
+        &layout.hyperlinks[0].target,
+        crate::layout::HyperlinkTarget::Cell { sheet: Some(sheet), row: 0, col: 0 } if sheet == "Summary"
+    ));
+    assert!(matches!(
+        &layout.hyperlinks[1].target,
+        crate::layout::HyperlinkTarget::Cell { sheet: Some(sheet), row: 2, col: 2 } if sheet == "Styles"
+    ));
+
     assert_eq!(layout.drawings.iter().filter(|shape| shape.group.is_some()).count(), 2);
 
     let custom = layout.drawings.iter().find(|shape| shape.kind == "custom").unwrap();
@@ -1031,6 +1129,26 @@ fn reads_the_drawing_sheet() {
         .find(|shape| !shape.adjust.is_empty())
         .expect("the adjusted roundRect should carry its adjustment");
     assert_eq!(adjusted.adjust, vec![16667.0]);
+
+    let stacked = layout
+        .drawings
+        .iter()
+        .find(|shape| shape.text.as_ref().and_then(|text| text.vert.as_deref()) == Some("wordArtVertRtl"))
+        .expect("the stacked text box should carry its direction");
+    assert_eq!(stacked.text.as_ref().unwrap().paras[0][0].text, "stacked");
+
+    let spaced = layout
+        .drawings
+        .iter()
+        .find(|shape| shape.text.as_ref().is_some_and(|text| !text.line_spacing.is_empty()))
+        .expect("the spaced text box should carry its line spacing");
+    assert_eq!(
+        spaced.text.as_ref().unwrap().line_spacing,
+        vec![
+            Some(crate::drawing::LineSpacing::Percent { value: 1.5 }),
+            Some(crate::drawing::LineSpacing::Percent { value: 1.5 }),
+        ]
+    );
 
     let patterns: Vec<&str> = layout
         .drawings

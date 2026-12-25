@@ -7,8 +7,9 @@ pub fn parse(
     theme: &[Option<String>],
     ln_widths: &[f64],
     fonts: &HashMap<String, String>,
+    fill_styles: &[ThemeFill],
 ) -> Vec<Shape> {
-    Parser::new(grid, theme, ln_widths, fonts).run(xml)
+    Parser::new(grid, theme, ln_widths, fonts, fill_styles).run(xml)
 }
 
 /// An anchor corner as the file writes it: a cell plus an EMU offset into it.
@@ -164,6 +165,10 @@ pub struct Parser<'a> {
     pub para_rtl: Vec<bool>,
     /// The direction `lstStyle` gives a paragraph that names none.
     pub list_style_rtl: Option<bool>,
+    /// The `lnSpc` of each paragraph, parallel to `paras`.
+    pub para_line: Vec<Option<LineSpacing>>,
+    /// The line spacing `lstStyle` gives a paragraph that names none.
+    pub list_style_line: Option<LineSpacing>,
     pub run: Option<Run>,
     pub text_size: Option<f64>,
     /// One alignment per paragraph, parallel to `paras`.
@@ -172,6 +177,7 @@ pub struct Parser<'a> {
     pub list_style_align: Option<String>,
     pub text_valign: Option<String>,
     pub text_wrap: Option<bool>,
+    pub text_vert: Option<String>,
     pub text_insets: Option<[f64; 4]>,
     pub text_color: Option<Fill>,
     /// The paragraph's own `b`/`i`, which a run that does not name them
@@ -190,6 +196,8 @@ pub struct Parser<'a> {
     pub text_cs: Option<String>,
     /// The theme's own font scheme, which `+mn-ea` and its like index into.
     pub theme_fonts: &'a HashMap<String, String>,
+    /// The theme's `fillStyleLst`, which a shape's `fillRef idx` counts into.
+    pub fill_styles: &'a [ThemeFill],
     /// The group transforms now open, innermost last. A shape inside one is
     /// placed by its own `xfrm` — the anchor belongs to the group.
     pub groups: Vec<GroupXform>,
@@ -215,12 +223,14 @@ impl<'a> Parser<'a> {
         theme: &'a [Option<String>],
         ln_widths: &'a [f64],
         fonts: &'a HashMap<String, String>,
+        fill_styles: &'a [ThemeFill],
     ) -> Self {
         Self {
             grid,
             theme,
             ln_widths,
             theme_fonts: fonts,
+            fill_styles,
             out: Vec::new(),
             stack: Vec::new(),
             anchor: None,
@@ -242,12 +252,15 @@ impl<'a> Parser<'a> {
             paras: Vec::new(),
             para_rtl: Vec::new(),
             list_style_rtl: None,
+            para_line: Vec::new(),
+            list_style_line: None,
             run: None,
             text_size: None,
             para_align: Vec::new(),
             list_style_align: None,
             text_valign: None,
             text_wrap: None,
+            text_vert: None,
             text_insets: None,
             text_color: None,
             text_bold: None,
@@ -295,6 +308,16 @@ impl<'a> Parser<'a> {
     /// opposed to a group's or a text body's.
     fn in_shape_xfrm(&self) -> bool {
         self.stack.iter().rev().nth(1).map(Vec::as_slice) == Some(b"spPr")
+    }
+
+    /// Records an `lnSpc` value on the paragraph open, or as `lstStyle`'s
+    /// default for paragraphs that name none.
+    fn set_line_spacing(&mut self, spacing: LineSpacing) {
+        if self.in_list_style() {
+            self.list_style_line = Some(spacing);
+        } else if let Some(slot) = self.para_line.last_mut() {
+            *slot = Some(spacing);
+        }
     }
 
     /// Whether the element being read sits in the shape's `lstStyle`, whose
@@ -459,12 +482,15 @@ impl<'a> Parser<'a> {
                 self.paras.clear();
                 self.para_rtl.clear();
                 self.list_style_rtl = None;
+                self.para_line.clear();
+                self.list_style_line = None;
                 self.run = None;
                 self.text_size = None;
                 self.para_align.clear();
                 self.list_style_align = None;
                 self.text_valign = None;
                 self.text_wrap = None;
+                self.text_vert = None;
                 self.text_insets = None;
                 self.text_color = None;
                 self.text_bold = None;
@@ -689,7 +715,7 @@ impl<'a> Parser<'a> {
                     .and_then(|hex| parse_hex(&hex))
                     .map(|color| (Fill::solid(color, 1.0), self.target()));
             }
-            b"shade" | b"tint" | b"lumMod" | b"lumOff" | b"alpha" => {
+            b"shade" | b"tint" | b"lumMod" | b"lumOff" | b"satMod" | b"satOff" | b"alpha" => {
                 if let Some(percent) = num_attr(element, b"val") {
                     self.modify(name, percent / 100_000.0);
                 }
@@ -704,6 +730,9 @@ impl<'a> Parser<'a> {
                     .to_owned(),
                 );
                 self.text_wrap = Some(attr(element, b"wrap").as_deref() != Some("none"));
+                // `horz` is the default spelled out, and Excel writes it on
+                // every plain text box; only a real direction is kept.
+                self.text_vert = attr(element, b"vert").filter(|value| value != "horz");
                 let inset =
                     |name: &[u8], index: usize| emu_to_px(num_attr(element, name).unwrap_or(DEFAULT_INSETS_EMU[index]));
                 self.text_insets = Some([
@@ -716,8 +745,23 @@ impl<'a> Parser<'a> {
             b"p" => {
                 self.paras.push(Vec::new());
                 self.para_rtl.push(self.list_style_rtl.unwrap_or(false));
+                self.para_line.push(None);
                 self.para_align
                     .push(self.list_style_align.clone().unwrap_or_else(|| "left".to_owned()));
+            }
+            // `spcPct` and `spcPts` also spell a paragraph's space before and
+            // after; only the line-spacing ones sit under `lnSpc`.
+            b"spcPct" if parent == b"lnSpc" => {
+                if let Some(value) = num_attr(element, b"val") {
+                    self.set_line_spacing(LineSpacing::Percent {
+                        value: value / 100_000.0,
+                    });
+                }
+            }
+            b"spcPts" if parent == b"lnSpc" => {
+                if let Some(value) = num_attr(element, b"val") {
+                    self.set_line_spacing(LineSpacing::Points { value: value / 100.0 });
+                }
             }
             b"pPr" => {
                 if let Some(align) = attr(element, b"algn")
@@ -1047,12 +1091,12 @@ impl<'a> Parser<'a> {
 
         shape.fill = match self.fill.take() {
             Some(explicit) => explicit,
-            // `idx="0"` means "no fill" in the style's own vocabulary.
-            None => self
-                .refs
-                .fill
-                .as_ref()
-                .and_then(|(index, fill)| (*index > 0).then(|| fill.clone())),
+            // `idx="0"` means "no fill" in the style's own vocabulary; any
+            // other index names an entry of the theme's `fillStyleLst`, which
+            // a gradient entry turns into stops built from the referenced colour.
+            None => self.refs.fill.as_ref().and_then(|(index, fill)| {
+                (*index > 0).then(|| styled_fill(self.fill_styles.get(*index as usize - 1), fill))
+            }),
         };
         if self.shape_group_fill {
             shape.fill = self.groups.last().and_then(|group| group.fill.clone());
@@ -1077,6 +1121,17 @@ impl<'a> Parser<'a> {
         if aligns.iter().all(|value| value == &align) {
             aligns.clear();
         }
+        let mut line_spacing = std::mem::take(&mut self.para_line);
+        if let Some(default_line) = self.list_style_line.take() {
+            for slot in &mut line_spacing {
+                if slot.is_none() {
+                    *slot = Some(default_line.clone());
+                }
+            }
+        }
+        if line_spacing.iter().all(Option::is_none) {
+            line_spacing.clear();
+        }
         if paras.iter().any(|para| !para.is_empty()) {
             shape.text = Some(Text {
                 size_pt: self.text_size.unwrap_or(DEFAULT_TEXT_PT),
@@ -1099,6 +1154,8 @@ impl<'a> Parser<'a> {
                 pitch: self.text_pitch.take(),
                 ea: self.text_ea.take(),
                 cs: self.text_cs.take(),
+                vert: self.text_vert.take(),
+                line_spacing,
             });
         }
 
@@ -1255,23 +1312,105 @@ impl<'a> Parser<'a> {
         let Some((fill, _)) = self.pending.as_mut() else {
             return;
         };
-        fill.color = match name {
-            b"alpha" => {
-                fill.alpha *= value;
-                return;
-            }
-            // `shade` multiplies the channels straight, the way Excel's does.
-            b"shade" => scaled(&fill.color, value),
-            b"tint" => tint(fill.color.clone(), Some(value.to_string())),
-            b"lumMod" => with_luminance(&fill.color, |l| l * value),
-            b"lumOff" => with_luminance(&fill.color, |l| l + value),
-            // Excel's "subtle effect" gradients lean on `satMod` as heavily as
-            // they do on `tint`, and leaving it out washes the colour out.
-            b"satMod" => with_saturation(&fill.color, |s| s * value),
-            b"satOff" => with_saturation(&fill.color, |s| s + value),
-            _ => return,
-        };
+        let name = String::from_utf8_lossy(name);
+        if name == "alpha" {
+            fill.alpha *= value;
+        } else {
+            fill.color = transform_color(&fill.color, &name, value);
+        }
     }
+}
+
+/// A style fill: the theme's `fillStyleLst` entry for the index a shape's
+/// `fillRef` names, with the referenced colour standing in for `phClr`.
+///
+/// A solid entry (no stops) takes the colour as it is; a gradient entry
+/// transforms that colour with each stop's modifiers, which is how a shape
+/// styled "Colored Fill – Accent 4" comes out a pale gradient rather than flat
+/// orange. Measured against Excel's PDF: fillRef idx="2" on #FFC000 has stops
+/// #FFD479, #FFD78E and #FFDD9C at 90°.
+fn styled_fill(spec: Option<&ThemeFill>, base: &Fill) -> Fill {
+    let Some(spec) = spec.filter(|spec| !spec.stops.is_empty()) else {
+        return base.clone();
+    };
+    let stops: Vec<Stop> = spec
+        .stops
+        .iter()
+        .map(|stop| {
+            let mut color = base.color.clone();
+            let mut alpha = base.alpha;
+            for change in &stop.mods {
+                if change.name == "alpha" {
+                    alpha *= change.value;
+                } else {
+                    color = transform_color(&color, &change.name, change.value);
+                }
+            }
+            Stop {
+                pos: stop.pos,
+                color,
+                alpha,
+            }
+        })
+        .collect();
+    let first = stops.first().cloned().unwrap_or_else(|| Stop {
+        pos: 0.0,
+        color: base.color.clone(),
+        alpha: base.alpha,
+    });
+    Fill {
+        color: first.color,
+        alpha: first.alpha,
+        stops,
+        angle: spec.angle,
+        pattern: None,
+        radial: None,
+    }
+}
+
+/// Applies one DrawingML colour transform to a `#RRGGBB` colour the way Excel
+/// does, as measured off shapes whose fill was one transform on a known colour:
+///
+/// - `tint` keeps a fraction of the colour and blends the rest toward white in
+///   **linear light** — `<a:tint val="67000"/>` on #FFC000 comes out 255,216,155,
+///   not the 255,234,171 an HSL walk gives.
+/// - `shade` scales the linear channels by its fraction (#FFC000 at 80% → 231,174,0).
+/// - `lumMod`/`lumOff`/`satMod`/`satOff` walk HSL; saturation is allowed past 1
+///   before the channels clip (#FFC000 at 105% → 255,195,0).
+pub fn transform_color(hex: &str, name: &str, value: f64) -> String {
+    match name {
+        "shade" => linear_light(hex, |channel| channel * value),
+        "tint" => linear_light(hex, |channel| channel * value + (1.0 - value)),
+        "lumMod" => with_luminance(hex, |l| l * value),
+        "lumOff" => with_luminance(hex, |l| l + value),
+        "satMod" => with_saturation(hex, |s| s * value),
+        "satOff" => with_saturation(hex, |s| s + value),
+        _ => hex.to_owned(),
+    }
+}
+
+/// Runs a per-channel change in linear light, where Excel does its tinting and
+/// shading, and comes back to sRGB.
+fn linear_light(hex: &str, change: impl Fn(f64) -> f64) -> String {
+    let to_linear = |c: f64| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let to_srgb = |c: f64| {
+        if c <= 0.003_130_8 {
+            c * 12.92
+        } else {
+            1.055 * c.powf(1.0 / 2.4) - 0.055
+        }
+    };
+    let byte = |index: usize| {
+        let linear = change(to_linear(f64::from(channel(hex, index)) / 255.0)).clamp(0.0, 1.0);
+        (to_srgb(linear) * 255.0).round().clamp(0.0, 255.0) as u8
+    };
+    format!("#{:02X}{:02X}{:02X}", byte(0), byte(1), byte(2))
 }
 
 /// Reads a `<a:headEnd>` or `<a:tailEnd>`. `type="none"` is the file saying
@@ -1340,11 +1479,6 @@ pub fn channel(hex: &str, index: usize) -> u8 {
 }
 
 /// Multiplies every channel, which is what `<a:shade>` does.
-pub fn scaled(hex: &str, factor: f64) -> String {
-    let byte = |index: usize| (f64::from(channel(hex, index)) * factor).round().clamp(0.0, 255.0) as u8;
-    format!("#{:02X}{:02X}{:02X}", byte(0), byte(1), byte(2))
-}
-
 pub fn with_luminance(hex: &str, change: impl FnOnce(f64) -> f64) -> String {
     let (h, s, l) = to_hsl(hex);
     from_hsl(h, s, change(l).clamp(0.0, 1.0))
@@ -1352,7 +1486,9 @@ pub fn with_luminance(hex: &str, change: impl FnOnce(f64) -> f64) -> String {
 
 pub fn with_saturation(hex: &str, change: impl FnOnce(f64) -> f64) -> String {
     let (h, s, l) = to_hsl(hex);
-    from_hsl(h, change(s).clamp(0.0, 1.0), l)
+    // Not capped at 1: Excel lets saturation push the channels past their
+    // range and clips them at the end, which is why satMod moves a pure colour.
+    from_hsl(h, change(s).max(0.0), l)
 }
 
 pub fn to_hsl(hex: &str) -> (f64, f64, f64) {

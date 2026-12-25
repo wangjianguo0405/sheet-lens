@@ -254,6 +254,11 @@ export const PRINT_AREA_INSIDE = 1;
 /** Ranges covering CJK, full-width forms and Hangul — roughly twice as wide. */
 const WIDE_CHAR = /[ᄀ-ᅟ⺀-꓏ꥠ-꥿가-퟿豈-﫿︐-︙︰-﹯＀-｠￠-￦]/;
 
+/** Whether the text holds any East Asian wide character. */
+export function hasWideChar(text: string): boolean {
+  return WIDE_CHAR.test(text);
+}
+
 export function estimateWidth(text: string): number {
   let width = 0;
   for (const ch of text) width += WIDE_CHAR.test(ch) ? 13.5 : 7.4;

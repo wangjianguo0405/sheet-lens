@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { EllipsisVertical } from "lucide-react";
+import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
 import { CanvasGrid } from "@/components/grid/CanvasGrid";
 import type { SheetView, SheetViews } from "@/lib/model/sheetView";
-import type { CellPos, PageSetup } from "@/lib/data/excel";
+import type { CellPos, PageSetup, SheetHyperlink } from "@/lib/data/excel";
 import type { Point } from "@/lib/core/geometry";
 import { AppDialogs } from "@/components/dialogs/AppDialogs";
 import type { SettingsSection } from "@/components/dialogs/SettingsDialog";
@@ -332,6 +334,27 @@ export default function App() {
     viewport,
     setExtent,
   });
+
+  /**
+   * A hyperlink the reader clicked. A place inside the workbook goes where a
+   * search hit or Go To goes; an outside address is handed to the system, the
+   * way Excel opens it.
+   */
+  const handleHyperlink = useCallback(
+    (link: SheetHyperlink) => {
+      if (link.target.kind === "url") {
+        void openUrl(link.target.url).catch(() => toast.error(t("toast.openFailed")));
+        return;
+      }
+      const sheet = link.target.sheet ?? active?.sheet;
+      if (!sheet || !active) return;
+      const target = active.info.sheets.find((one) => one.name === sheet);
+      // A hidden sheet has no tab to land on — Excel does not jump to one either.
+      if (!target || target.hidden) return;
+      handleGo(sheet, link.target.row, link.target.col);
+    },
+    [active, handleGo, t],
+  );
 
   /**
    * Flips one of the sheet's display switches and files the choice under the
@@ -661,6 +684,7 @@ export default function App() {
                         onPreviewNote={handleNotePreview}
                         onSearchValue={searchFor}
                         onSelect={handleSelect}
+                        onHyperlink={handleHyperlink}
                         onEdit={recordGridEdit}
                         onDetail={setDetail}
                         onExtent={handleExtent}

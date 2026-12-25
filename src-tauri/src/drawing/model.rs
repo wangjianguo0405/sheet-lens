@@ -242,6 +242,23 @@ pub struct Text {
     /// which changes the bidi order of mixed text. Empty when all are left.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rtl: Vec<bool>,
+    /// `bodyPr/@vert`: how Excel stacks or turns the text. Absent for horizontal
+    /// text, which is also what `horz` means.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vert: Option<String>,
+    /// One entry per paragraph in `paras`: its `a:lnSpc`, or `None` when it
+    /// names none. Empty when no paragraph in the shape carries one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub line_spacing: Vec<Option<LineSpacing>>,
+}
+
+/// A paragraph's `a:lnSpc`: either a multiple of the font's single-line height
+/// (`spcPct`, 1.0 = 100%) or an exact size (`spcPts`, in points).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum LineSpacing {
+    Percent { value: f64 },
+    Points { value: f64 },
 }
 
 #[derive(Serialize, Clone, Debug, Default)]

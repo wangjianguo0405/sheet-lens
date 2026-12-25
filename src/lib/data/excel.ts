@@ -474,7 +474,19 @@ export interface ShapeText {
   cs?: string | null;
   /** One flag per paragraph: right-to-left base direction. Absent when none is. */
   rtl?: boolean[];
+  /** `bodyPr/@vert`: how Excel stacks or turns the text. Absent when horizontal. */
+  vert?: ShapeTextVert | null;
+  /** Per paragraph: `a:lnSpc`, absent when a paragraph names none. */
+  lineSpacing?: (ShapeLineSpacing | null)[];
 }
+
+/** A paragraph's `a:lnSpc`: a multiple of the single-line height, or exact points. */
+export type ShapeLineSpacing =
+  { kind: "percent"; value: number } | { kind: "points"; value: number };
+
+/** The text directions DrawingML names; `horz` reads as absent. */
+export type ShapeTextVert =
+  "vert" | "vert270" | "wordArtVert" | "wordArtVertRtl" | "eaVert" | "mongolianVert";
 
 /**
  * A shape, picture or connector the sheet floats above its cells.
@@ -642,9 +654,24 @@ export interface SheetLayout {
   icons: IconCell[];
   /** Cells carrying a note; Excel marks each with a red corner triangle. */
   notes?: NoteCell[];
+  /** Cells that jump somewhere when clicked, from the sheet's `<hyperlinks>`. */
+  hyperlinks?: SheetHyperlink[];
   /** The paper the sheet prints on, and where Excel breaks it into pages. */
   pageSetup: PageSetup;
 }
+
+/** A cell, or a range, that jumps somewhere when clicked. */
+export interface SheetHyperlink {
+  row: number;
+  col: number;
+  rows: number;
+  cols: number;
+  target: HyperlinkTarget;
+}
+
+/** Where a hyperlink leads. */
+export type HyperlinkTarget =
+  { kind: "cell"; sheet?: string | null; row: number; col: number } | { kind: "url"; url: string };
 
 /**
  * How a sheet is laid out for printing. Everything here is the file's own
