@@ -221,8 +221,12 @@ export const ShapeLayer = memo(function ShapeLayer({
     const size = group ? null : shape.size;
     const gLeft = group ? anchorX(group.fromCol, group.fromX) : 0;
     const gTop = group ? anchorY(group.fromRow, group.fromY) : 0;
-    const gWidth = group ? Math.max(0, anchorX(group.toCol, group.toX) - gLeft) : 0;
-    const gHeight = group ? Math.max(0, anchorY(group.toRow, group.toY) - gTop) : 0;
+    const gWidth = group
+      ? (group.anchorSize?.[0] ?? Math.max(0, anchorX(group.toCol, group.toX) - gLeft))
+      : 0;
+    const gHeight = group
+      ? (group.anchorSize?.[1] ?? Math.max(0, anchorY(group.toRow, group.toY) - gTop))
+      : 0;
     const x = group ? gLeft + group.fx * gWidth : anchorX(shape.fromCol, shape.fromX);
     const y = group ? gTop + group.fy * gHeight : anchorY(shape.fromRow, shape.fromY);
     const w = group

@@ -74,6 +74,9 @@ pub struct GroupXform {
     pub frame: [f64; 4],
     /// The innermost enclosing anchor, whose box the fractions are against.
     pub anchor: AnchorBox,
+    /// The anchor's own fixed size when it is a sized anchor: the box's width
+    /// and height in pixels, whatever the columns under it measure.
+    pub anchor_size: Option<(f64, f64)>,
     /// The group's own fill, which a child with `<a:grpFill/>` draws with.
     pub fill: Option<Fill>,
 }
@@ -105,6 +108,11 @@ pub struct GroupFrame {
     pub to_x: f64,
     pub to_row: u32,
     pub to_y: f64,
+    /// The group's box when its anchor states the size outright, in pixels.
+    /// Without it the renderer measures the box from the cells, which ties a
+    /// sized anchor to the parser's approximate column widths.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_size: Option<(f64, f64)>,
     pub fx: f64,
     pub fy: f64,
     pub fw: f64,
@@ -1011,15 +1019,25 @@ impl<'a> Parser<'a> {
     /// Opens the transform and fill a group puts its children in, once its
     /// `grpSpPr` has been read.
     fn push_group(&mut self) {
-        let (frame, anchor) = match self.groups.last() {
-            Some(parent) => (parent.child_frame(self.group_off, self.group_ext), parent.anchor),
-            None => ([0.0, 0.0, 1.0, 1.0], self.resolve_box()),
+        let (frame, anchor, anchor_size) = match self.groups.last() {
+            Some(parent) => (
+                parent.child_frame(self.group_off, self.group_ext),
+                parent.anchor,
+                parent.anchor_size,
+            ),
+            None => {
+                let sized = matches!(self.anchor, Some(AnchorKind::OneCell | AnchorKind::Absolute))
+                    && self.size.0 > 0.0
+                    && self.size.1 > 0.0;
+                ([0.0, 0.0, 1.0, 1.0], self.resolve_box(), sized.then_some(self.size))
+            }
         };
         self.groups.push(GroupXform {
             ch_off: self.group_ch_off,
             ch_ext: self.group_ch_ext,
             frame,
             anchor,
+            anchor_size,
             fill: match self.group_fill.take() {
                 Some(Some(fill)) => Some(fill),
                 _ => None,
@@ -1046,6 +1064,7 @@ impl<'a> Parser<'a> {
                     to_x: group.anchor.1.1,
                     to_row: group.anchor.1.2,
                     to_y: group.anchor.1.3,
+                    anchor_size: group.anchor_size,
                     fx: frame[0],
                     fy: frame[1],
                     fw: frame[2],

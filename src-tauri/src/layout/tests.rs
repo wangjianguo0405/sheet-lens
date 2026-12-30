@@ -1027,7 +1027,7 @@ fn reads_hyperlinks_of_both_forms() {
 #[test]
 fn reads_the_drawing_sheet() {
     let Some(layout) = sample("Drawing") else { return };
-    assert_eq!(layout.drawings.len(), 70);
+    assert_eq!(layout.drawings.len(), 71);
 
     let solid = layout
         .drawings
@@ -1099,7 +1099,18 @@ fn reads_the_drawing_sheet() {
         crate::layout::HyperlinkTarget::Cell { sheet: Some(sheet), row: 2, col: 2 } if sheet == "Styles"
     ));
 
-    assert_eq!(layout.drawings.iter().filter(|shape| shape.group.is_some()).count(), 2);
+    assert_eq!(layout.drawings.iter().filter(|shape| shape.group.is_some()).count(), 3);
+
+    // A group on a oneCellAnchor carries the anchor's own size: Excel draws it
+    // at that size, not at what the parser's approximate column widths add up to.
+    let sized = layout
+        .drawings
+        .iter()
+        .find(|shape| shape.group.as_ref().is_some_and(|group| group.anchor_size.is_some()))
+        .expect("the sized group should carry its anchor size");
+    assert_eq!(sized.kind, "picture");
+    assert_eq!(sized.group.as_ref().unwrap().anchor_size, Some((120.0, 80.0)));
+    assert!(sized.size.is_none());
 
     let custom = layout.drawings.iter().find(|shape| shape.kind == "custom").unwrap();
     assert!(!custom.custom.as_ref().unwrap().paths.is_empty());

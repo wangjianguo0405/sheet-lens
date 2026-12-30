@@ -249,6 +249,39 @@ fn a_grouped_shape_does_not_take_the_groups_size() {
     assert!(shapes[0].size.is_none());
 }
 
+/// A group on a sized anchor carries the anchor's own box: the renderer draws
+/// the group at that size instead of measuring it from the cells, whose widths
+/// the parser only approximates. Without it a 1202px picture in a wide
+/// character column was stretched to the real column widths (2026-12-30).
+#[test]
+fn a_grouped_shape_carries_the_groups_sized_anchor() {
+    let xml = r#"<xdr:wsDr xmlns:xdr="x" xmlns:a="a"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="952500" cy="190500"/><xdr:grpSp><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="190500"/><a:chOff x="0" y="0"/><a:chExt cx="200" cy="100"/></a:xfrm></xdr:grpSpPr><xdr:sp><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="50" cy="50"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp></xdr:grpSp></xdr:oneCellAnchor></xdr:wsDr>"#;
+    let shapes = parse(xml, &grid(), &[], &[], &HashMap::new(), &[]);
+    assert_eq!(
+        shapes[0].group.as_ref().and_then(|group| group.anchor_size),
+        Some((100.0, 20.0))
+    );
+}
+
+/// A group on a two-cell anchor is the two cells, so it names no fixed size.
+#[test]
+fn a_two_cell_group_names_no_fixed_size() {
+    let xml = r#"<xdr:wsDr xmlns:xdr="x" xmlns:a="a"><xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:grpSp><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="190500"/><a:chOff x="0" y="0"/><a:chExt cx="200" cy="100"/></a:xfrm></xdr:grpSpPr><xdr:sp><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="50" cy="50"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp></xdr:grpSp></xdr:twoCellAnchor></xdr:wsDr>"#;
+    let shapes = parse(xml, &grid(), &[], &[], &HashMap::new(), &[]);
+    assert_eq!(shapes[0].group.as_ref().and_then(|group| group.anchor_size), None);
+}
+
+/// A group inside a sized-anchor group keeps the outer anchor's box.
+#[test]
+fn a_nested_group_keeps_the_outer_sized_anchor() {
+    let xml = r#"<xdr:wsDr xmlns:xdr="x" xmlns:a="a"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="952500" cy="190500"/><xdr:grpSp><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="190500"/><a:chOff x="0" y="0"/><a:chExt cx="200" cy="100"/></a:xfrm></xdr:grpSpPr><xdr:grpSp><xdr:grpSpPr><a:xfrm><a:off x="50" y="0"/><a:ext cx="100" cy="100"/><a:chOff x="0" y="0"/><a:chExt cx="100" cy="100"/></a:xfrm></xdr:grpSpPr><xdr:sp><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="50"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp></xdr:grpSp></xdr:grpSp></xdr:oneCellAnchor></xdr:wsDr>"#;
+    let shapes = parse(xml, &grid(), &[], &[], &HashMap::new(), &[]);
+    assert_eq!(
+        shapes[0].group.as_ref().and_then(|group| group.anchor_size),
+        Some((100.0, 20.0))
+    );
+}
+
 /// A group inside a group maps through both coordinate spaces.
 #[test]
 fn composes_a_nested_group() {

@@ -504,6 +504,13 @@ export interface ShapeGroup {
   toX: number;
   toRow: number;
   toY: number;
+  /**
+   * The group's box when its anchor states the size outright (`oneCellAnchor`,
+   * `absoluteAnchor`), in pixels. Excel draws the group at that size whatever
+   * the columns under it measure; deriving it from `to` ties it to the
+   * parser's approximate column widths.
+   */
+  anchorSize?: [number, number] | null;
   /** The shape's box as a fraction of the group's box. */
   fx: number;
   fy: number;
