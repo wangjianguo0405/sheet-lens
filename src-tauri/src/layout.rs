@@ -118,10 +118,10 @@ const MAX_SHEET_COLS: u32 = 16_384;
 /// A column's stored width is in units of the *workbook font's* maximum digit
 /// width, and that metric is in no part of the file — Excel itself reads it off
 /// the installed font. The grid measures it in the renderer and does this
-/// conversion there; `drawing.rs` needs pixels while still inside the parser,
-/// so it borrows Calibri's 7. Everything anchored to two cells is described as
-/// a cell plus an offset and never comes through here, so the approximation
-/// only reaches the handful of shapes anchored to a single cell.
+/// conversion there; the drawing pass needs pixels before the renderer exists,
+/// so it borrows Calibri's 7. Shapes never carry that geometry — the renderer
+/// places every anchor against its own measured widths — so the approximation
+/// only decides how far the sheet's scrollable extent stretches over a drawing.
 fn chars_to_px(chars: f64) -> f64 {
     (chars * 7.0 + 5.0).round()
 }

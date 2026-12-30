@@ -11,7 +11,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { shapeDebugEnabled, subscribeShapeDebug } from "@/lib/ui/debugPanels";
-import type { Shape, ShapeArrow, ShapeStroke } from "@/lib/data/excel";
+import type { Shape, ShapeAnchor, ShapeArrow, ShapeStroke } from "@/lib/data/excel";
 import type { Point } from "@/lib/core/geometry";
 import { SHAPE_PATTERN_TILES } from "@/lib/render/shapePatterns";
 import {
@@ -213,33 +213,47 @@ export const ShapeLayer = memo(function ShapeLayer({
    */
   const anchorX = (col: number, off: number) => colX(col) + (colHidden(col) ? 0 : off);
   const anchorY = (row: number, off: number) => rowY(row) + (rowHidden(row) ? 0 : off);
+  /**
+   * The box an anchor puts on this sheet's own grid. A sized anchor keeps its
+   * declared size as written; only a two-cell anchor is measured from cells.
+   */
+  const anchorBox = (anchor: ShapeAnchor) => {
+    switch (anchor.kind) {
+      case "twoCell": {
+        const x = anchorX(anchor.fromCol, anchor.fromX);
+        const y = anchorY(anchor.fromRow, anchor.fromY);
+        return {
+          x,
+          y,
+          w: Math.max(0, anchorX(anchor.toCol, anchor.toX) - x),
+          h: Math.max(0, anchorY(anchor.toRow, anchor.toY) - y),
+        };
+      }
+      case "oneCell":
+        return {
+          x: anchorX(anchor.col, anchor.x),
+          y: anchorY(anchor.row, anchor.y),
+          w: anchor.width,
+          h: anchor.height,
+        };
+      case "absolute":
+        return { x: anchor.x, y: anchor.y, w: anchor.width, h: anchor.height };
+    }
+  };
+  /**
+   * Each shape's box, in the layer's own pixels. A radial gradient is declared
+   * in the `<defs>` above the shapes, so the box has to be known there too —
+   * computed once here rather than twice. `outer` is the anchor's own box, of
+   * which a grouped shape fills a fraction.
+   */
   const boxes = shapes.map((shape) => {
+    const outer = anchorBox(shape.anchor);
     const group = shape.group;
-    // A sized anchor states its own box, and Excel draws exactly that however
-    // wide the columns under it are. Only a two-cell anchor — or a shape inside
-    // a group, which the group's frame places — takes its box from the cells.
-    const size = group ? null : shape.size;
-    const gLeft = group ? anchorX(group.fromCol, group.fromX) : 0;
-    const gTop = group ? anchorY(group.fromRow, group.fromY) : 0;
-    const gWidth = group
-      ? (group.anchorSize?.[0] ?? Math.max(0, anchorX(group.toCol, group.toX) - gLeft))
-      : 0;
-    const gHeight = group
-      ? (group.anchorSize?.[1] ?? Math.max(0, anchorY(group.toRow, group.toY) - gTop))
-      : 0;
-    const x = group ? gLeft + group.fx * gWidth : anchorX(shape.fromCol, shape.fromX);
-    const y = group ? gTop + group.fy * gHeight : anchorY(shape.fromRow, shape.fromY);
-    const w = group
-      ? group.fw * gWidth
-      : size
-        ? size[0]
-        : Math.max(0, anchorX(shape.toCol, shape.toX) - x);
-    const h = group
-      ? group.fh * gHeight
-      : size
-        ? size[1]
-        : Math.max(0, anchorY(shape.toRow, shape.toY) - y);
-    return { x, y, w, h, gWidth, gHeight };
+    const x = group ? outer.x + group.fx * outer.w : outer.x;
+    const y = group ? outer.y + group.fy * outer.h : outer.y;
+    const w = group ? group.fw * outer.w : outer.w;
+    const h = group ? group.fh * outer.h : outer.h;
+    return { x, y, w, h, outer };
   });
 
   /**
@@ -479,26 +493,48 @@ export const ShapeLayer = memo(function ShapeLayer({
       </defs>
       {shapes.map((shape, index) => {
         const group = shape.group;
-        const { x, y, w, h, gWidth, gHeight } = boxes[index];
+        const { x, y, w, h, outer } = boxes[index];
         // A shape in a frozen band stays put while the layer under it scrolls.
         // Excel places a shape by its anchor, so that is what decides its pane.
         // The scroll is added back imperatively — see `CanvasGrid`'s transform
-        // step — because this layer does not re-render on a scroll.
-        const pinnedX = (group?.fromCol ?? shape.fromCol) < frozenCols;
-        const pinnedY = (group?.fromRow ?? shape.fromRow) < frozenRows;
+        // step — because this layer does not re-render on a scroll. An absolute
+        // anchor names no cell, so its own edge against the frozen boundary
+        // decides its pane instead.
+        const anchor = shape.anchor;
+        const anchorCol =
+          anchor.kind === "twoCell"
+            ? anchor.fromCol
+            : anchor.kind === "oneCell"
+              ? anchor.col
+              : null;
+        const anchorRow =
+          anchor.kind === "twoCell"
+            ? anchor.fromRow
+            : anchor.kind === "oneCell"
+              ? anchor.row
+              : null;
+        const pinnedX =
+          anchorCol !== null
+            ? anchorCol < frozenCols
+            : frozenCols > 0 && outer.x < colX(frozenCols);
+        const pinnedY =
+          anchorRow !== null
+            ? anchorRow < frozenRows
+            : frozenRows > 0 && outer.y < rowY(frozenRows);
 
         if (shapeDebug && facts) {
+          const describe =
+            anchor.kind === "twoCell"
+              ? `cells col ${anchor.fromCol}+${anchor.fromX.toFixed(1)}, row ${anchor.fromRow}+${anchor.fromY.toFixed(1)} → col ${anchor.toCol}+${anchor.toX.toFixed(1)}, row ${anchor.toRow}+${anchor.toY.toFixed(1)}`
+              : anchor.kind === "oneCell"
+                ? `cell col ${anchor.col}+${anchor.x.toFixed(1)}, row ${anchor.row}+${anchor.y.toFixed(1)} · fixed ${anchor.width.toFixed(1)}×${anchor.height.toFixed(1)}`
+                : `absolute (${anchor.x.toFixed(1)}, ${anchor.y.toFixed(1)}) · fixed ${anchor.width.toFixed(1)}×${anchor.height.toFixed(1)}`;
           const lines = [
             `${index + 1}. ${shape.kind}  box ${w.toFixed(1)}×${h.toFixed(1)} @ (${x.toFixed(1)}, ${y.toFixed(1)})`,
             group
-              ? `   in group: anchor ${group.fromCol}+${group.fromX.toFixed(1)},${group.fromRow}+${group.fromY.toFixed(1)} · ${gWidth.toFixed(1)}×${gHeight.toFixed(1)} · at ${group.fx.toFixed(3)},${group.fy.toFixed(3)} · ${group.fw.toFixed(3)}×${group.fh.toFixed(3)}`
-              : `   x: col ${shape.fromCol} + ${shape.fromX.toFixed(1)} = ${x.toFixed(1)} → col ${shape.toCol} + ${shape.toX.toFixed(1)} = ${anchorX(shape.toCol, shape.toX).toFixed(1)}`,
+              ? `   in group: ${describe} · ${outer.w.toFixed(1)}×${outer.h.toFixed(1)} · at ${group.fx.toFixed(3)},${group.fy.toFixed(3)} · ${group.fw.toFixed(3)}×${group.fh.toFixed(3)}`
+              : `   anchor: ${describe}`,
           ];
-          if (!group) {
-            lines.push(
-              `   y: row ${shape.fromRow} + ${shape.fromY.toFixed(1)} = ${y.toFixed(1)} → row ${shape.toRow} + ${shape.toY.toFixed(1)} = ${anchorY(shape.toRow, shape.toY).toFixed(1)}`,
-            );
-          }
           if (shape.text) {
             const t = shape.text;
             const [l, top, r, b] = t.insets;

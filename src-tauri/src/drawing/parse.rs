@@ -3,13 +3,12 @@ use super::*;
 /// Reads one sheet's drawing part into shapes.
 pub fn parse(
     xml: &str,
-    grid: &Grid,
     theme: &[Option<String>],
     ln_widths: &[f64],
     fonts: &HashMap<String, String>,
     fill_styles: &[ThemeFill],
 ) -> Vec<Shape> {
-    Parser::new(grid, theme, ln_widths, fonts, fill_styles).run(xml)
+    Parser::new(theme, ln_widths, fonts, fill_styles).run(xml)
 }
 
 /// An anchor corner as the file writes it: a cell plus an EMU offset into it.
@@ -54,13 +53,6 @@ pub struct StyleRefs {
     pub font: Option<Fill>,
 }
 
-/// A corner of an anchor's box: column, offset into that column in px, row and
-/// offset into that row in px.
-pub type BoxCorner = (u32, f64, u32, f64);
-
-/// An anchor's box as its two corners: top-left and bottom-right.
-pub type AnchorBox = (BoxCorner, BoxCorner);
-
 /// Where a group's children live. A group carries a child coordinate space
 /// (`chOff`/`chExt`) that maps onto the group's own box, and Excel places that
 /// box from the anchor — its `xfrm` is a cached copy that a resized sheet can
@@ -73,10 +65,7 @@ pub struct GroupXform {
     /// `[left, top, width, height]` as fractions of the anchor's box.
     pub frame: [f64; 4],
     /// The innermost enclosing anchor, whose box the fractions are against.
-    pub anchor: AnchorBox,
-    /// The anchor's own fixed size when it is a sized anchor: the box's width
-    /// and height in pixels, whatever the columns under it measure.
-    pub anchor_size: Option<(f64, f64)>,
+    pub anchor: Anchor,
     /// The group's own fill, which a child with `<a:grpFill/>` draws with.
     pub fill: Option<Fill>,
 }
@@ -96,23 +85,10 @@ impl GroupXform {
     }
 }
 
-/// A shape's place inside its group, as a fraction of the group's anchor box.
+/// A shape's place inside its group, as a fraction of the anchor's box.
 #[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupFrame {
-    pub from_col: u32,
-    pub from_x: f64,
-    pub from_row: u32,
-    pub from_y: f64,
-    pub to_col: u32,
-    pub to_x: f64,
-    pub to_row: u32,
-    pub to_y: f64,
-    /// The group's box when its anchor states the size outright, in pixels.
-    /// Without it the renderer measures the box from the cells, which ties a
-    /// sized anchor to the parser's approximate column widths.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub anchor_size: Option<(f64, f64)>,
     pub fx: f64,
     pub fy: f64,
     pub fw: f64,
@@ -140,7 +116,6 @@ pub enum Target {
 }
 
 pub struct Parser<'a> {
-    pub grid: &'a Grid,
     pub theme: &'a [Option<String>],
     pub ln_widths: &'a [f64],
     pub out: Vec<Shape>,
@@ -227,14 +202,12 @@ pub struct Parser<'a> {
 
 impl<'a> Parser<'a> {
     fn new(
-        grid: &'a Grid,
         theme: &'a [Option<String>],
         ln_widths: &'a [f64],
         fonts: &'a HashMap<String, String>,
         fill_styles: &'a [ThemeFill],
     ) -> Self {
         Self {
-            grid,
             theme,
             ln_widths,
             theme_fonts: fonts,
@@ -1019,25 +992,18 @@ impl<'a> Parser<'a> {
     /// Opens the transform and fill a group puts its children in, once its
     /// `grpSpPr` has been read.
     fn push_group(&mut self) {
-        let (frame, anchor, anchor_size) = match self.groups.last() {
+        let (frame, anchor) = match self.groups.last() {
             Some(parent) => (
                 parent.child_frame(self.group_off, self.group_ext),
-                parent.anchor,
-                parent.anchor_size,
+                parent.anchor.clone(),
             ),
-            None => {
-                let sized = matches!(self.anchor, Some(AnchorKind::OneCell | AnchorKind::Absolute))
-                    && self.size.0 > 0.0
-                    && self.size.1 > 0.0;
-                ([0.0, 0.0, 1.0, 1.0], self.resolve_box(), sized.then_some(self.size))
-            }
+            None => ([0.0, 0.0, 1.0, 1.0], self.anchor_spec()),
         };
         self.groups.push(GroupXform {
             ch_off: self.group_ch_off,
             ch_ext: self.group_ch_ext,
             frame,
             anchor,
-            anchor_size,
             fill: match self.group_fill.take() {
                 Some(Some(fill)) => Some(fill),
                 _ => None,
@@ -1051,58 +1017,20 @@ impl<'a> Parser<'a> {
         };
         // A shape inside a group is not anchored itself: its own `xfrm` says
         // where it sits in the group's child space, and the group's transform
-        // says where that is on the sheet.
-        let (from, to) = match self.groups.last() {
+        // says where that is on the sheet. The anchor it reports is the group's.
+        shape.anchor = match self.groups.last() {
             Some(group) => {
                 let frame = group.child_frame(self.sp_off, self.sp_ext);
                 shape.group = Some(GroupFrame {
-                    from_col: group.anchor.0.0,
-                    from_x: group.anchor.0.1,
-                    from_row: group.anchor.0.2,
-                    from_y: group.anchor.0.3,
-                    to_col: group.anchor.1.0,
-                    to_x: group.anchor.1.1,
-                    to_row: group.anchor.1.2,
-                    to_y: group.anchor.1.3,
-                    anchor_size: group.anchor_size,
                     fx: frame[0],
                     fy: frame[1],
                     fw: frame[2],
                     fh: frame[3],
                 });
-                // Only a fallback: the renderer resolves `group` against the
-                // real column widths, and these are the parser's approximation.
-                let left = self.grid.col_start(group.anchor.0.0) + group.anchor.0.1;
-                let top = self.grid.row_start(group.anchor.0.2) + group.anchor.0.3;
-                let width = self.grid.col_start(group.anchor.1.0) + group.anchor.1.1 - left;
-                let height = self.grid.row_start(group.anchor.1.2) + group.anchor.1.3 - top;
-                let (from_col, from_x) = self.grid.col_at(left + frame[0] * width);
-                let (from_row, from_y) = self.grid.row_at(top + frame[1] * height);
-                let (to_col, to_x) = self.grid.col_at(left + (frame[0] + frame[2]) * width);
-                let (to_row, to_y) = self.grid.row_at(top + (frame[1] + frame[3]) * height);
-                ((from_col, from_x, from_row, from_y), (to_col, to_x, to_row, to_y))
+                group.anchor.clone()
             }
-            None => self.resolve_box(),
+            None => self.anchor_spec(),
         };
-        shape.from_col = from.0;
-        shape.from_x = from.1;
-        shape.from_row = from.2;
-        shape.from_y = from.3;
-        shape.to_col = to.0;
-        shape.to_x = to.1;
-        shape.to_row = to.2;
-        shape.to_y = to.3;
-        // A sized anchor states the box outright, so the renderer draws that —
-        // re-deriving it from the two cells ties it to column widths, which the
-        // renderer measures in the browser and the parser only approximates;
-        // where the two disagree, Excel's fixed size is the one that is right.
-        if shape.group.is_none()
-            && matches!(self.anchor, Some(AnchorKind::OneCell | AnchorKind::Absolute))
-            && self.size.0 > 0.0
-            && self.size.1 > 0.0
-        {
-            shape.size = Some(self.size);
-        }
 
         if shape.kind.is_empty() {
             shape.kind = "rect".to_owned();
@@ -1181,39 +1109,41 @@ impl<'a> Parser<'a> {
         self.out.push(shape);
     }
 
-    /// The shape's box as (col, x, row, y) for each corner. Two-cell anchors name
-    /// both corners; the others carry a size, which has to be walked back into a
-    /// second cell.
-    fn resolve_box(&self) -> AnchorBox {
-        let (start_col, start_col_off, start_row, start_row_off) = match self.anchor {
-            Some(AnchorKind::Absolute) => {
-                let (col, x) = self.grid.col_at(self.pos.0);
-                let (row, y) = self.grid.row_at(self.pos.1);
-                (col, x, row, y)
+    /// The anchor the open anchor element describes, with its numbers already in
+    /// pixels: offsets into the cells it names, and `ext` whenever it states a
+    /// size. No column width is consulted — the renderer knows the real ones.
+    fn anchor_spec(&self) -> Anchor {
+        let from_x = emu_to_px(self.from.col_off);
+        let from_y = emu_to_px(self.from.row_off);
+        match self.anchor {
+            Some(AnchorKind::TwoCell) => {
+                let to = self.to.unwrap_or(self.from);
+                Anchor::TwoCell {
+                    from_col: self.from.col,
+                    from_x,
+                    from_row: self.from.row,
+                    from_y,
+                    to_col: to.col,
+                    to_x: emu_to_px(to.col_off),
+                    to_row: to.row,
+                    to_y: emu_to_px(to.row_off),
+                }
             }
-            _ => (
-                self.from.col,
-                emu_to_px(self.from.col_off),
-                self.from.row,
-                emu_to_px(self.from.row_off),
-            ),
-        };
-
-        if let Some(to) = self.to {
-            return (
-                (start_col, start_col_off, start_row, start_row_off),
-                (to.col, emu_to_px(to.col_off), to.row, emu_to_px(to.row_off)),
-            );
+            Some(AnchorKind::Absolute) => Anchor::Absolute {
+                x: self.pos.0,
+                y: self.pos.1,
+                width: self.size.0,
+                height: self.size.1,
+            },
+            _ => Anchor::OneCell {
+                col: self.from.col,
+                x: from_x,
+                row: self.from.row,
+                y: from_y,
+                width: self.size.0,
+                height: self.size.1,
+            },
         }
-
-        let right = self.grid.col_start(start_col) + start_col_off + self.size.0;
-        let bottom = self.grid.row_start(start_row) + start_row_off + self.size.1;
-        let (to_col, to_x) = self.grid.col_at(right);
-        let (to_row, to_y) = self.grid.row_at(bottom);
-        (
-            (start_col, start_col_off, start_row, start_row_off),
-            (to_col, to_x, to_row, to_y),
-        )
     }
 
     fn effective_line(&self) -> Option<Stroke> {

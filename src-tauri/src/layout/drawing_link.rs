@@ -16,9 +16,9 @@ pub fn read_drawings<R: Read + Seek>(zip: &mut ZipArchive<R>, cache: &Cache, par
         return;
     };
 
-    // The shape pass works in pixels and cannot wait for the renderer's
-    // measurement, so this is the one place left that converts — see
-    // `chars_to_px` for what that costs and what it does not.
+    // The shapes themselves carry only what the file anchors them by; this grid
+    // is used solely below to stretch the sheet's extent over them, so its
+    // approximate column widths never reach anything that is drawn.
     let col_widths_px: HashMap<u32, f64> = layout
         .col_widths_chars
         .iter()
@@ -34,7 +34,6 @@ pub fn read_drawings<R: Read + Seek>(zip: &mut ZipArchive<R>, cache: &Cache, par
     );
     let mut shapes = drawing::parse(
         &xml,
-        &grid,
         &cache.theme,
         &cache.ln_widths,
         &cache.theme_fonts,
@@ -52,8 +51,9 @@ pub fn read_drawings<R: Read + Seek>(zip: &mut ZipArchive<R>, cache: &Cache, par
     // A shape can be anchored past the used range — a brace drawn below the last
     // row, say — and Excel scrolls to it, so the grid has to reach that far too.
     for shape in &shapes {
-        layout.cols = layout.cols.max(shape.to_col + 1);
-        layout.rows = layout.rows.max(shape.to_row + 1);
+        let (to_col, to_row) = grid.reach(&shape.anchor);
+        layout.cols = layout.cols.max(to_col + 1);
+        layout.rows = layout.rows.max(to_row + 1);
     }
     layout.cols = layout.cols.min(MAX_SHEET_COLS);
     layout.rows = layout.rows.min(MAX_SHEET_ROWS);

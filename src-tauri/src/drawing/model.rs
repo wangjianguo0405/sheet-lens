@@ -1,5 +1,54 @@
 use super::*;
 
+/// Where a shape's anchor puts its box on the sheet.
+///
+/// Only the two-cell form is measured by cells. The sized forms carry their box
+/// outright — the anchor's `ext` in pixels (EMU / 9525) — so the renderer draws
+/// that size directly instead of re-deriving it from column widths, which the
+/// parser can only approximate. Where the two disagreed, a picture came out
+/// stretched (2026-12-10, 2026-12-30).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Anchor {
+    /// `twoCellAnchor`: the box is the cells and offsets themselves.
+    TwoCell {
+        from_col: u32,
+        from_x: f64,
+        from_row: u32,
+        from_y: f64,
+        to_col: u32,
+        to_x: f64,
+        to_row: u32,
+        to_y: f64,
+    },
+    /// `oneCellAnchor`: top-left at a cell plus an offset into it, sized by `ext`.
+    OneCell {
+        col: u32,
+        x: f64,
+        row: u32,
+        y: f64,
+        width: f64,
+        height: f64,
+    },
+    /// `absoluteAnchor`: top-left from the sheet's origin, sized by `ext`.
+    Absolute { x: f64, y: f64, width: f64, height: f64 },
+}
+
+impl Default for Anchor {
+    fn default() -> Self {
+        Anchor::TwoCell {
+            from_col: 0,
+            from_x: 0.0,
+            from_row: 0,
+            from_y: 0.0,
+            to_col: 0,
+            to_x: 0.0,
+            to_row: 0,
+            to_y: 0.0,
+        }
+    }
+}
+
 /// One shape, picture or connector.
 #[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -7,19 +56,10 @@ pub struct Shape {
     /// The preset geometry (`rect`, `ellipse`, `borderCallout2`, …), `picture`
     /// for an image, or `frame` for a chart or table, which we do not draw.
     pub kind: String,
-    pub from_col: u32,
-    pub from_x: f64,
-    pub from_row: u32,
-    pub from_y: f64,
-    pub to_col: u32,
-    pub to_x: f64,
-    pub to_row: u32,
-    pub to_y: f64,
-    /// The box a sized anchor (`oneCellAnchor`, `absoluteAnchor`) states
-    /// outright, in pixels — what Excel draws, whatever the columns under it
-    /// are. Absent for a two-cell anchor, whose box is the two cells.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub size: Option<(f64, f64)>,
+    /// The box this shape's anchor places, in the form the file anchors it. A
+    /// shape inside a group reports the group's anchor, and `group` gives the
+    /// shape's own box as fractions of it.
+    pub anchor: Anchor,
     /// Degrees clockwise.
     pub rot: f64,
     pub flip_h: bool,
@@ -35,8 +75,8 @@ pub struct Shape {
     /// image past the box instead.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crop: Option<[f64; 4]>,
-    /// Set when the shape sits inside a group: its place as a fraction of the
-    /// group's anchor box, which the renderer resolves with its own widths.
+    /// Set when the shape sits inside a group: its box as fractions of the
+    /// anchor's box, which the renderer resolves with its own column widths.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<GroupFrame>,
     /// Set when the file carries its own geometry instead of naming a preset:

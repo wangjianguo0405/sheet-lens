@@ -1,4 +1,5 @@
 use super::*;
+use crate::drawing::Anchor;
 use std::path::Path;
 
 #[test]
@@ -1027,7 +1028,7 @@ fn reads_hyperlinks_of_both_forms() {
 #[test]
 fn reads_the_drawing_sheet() {
     let Some(layout) = sample("Drawing") else { return };
-    assert_eq!(layout.drawings.len(), 71);
+    assert_eq!(layout.drawings.len(), 72);
 
     let solid = layout
         .drawings
@@ -1071,9 +1072,20 @@ fn reads_the_drawing_sheet() {
     let flat = layout
         .drawings
         .iter()
-        .find(|shape| shape.kind == "line" && shape.from_row == shape.to_row && shape.from_col != shape.to_col)
+        .find(|shape| {
+            matches!(
+                shape.anchor,
+                Anchor::TwoCell {
+                    from_row,
+                    to_row,
+                    from_col,
+                    to_col,
+                    ..
+                } if shape.kind == "line" && from_row == to_row && from_col != to_col
+            )
+        })
         .expect("the flat connector should be read");
-    assert_eq!(flat.from_col, 2);
+    assert!(matches!(flat.anchor, Anchor::TwoCell { from_col: 2, .. }));
 
     // A shape that names a style fill and no fill of its own takes the theme's
     // fill style: a three-stop gradient on the referenced accent.
@@ -1101,16 +1113,45 @@ fn reads_the_drawing_sheet() {
 
     assert_eq!(layout.drawings.iter().filter(|shape| shape.group.is_some()).count(), 3);
 
-    // A group on a oneCellAnchor carries the anchor's own size: Excel draws it
+    // A group on a oneCellAnchor carries the anchor's own box: Excel draws it
     // at that size, not at what the parser's approximate column widths add up to.
     let sized = layout
         .drawings
         .iter()
-        .find(|shape| shape.group.as_ref().is_some_and(|group| group.anchor_size.is_some()))
-        .expect("the sized group should carry its anchor size");
+        .find(|shape| matches!(shape.anchor, Anchor::OneCell { .. }))
+        .expect("the sized group should carry its anchor");
     assert_eq!(sized.kind, "picture");
-    assert_eq!(sized.group.as_ref().unwrap().anchor_size, Some((120.0, 80.0)));
-    assert!(sized.size.is_none());
+    assert_eq!(
+        sized.anchor,
+        Anchor::OneCell {
+            col: 12,
+            x: 0.0,
+            row: 14,
+            y: 0.0,
+            width: 120.0,
+            height: 80.0,
+        }
+    );
+    assert!(sized.group.is_some());
+
+    // An absoluteAnchor comes through as the pixel position from the sheet's
+    // origin and the pixel size it declares — nothing went back through a
+    // column width.
+    let absolute = layout
+        .drawings
+        .iter()
+        .find(|shape| matches!(shape.anchor, Anchor::Absolute { .. }))
+        .expect("the absolute anchor should be read");
+    assert_eq!(
+        absolute.anchor,
+        Anchor::Absolute {
+            x: 20.0,
+            y: 30.0,
+            width: 100.0,
+            height: 50.0,
+        }
+    );
+    assert!(absolute.group.is_none());
 
     let custom = layout.drawings.iter().find(|shape| shape.kind == "custom").unwrap();
     assert!(!custom.custom.as_ref().unwrap().paths.is_empty());

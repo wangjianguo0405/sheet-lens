@@ -489,29 +489,39 @@ export type ShapeTextVert =
   "vert" | "vert270" | "wordArtVert" | "wordArtVertRtl" | "eaVert" | "mongolianVert";
 
 /**
- * A shape, picture or connector the sheet floats above its cells.
+ * Where a shape's anchor puts its box on the sheet.
  *
- * Each corner is a *cell plus pixels into that cell* rather than an absolute
- * offset, so the renderer can resolve it against the grid's own column widths —
- * which is what keeps shapes in place once a filter hides rows.
+ * Only the two-cell form is measured by cells. The sized forms carry their box
+ * outright — the anchor's `ext`, in pixels — so the renderer draws that size
+ * whatever the columns under it measure instead of re-deriving it from the
+ * parser's approximate widths (a picture came out stretched where the two
+ * disagreed: 2026-12-10, 2026-12-30).
  */
+export type ShapeAnchor =
+  | {
+      kind: "twoCell";
+      fromCol: number;
+      fromX: number;
+      fromRow: number;
+      fromY: number;
+      toCol: number;
+      toX: number;
+      toRow: number;
+      toY: number;
+    }
+  | {
+      kind: "oneCell";
+      col: number;
+      x: number;
+      row: number;
+      y: number;
+      width: number;
+      height: number;
+    }
+  | { kind: "absolute"; x: number; y: number; width: number; height: number };
+
+/** A shape's place inside its group, as a fraction of the anchor's box. */
 export interface ShapeGroup {
-  fromCol: number;
-  fromX: number;
-  fromRow: number;
-  fromY: number;
-  toCol: number;
-  toX: number;
-  toRow: number;
-  toY: number;
-  /**
-   * The group's box when its anchor states the size outright (`oneCellAnchor`,
-   * `absoluteAnchor`), in pixels. Excel draws the group at that size whatever
-   * the columns under it measure; deriving it from `to` ties it to the
-   * parser's approximate column widths.
-   */
-  anchorSize?: [number, number] | null;
-  /** The shape's box as a fraction of the group's box. */
   fx: number;
   fy: number;
   fw: number;
@@ -521,21 +531,11 @@ export interface ShapeGroup {
 export interface Shape {
   /** The preset geometry name, `picture`, or `frame` for a chart we do not draw. */
   kind: string;
-  fromCol: number;
-  fromX: number;
-  fromRow: number;
-  fromY: number;
-  toCol: number;
-  toX: number;
-  toRow: number;
-  toY: number;
   /**
-   * The box a sized anchor (`oneCellAnchor`, `absoluteAnchor`) states outright,
-   * in pixels. Excel draws the shape at this size whatever the columns under it
-   * are; deriving it from `to` instead ties it to column widths, which the
-   * parser only approximates and the renderer measures in the browser.
+   * The box this shape's anchor places: its own, or — inside a group — the
+   * group's, with `group` giving the shape's own box as fractions of it.
    */
-  size?: [number, number] | null;
+  anchor: ShapeAnchor;
   /** Degrees clockwise. */
   rot: number;
   flipH: boolean;
@@ -547,11 +547,7 @@ export interface Shape {
   media: string | null;
   /** Pictures only: the part of the image cut away, as [left, top, right, bottom] fractions. */
   crop?: [number, number, number, number];
-  /**
-   * Set when the shape sits inside a group. The group's box is given in cells —
-   * so it follows the grid — and the shape's own box is a fraction of it, which
-   * keeps a group exact without the parser's approximate column widths.
-   */
+  /** Set when the shape sits inside a group: its box as fractions of `anchor`. */
   group?: ShapeGroup;
   /** Preset adjustments (`adj1`…), as fractions of the shape. Callouts use these. */
   adjust: number[];

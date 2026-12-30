@@ -1,6 +1,9 @@
 use super::*;
 
-/// The layout arithmetic a drawing needs to turn EMU offsets into cell offsets.
+/// How far a drawing reaches in the sheet's own grid. Only the layout's extent
+/// uses it — how many columns and rows the scroller has to hold — so its
+/// approximate column widths never touch what is drawn: the renderer places
+/// every anchor itself, against the widths it measured.
 pub struct Grid {
     /// Cumulative left edge of columns `0..=cols`, in pixels.
     pub col_starts: Vec<f64>,
@@ -65,6 +68,32 @@ impl Grid {
         // Only ever asked about a row a shape is anchored near, and rows past the
         // declared heights are uniform, so the walk is short in practice.
         (0..row).map(|index| self.row_height(index)).sum()
+    }
+
+    /// The column and row an anchor's bottom-right corner falls in. Sized
+    /// anchors are measured in pixels and walked back through this grid's
+    /// widths; a two-cell anchor names its own far corner.
+    pub fn reach(&self, anchor: &Anchor) -> (u32, u32) {
+        match anchor {
+            Anchor::TwoCell { to_col, to_row, .. } => (*to_col, *to_row),
+            Anchor::OneCell {
+                col,
+                x,
+                row,
+                y,
+                width,
+                height,
+            } => {
+                let (to_col, _) = self.col_at(self.col_start(*col) + x + width);
+                let (to_row, _) = self.row_at(self.row_start(*row) + y + height);
+                (to_col, to_row)
+            }
+            Anchor::Absolute { x, y, width, height } => {
+                let (to_col, _) = self.col_at(x + width);
+                let (to_row, _) = self.row_at(y + height);
+                (to_col, to_row)
+            }
+        }
     }
 
     /// The column a pixel offset falls in, plus the pixels into it.
