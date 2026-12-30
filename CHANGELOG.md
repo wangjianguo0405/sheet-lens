@@ -12,6 +12,12 @@ do before, **Improved** for what it now does differently, and **Fixed** for what
 it used to get wrong. A release with nothing to say under one of them leaves
 that group out.
 
+## [1.0.60] - 2026-12-30
+
+### Fixed
+
+- Pictures are no longer stretched on sheets with wide columns: images anchored to a single cell or placed at an absolute position — including pictures inside a group — are now drawn at the size recorded in the file, so their place and proportions match Excel.
+
 ## [1.0.59] - 2026-12-25
 
 ### Fixed
